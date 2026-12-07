@@ -10,13 +10,12 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
-import networkx as nx
 import numpy as np
 
-from . import graphs, profiles, welfare
+from . import graphs, profiles, weights, welfare
 from .ties import poll_ties
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
@@ -40,6 +39,9 @@ class Settings:
     degree: float = 8
     graph_params: dict[str, Any] = field(default_factory=lambda: {"pr": 0.045})
     """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``."""
+    weighting: str = "constant"
+    weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
+    """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: str = "sequential"  # or "simultaneous"
     ties: str = "lex"
     include_self: bool = True
@@ -185,22 +187,22 @@ def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> 
     }
 
 
-def run_trial(
-    st: Settings, rng: np.random.Generator, weights: np.ndarray | None = None, keep: bool = False
-) -> Trial:
-    """Run one election; ``weights[i, j]`` is the chance that i observes j (default 1)."""
+def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
+    """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     n, m = st.n, st.m
     candidates = rng.integers(0, st.span, size=m)  # D order: candidates, voters, graph
     positions = rng.integers(0, st.span, size=n)
-    homophily = (
+    by_position = (
         {"positions": positions, "span": st.span} if st.topology in graphs.NEEDS_POSITIONS else {}
     )
-    G = graphs.make_graph(st.topology, n, st.degree, rng, **homophily, **st.graph_params)
-    A = nx.to_numpy_array(G)
-    W = A if weights is None else np.where(A > 0, weights, 0.0)
+    G = graphs.make_graph(st.topology, n, st.degree, rng, **by_position, **st.graph_params)
+    U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
+    by_profile = (
+        {"profile": profiles.from_utilities(U)} if st.weighting in weights.NEEDS_PROFILE else {}
+    )
+    W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
     out = [np.array(sorted(G.successors(i)), dtype=int) for i in range(n)]
 
-    U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
     truthful = np.argmax(U, axis=1)
     ballots = truthful.copy()
     known = np.full((n, n), -1)  # known[i, j]: the last ballot of j that i observed
@@ -240,6 +242,7 @@ def run_trial(
     if keep:
         res.extra = {
             "graph": G,
+            "W": W,
             "positions": positions,
             "candidates": candidates,
             "U": U,
@@ -261,16 +264,7 @@ def _work(job: tuple[str, Settings, int]) -> dict[str, Any]:
     label, st, rep = job
     r = run_trial(st, _seed(label, rep))
     fields = {k: v for k, v in r.__dict__.items() if k not in ("outcomes", "extra")}
-    return {
-        "label": label,
-        "rep": rep,
-        "topology": st.topology,
-        "update": st.update,
-        "ties": st.ties,
-        "m": st.m,
-        **fields,
-        **r.outcomes,
-    }
+    return {"label": label, "rep": rep, **asdict(st), **fields, **r.outcomes}
 
 
 def run_cells(

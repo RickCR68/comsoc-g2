@@ -9,6 +9,7 @@ import itertools
 import json
 from pathlib import Path
 
+import networkx as nx
 import numpy as np
 import pytest
 
@@ -51,17 +52,24 @@ def test_tie_probabilities_against_brute_force():
     assert np.allclose(T, T_bf)
 
 
-@pytest.mark.parametrize("update", ["sequential", "simultaneous"])
-@pytest.mark.parametrize("seed", [3, 4, 5])
-def test_weights_of_one_are_the_paper_model(update, seed):
-    """W = 1 on every arc gives exactly the original elections (the extension nests T&L)."""
-    st = settings("ER", 0.1, n=60, update=update)
-    a = tsang.run_trial(st, np.random.default_rng(seed), keep=True)
-    b = tsang.run_trial(st, np.random.default_rng(seed), weights=np.ones((60, 60)), keep=True)
-    assert np.array_equal(a.extra["history"], b.extra["history"])
-    assert {k: v for k, v in a.__dict__.items() if k != "extra"} == {
-        k: v for k, v in b.__dict__.items() if k != "extra"
-    }
+@pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
+def test_default_weights_are_the_paper_graph(graph, param):
+    """The default weighting puts 1 on every arc, so the reference trials above are weighted runs."""
+    r = tsang.run_trial(settings(graph, param, n=60), np.random.default_rng(0), keep=True)
+    assert np.array_equal(r.extra["W"], nx.to_numpy_array(r.extra["graph"]))
+
+
+@pytest.mark.parametrize(
+    "weighting, params",
+    [("beta", {"mean": 0.3}), ("attention", {"budget": 2.0}), ("homophily", {"strength": 2.0})],
+)
+def test_weighting_schemes_run_on_the_trial_graph(weighting, params):
+    st = settings("ER", 0.1, n=60, weighting=weighting, weight_params=params, stopping="adaptive")
+    r = tsang.run_trial(st, np.random.default_rng(1), keep=True)
+    W, A = r.extra["W"], nx.to_numpy_array(r.extra["graph"])
+    assert np.array_equal(W > 0, A > 0) and W.max() <= 1 and W[A > 0].mean() < 1
+    row = tsang.run_cells([("cell", st)], reps=1)[0]
+    assert row["weighting"] == weighting
 
 
 def test_adaptive_stopping_waits_for_patience_after_the_last_change():
@@ -78,9 +86,8 @@ def test_adaptive_stopping_waits_for_patience_after_the_last_change():
 
 def test_adaptive_stopping_does_not_stop_at_first_quiet_round():
     """With weak ties a quiet round is often a false alarm; the adaptive rule must run on."""
-    st = settings("ER", 0.07, n=80, stopping="adaptive")
-    weak = np.full((80, 80), 0.1)
-    rounds = [tsang.run_trial(st, np.random.default_rng(s), weights=weak).rounds for s in range(3)]
+    st = settings("ER", 0.07, n=80, stopping="adaptive", weight_params={"p": 0.1})
+    rounds = [tsang.run_trial(st, np.random.default_rng(s)).rounds for s in range(3)]
     assert min(rounds) >= st.patience + st.burn_in - 1
     assert max(rounds) > st.max_rounds  # beyond the paper's cap
 

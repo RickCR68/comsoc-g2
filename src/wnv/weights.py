@@ -132,6 +132,9 @@ SCHEMES: dict[str, Callable[..., WeightMatrix]] = {
 }
 
 
+NEEDS_PROFILE = ("homophily",)
+
+
 def make_weights(scheme: str, G: nx.Graph, rng: RNGLike = None, **params: Any) -> WeightMatrix:
     """Build a weight matrix by scheme name."""
     if scheme not in SCHEMES:
