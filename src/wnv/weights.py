@@ -13,6 +13,7 @@ import networkx as nx
 import numpy as np
 import numpy.typing as npt
 
+from .profiles import kendall_tau_pairs
 from .types import Profile, RNGLike, WeightMatrix
 
 W_MIN = 1e-3
@@ -119,15 +120,6 @@ def homophily(
     m = profile.shape[1]
     sim = 1.0 - kendall_tau_pairs(profile, arcs(G)) / (m * (m - 1) / 2)
     return _on_arcs(G, base * sim**strength)
-
-
-def kendall_tau_pairs(profile: Profile, pairs: npt.NDArray[np.int_]) -> npt.NDArray[np.int_]:
-    """Kendall-tau distance between the rankings of each voter pair."""
-    pos = np.argsort(profile, axis=1)  # pos[v, a] = position of alternative a for voter v
-    pi, pj = pos[pairs[:, 0]], pos[pairs[:, 1]]  # (E, m)
-    si = np.sign(pi[:, :, None] - pi[:, None, :])
-    sj = np.sign(pj[:, :, None] - pj[:, None, :])
-    return ((si * sj) < 0).sum(axis=(1, 2)) // 2
 
 
 SCHEMES: dict[str, Callable[..., WeightMatrix]] = {

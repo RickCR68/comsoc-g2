@@ -1,4 +1,4 @@
-"""Matplotlib views of networks and edge weights, for the notebooks."""
+"""Matplotlib views of networks, edge weights and profiles, for the notebooks."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.ticker import NullFormatter, ScalarFormatter
 
-from . import graphs
-from .types import WeightMatrix
+from . import graphs, profiles
+from .types import Profile, WeightMatrix
 
 # Categorical colours, always assigned in this order.
 CATEGORICAL = [
@@ -200,4 +200,30 @@ def weight_vs_degree(G: nx.Graph, W: WeightMatrix, ax: Axes | None = None) -> Ax
     ax.set_xticks(ticks)
     ax.set_xlabel("degree (log scale)", color=TEXT_2, fontsize=8)
     ax.set_ylabel("mean weight of own arcs", color=TEXT_2, fontsize=8)
+    return ax
+
+
+# ------------------------------------------------------------------- profiles
+
+
+def position_heatmap(profile: Profile, ax: Axes | None = None, annotate: bool = True) -> Axes:
+    """Share of voters placing each alternative (row) at each position (column)."""
+    ax = _ax(ax, (3.6, 3))
+    m = profile.shape[1]
+    pos = profiles.positions(profile)
+    share = np.stack([np.bincount(pos[:, a], minlength=m) for a in range(m)]) / len(profile)
+    ax.imshow(share, cmap=BLUES, vmin=0, vmax=1)
+    if annotate and m <= 8:
+        for a in range(m):
+            for k in range(m):
+                colour = "white" if share[a, k] > 0.55 else TEXT
+                ax.text(
+                    k, a, f"{share[a, k]:.2f}", ha="center", va="center", fontsize=7, color=colour
+                )
+    ax.set_xticks(range(m), [f"{k + 1}" for k in range(m)])
+    ax.set_yticks(range(m), [f"alt {a}" for a in range(m)])
+    ax.set_xlabel("position in ranking (1 = top)", color=TEXT_2, fontsize=8)
+    ax.tick_params(labelsize=7, colors=TEXT_2, length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
     return ax

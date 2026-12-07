@@ -83,12 +83,6 @@ def test_calibrate_mean_hits_target_and_keeps_order(G):
     assert np.all(np.diff(C[mask][order]) >= -1e-12)
 
 
-def test_kendall_tau_pairs():
-    prof = np.array([[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]])
-    d = weights.kendall_tau_pairs(prof, np.array([[0, 1], [0, 2], [0, 0]]))
-    assert d.tolist() == [6, 1, 0]
-
-
 def test_homophily_needs_profile(G):
     with pytest.raises(TypeError, match="profile"):
         weights.homophily(G)
