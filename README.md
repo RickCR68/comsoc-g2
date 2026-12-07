@@ -62,7 +62,7 @@ print(trial.frac_strategic, trial.outcomes["final_regret"])
 uv run jupyter lab
 ```
 
-In `notebooks/`: the network shapes, the edge weights on a shape, the paper reproduction (its Table 1 and Figure 5.1 take a few minutes; `WNV_REPS` sets the trials per cell), the preference profiles, the outcome measures (regret, Condorcet efficiency, rule benchmarks), and the sensitivity analysis.
+In `notebooks/`: the network shapes, the edge weights on a shape, the paper reproduction (its Table 1 and Figures 5.1–5.4 take a few minutes; `WNV_REPS` sets the trials per cell), the preference profiles, the outcome measures (regret, Condorcet efficiency, rule benchmarks), and the sensitivity analysis.
 
 ## Sensitivity analysis
 
