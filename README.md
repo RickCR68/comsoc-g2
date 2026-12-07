@@ -5,6 +5,7 @@ Voters sit on a social network and vote strategically.
 In every round, voter *i* sees neighbour *j*'s current ballot with probability `w_ij`, the weight of the edge between them.
 We study how the network's shape and its weights affect strategic voting and the quality of the winner.
 Base paper: Tsang & Larson, *The Echo Chamber: Strategic Voting and Homophily in Social Networks* (AAMAS 2016); with every `w_ij = 1` our model is theirs.
+The Python package is called `wnv`, for **w**eighted **n**etwork **v**oting.
 
 ## Status
 
@@ -13,7 +14,7 @@ Planned order:
 
 - [x] Setup: package skeleton, dependencies, lock file
 - [x] Tests and formatting
-- [ ] Networks and edge weights
+- [x] Networks and edge weights
 - [ ] Preference profiles (impartial culture, Mallows, PrefLib)
 - [ ] Voting rules and outcome measures (regret, Condorcet efficiency)
 - [ ] The Tsang & Larson model and its weighted extension
@@ -66,9 +67,29 @@ Point the editor's Python interpreter and notebook kernel at the project's envir
 | macOS, Linux | `.venv/bin/python` |
 | Windows 11 | `.venv\Scripts\python.exe` |
 
+## Using it
+
+```python
+import numpy as np
+from wnv import graphs, weights
+
+# a network: 100 voters, mean degree 8, Watts-Strogatz (or "er", "ba", "holme_kim", "sbm", ...)
+G = graphs.make_graph("ws", 100, 8, rng=1)
+print(graphs.describe(G))  # mean degree, clustering, path length, ...
+
+# edge weights: W[i, j] = probability that voter i sees voter j's ballot in a round
+W = weights.make_weights("beta", G, rng=1, mean=0.3, concentration=2)
+print(weights.describe(W))  # mean weight, heterogeneity, asymmetry, ...
+
+# the graphs of Tsang & Larson (2016): directed ER and hER, undirected BA and hBA
+g = graphs.make_paper_graph("ER", 169, graphs.PAPER_PARAMS["ER"][12], np.random.default_rng(1))
+```
+
+Every random function takes `rng` (a seed or a NumPy generator), so results are reproducible.
+
 ## Dependencies
 
-For now: NumPy, NetworkX and JupyterLab, plus pytest and ruff (see below).
+For now: NumPy, SciPy, NetworkX and JupyterLab, plus pytest and ruff (see below).
 Each later step adds the dependencies its code needs, so run `uv sync` again after pulling.
 
 To add one yourself: `uv add <package>`.
