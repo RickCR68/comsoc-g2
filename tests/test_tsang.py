@@ -1,0 +1,98 @@
+"""wnv.tsang must reproduce the draft's verified port of Tsang's D code exactly.
+
+``tests/data/tl_repro_reference.json`` was produced by ``CLS-comsoc-draft/tl_repro``
+(``tlrepro.model.run_trial``, n = 60) with ``np.random.default_rng(seed)``. That port matches
+the paper's Table 1, so equality here carries the replication over to wnv.
+"""
+
+import itertools
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from wnv import ties, tsang
+
+REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
+
+
+def settings(graph, param, **kw):
+    """Settings from the reference data's names (graph "ER", generator parameter)."""
+    params = {"pr": param} if graph in ("ER", "hER") else {"attach": int(param)}
+    return tsang.Settings(topology=f"tl_{graph.lower()}", graph_params=params, **kw)
+
+
+@pytest.mark.parametrize(
+    "d", REF, ids=lambda d: f"{d['graph']}-{d['update'][:3]}-{d['ties']}-{d['seed']}"
+)
+def test_identical_to_tl_repro(d):
+    st = settings(d["graph"], d["param"], update=d["update"], ties=d["ties"], n=60)
+    r = tsang.run_trial(st, np.random.default_rng(d["seed"]))
+    assert round(r.frac_strategic * 60) == d["n_strategic"]
+    assert (r.updates, r.rounds, r.converged) == (d["updates"], d["rounds"], d["converged"])
+    assert r.poh == pytest.approx(d["poh"]) and r.pos == pytest.approx(d["pos"])
+    assert (r.winner_truthful, r.winner_final, r.winner_optimal) == (d["wt"], d["wg"], d["wo"])
+
+
+def test_tie_probabilities_against_brute_force():
+    """Exact tie probabilities vs enumerating all outcomes of N = 6 voters, m = 3."""
+    s = np.array([0.5, 0.3, 0.2])
+    N, m = 6, 3
+    T_bf = np.zeros((m, m))
+    for votes in itertools.product(range(m), repeat=N):
+        c = np.bincount(votes, minlength=m)
+        p = np.prod(s[list(votes)])
+        top = np.flatnonzero(c == c.max())
+        if len(top) == 2:
+            T_bf[top[0], top[1]] += p
+            T_bf[top[1], top[0]] += p
+    T, _ = ties.tie_matrices(N, s)
+    assert np.allclose(T, T_bf)
+
+
+@pytest.mark.parametrize("update", ["sequential", "simultaneous"])
+@pytest.mark.parametrize("seed", [3, 4, 5])
+def test_weights_of_one_are_the_paper_model(update, seed):
+    """W = 1 on every arc gives exactly the original elections (the extension nests T&L)."""
+    st = settings("ER", 0.1, n=60, update=update)
+    a = tsang.run_trial(st, np.random.default_rng(seed), keep=True)
+    b = tsang.run_trial(st, np.random.default_rng(seed), weights=np.ones((60, 60)), keep=True)
+    assert np.array_equal(a.extra["history"], b.extra["history"])
+    assert {k: v for k, v in a.__dict__.items() if k != "extra"} == {
+        k: v for k, v in b.__dict__.items() if k != "extra"
+    }
+
+
+def test_adaptive_stopping_waits_for_patience_after_the_last_change():
+    st = settings("ER", 0.1, n=60)
+    a = tsang.run_trial(st, np.random.default_rng(3), keep=True)
+    b = tsang.run_trial(
+        settings("ER", 0.1, n=60, stopping="adaptive"), np.random.default_rng(3), keep=True
+    )
+    ha, hb = a.extra["history"], b.extra["history"]
+    assert np.array_equal(ha, hb[: len(ha)])  # same ballots, round by round
+    assert (hb[len(ha) - 1 :] == ha[-1]).all()  # then nothing changes while it waits
+    assert b.rounds == max(a.rounds - 1 + st.patience, st.burn_in)
+
+
+def test_adaptive_stopping_does_not_stop_at_first_quiet_round():
+    """With weak ties a quiet round is often a false alarm; the adaptive rule must run on."""
+    st = settings("ER", 0.07, n=80, stopping="adaptive")
+    weak = np.full((80, 80), 0.1)
+    rounds = [tsang.run_trial(st, np.random.default_rng(s), weights=weak).rounds for s in range(3)]
+    assert min(rounds) >= st.patience + st.burn_in - 1
+    assert max(rounds) > st.max_rounds  # beyond the paper's cap
+
+
+def test_unknown_stopping_rule_raises():
+    with pytest.raises(ValueError, match="stopping"):
+        tsang.run_trial(settings("ER", 0.1, n=30, stopping="never"), np.random.default_rng(0))
+
+
+def test_poll_ties_are_memoised_and_match_direct_computation():
+    T, P = ties.poll_ties(59, (3, 1, 0, 2))
+    assert ties.poll_ties(59, (3, 1, 0, 2))[0] is T  # second call is a cache hit
+    s = np.array([3, 1, 0, 2]) + 1.0
+    T0, P0 = ties.tie_matrices(59, s / s.sum())
+    assert np.array_equal(T, T0) and np.array_equal(P, P0)

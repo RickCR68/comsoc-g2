@@ -55,12 +55,13 @@ W = weights.make_weights("beta", P, rng=1, mean=0.3)
 uv run jupyter lab
 ```
 
-In `notebooks/`: the network shapes, the edge weights on a shape, and the paper reproduction (just the graphs for now).
+In `notebooks/`: the network shapes, the edge weights on a shape, and the paper reproduction (its Table 1 and Figure 5.1 take a few minutes; `WNV_REPS` sets the trials per cell).
 
 ## Tests
 
 ```bash
 uv run pytest --spec
+uv run mypy        # checks the type hints in src/
 uv run ruff format # OPTIONAL: it tidies the code;
 ```
 
@@ -75,7 +76,7 @@ Code is being moved from the prototypes:
 
 - [x] Setup and tests
 - [x] Networks and edge weights
-- [ ] The Tsang & Larson model, with weights
+- [x] The Tsang & Larson model, with weights
 - [ ] Preference profiles
 - [ ] Voting rules and outcome measures
 - [ ] Sensitivity analysis and report

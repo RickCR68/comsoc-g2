@@ -11,6 +11,7 @@ import numpy.typing as npt
 from matplotlib.axes import Axes
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.figure import Figure
 from matplotlib.ticker import NullFormatter, ScalarFormatter
 
 from . import graphs
@@ -130,7 +131,7 @@ def draw_network(
 
 def topology_gallery(
     n: int = 60, avg_degree: float = 4, topologies: Sequence[str] | None = None, seed: int = 0
-) -> plt.Figure:
+) -> Figure:
     """Draw every topology at the same size and mean degree."""
     names = list(topologies or [t for t in graphs.GENERAL if t != "complete"])
     cols = 3

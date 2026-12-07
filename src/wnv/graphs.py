@@ -96,7 +96,7 @@ def complete(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
 def _homophily(positions: npt.ArrayLike, span: int) -> np.ndarray:
     """Homophily factor ``h_ij = (span - |p_i - p_j|) / span``."""
     p = np.asarray(positions, float)
-    return (span - np.abs(p[:, None] - p[None, :])) / span
+    return np.asarray((span - np.abs(p[:, None] - p[None, :])) / span, dtype=float)
 
 
 def _arcs_from(A: np.ndarray) -> nx.DiGraph:
@@ -232,7 +232,9 @@ TOPOLOGIES: dict[str, Callable[..., nx.Graph]] = {
 GENERAL = ("er", "ws", "ba", "holme_kim", "sbm", "regular", "complete")
 """The general shapes."""
 PAPER = ("tl_er", "tl_her", "tl_ba", "tl_hba")
-"""Tsang & Larson's graphs; tl_her and tl_hba need voter ``positions``."""
+"""Tsang & Larson's graphs."""
+NEEDS_POSITIONS = ("tl_her", "tl_hba")
+"""Topologies that take the voters' 1-D ``positions`` (homophily)."""
 
 
 def make_graph(
