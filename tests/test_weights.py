@@ -90,7 +90,7 @@ def test_kendall_tau_pairs():
 
 
 def test_homophily_needs_profile(G):
-    with pytest.raises(ValueError, match="profile"):
+    with pytest.raises(TypeError, match="profile"):
         weights.homophily(G)
     random_rankings = np.argsort(np.random.default_rng(0).random((300, 4)), axis=1)
     W = weights.homophily(G, profile=random_rankings)
@@ -102,3 +102,26 @@ def test_reciprocity(G):
     assert abs(weights.reciprocity(weights.beta(G, rng=0, symmetric=False))) < 0.1
     Gb = graphs.make_graph("ba", 300, 6, rng=0)
     assert weights.reciprocity(weights.attention(Gb)) < 0  # hubs: strong one way, weak back
+
+
+def test_weights_on_a_directed_paper_graph():
+    """The paper's directed ER takes weights like any shape; one-way arcs stay one-way."""
+    D = graphs.make_graph("tl_er", 150, 10, rng=0)
+    A = nx.to_numpy_array(D) > 0
+    W = weights.beta(D, rng=1, mean=0.4)
+    assert np.all((W > 0) == A)
+    both = A & A.T
+    assert np.allclose(W[both], W.T[both])  # reciprocal arcs share a weight
+    assert np.all(W.T[A & ~A.T] == 0)  # no weight appears on a missing arc
+
+
+def test_weight_one_on_paper_graph_is_the_unweighted_model():
+    D = graphs.make_graph("tl_ba", 100, 8, rng=0)
+    assert np.array_equal(weights.constant(D, p=1.0), nx.to_numpy_array(D))
+
+
+def test_invalid_weights_are_rejected_not_clipped(G):
+    with pytest.raises(ValueError):
+        weights.constant(G, p=0.0)
+    with pytest.raises(ValueError, match="at most 1"):
+        weights.homophily(G, profile=np.tile(np.arange(4), (300, 1)), base=2.0)

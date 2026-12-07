@@ -1,16 +1,7 @@
-"""Shared type aliases and data conventions.
+"""Shared conventions.
 
-Conventions used everywhere in the package
-------------------------------------------
-* Voters are ``0..n-1`` and alternatives are ``0..m-1``.
-* A **profile** is an integer array of shape ``(n, m)``. Row ``i`` is voter ``i``'s
-  ranking, best first: ``profile[i, 0]`` is voter ``i``'s favourite alternative.
-* A **weight matrix** ``W`` is a float array of shape ``(n, n)``. ``W[i, j]`` is the
-  probability that, in one round, voter ``i`` observes voter ``j``'s current ballot.
-  ``W[i, j] > 0`` only if ``{i, j}`` is an edge of the network, and the diagonal is 0.
-  Edges are bidirectional (both ``W[i, j]`` and ``W[j, i]`` may be positive), but the
-  two directions can carry different weights.
-* Every random function takes ``rng`` (a seed, a ``numpy.random.Generator`` or ``None``).
+A profile is an (n, m) array of rankings, best first; ``W[i, j]`` is the chance that voter i
+sees voter j's ballot in a round; every random function takes ``rng``.
 """
 
 from __future__ import annotations
@@ -28,21 +19,8 @@ RNGLike = int | np.random.Generator | np.random.SeedSequence | None
 """Anything accepted by :func:`numpy.random.default_rng`."""
 
 
-def as_rng(rng: RNGLike) -> np.random.Generator:
-    """Return a ``numpy.random.Generator`` for a seed, generator or ``None``.
-
-    Passing an existing generator returns it unchanged, so callers can share one stream.
-    """
-    return np.random.default_rng(rng)
-
-
 def spawn(rng: RNGLike, k: int) -> list[np.random.Generator]:
-    """Split one seed into ``k`` statistically independent generators.
-
-    Used so that the network, the edge weights, the profile and the dynamics each get their
-    own stream: changing the topology then does not change the sampled profile (common random
-    numbers, which reduce variance when comparing parameter settings).
-    """
+    """Split a seed into ``k`` independent generators, one per model part."""
     if isinstance(rng, np.random.SeedSequence):
         seq = rng
     elif isinstance(rng, np.random.Generator):

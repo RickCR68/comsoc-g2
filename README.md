@@ -1,118 +1,87 @@
-# comsoc-g2: strategic voting on weighted networks
+# Computational Social Choice - Group 2
+Justus
+Olga
+Ricardo
+Zora
 
-COMSOC 2026, group 2.
+Strategic voting on weighted social networks, COMSOC 2026, group 2.
+
 Voters sit on a social network and vote strategically.
-In every round, voter *i* sees neighbour *j*'s current ballot with probability `w_ij`, the weight of the edge between them.
-We study how the network's shape and its weights affect strategic voting and the quality of the winner.
-Base paper: Tsang & Larson, *The Echo Chamber: Strategic Voting and Homophily in Social Networks* (AAMAS 2016); with every `w_ij = 1` our model is theirs.
-The Python package is called `wnv`, for **w**eighted **n**etwork **v**oting.
+Each round, a voter sees a neighbour's current ballot with a probability given by the weight of the edge between them.
+We look at how the shape of the network and its weights change strategic voting and the quality of the winner.
 
-## Status
+Our starting point is Tsang & Larson's *The Echo Chamber* (AAMAS 2016): with all weights equal to 1, our model should replicate theirs.
 
-The code is being moved in from the group's prototypes step by step, one reviewed commit at a time.
-Planned order:
+> The package is called `wnv`, short for weighted network voting.
 
-- [x] Setup: package skeleton, dependencies, lock file
-- [x] Tests and formatting
-- [x] Networks and edge weights
-- [ ] Preference profiles (impartial culture, Mallows, PrefLib)
-- [ ] Voting rules and outcome measures (regret, Condorcet efficiency)
-- [ ] The Tsang & Larson model and its weighted extension
-- [ ] Notebooks, sensitivity analysis, report text
 
 ## Setup
 
-The steps are the same on macOS, Windows 11 and Linux, except where marked.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/); (brings Python along if you don't have it installed yet)
 
-### 1. Install uv
+- macOS: `brew install uv`, or `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- Windows 11 (PowerShell): `winget install --id=astral-sh.uv -e`
+- Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
 
-[uv](https://docs.astral.sh/uv/getting-started/installation/) manages Python and the packages; it installs the right Python (3.15) by itself, so you don't need to install Python first.
-
-| System | Command |
-|---|---|
-| macOS (Terminal) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` or, with Homebrew, `brew install uv` |
-| Windows 11 (PowerShell) | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` or `winget install --id=astral-sh.uv -e` |
-| Linux | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-
-Close and reopen the terminal afterwards, so it finds `uv`.
-
-### 2. Get the code
+Then, in a new terminal:
 
 ```bash
 git clone https://github.com/RickCR68/comsoc-g2.git
 cd comsoc-g2
+uv sync
+uv run python -c "import wnv; print(wnv.__version__)"
 ```
 
-If you have an SSH key set up with GitHub, `git clone git@github.com:RickCR68/comsoc-g2.git` works too.
+`uv sync` installs the exact versions in `uv.lock`; run it again after pulling, since new steps bring new dependencies.
+Prefix commands with `uv run`, or point your editor at `.venv/bin/python` (`.venv\Scripts\python.exe` on Windows).
 
-### 3. Install and check
-
-Same commands everywhere (Terminal on macOS and Linux, PowerShell on Windows):
-
-```bash
-uv sync                                                # creates .venv with all dependencies, from uv.lock
-uv run python -c "import wnv; print(wnv.__version__)"  # check: prints 0.1.0
-```
-
-`uv sync` installs exactly the versions in `uv.lock`, so everyone runs the same environment.
-Run every command through `uv run`; then there is no environment to activate.
-Notebooks: `uv run jupyter lab`.
-
-### 4. Editor (VS Code, PyCharm, ...)
-
-Point the editor's Python interpreter and notebook kernel at the project's environment:
-
-| System | Interpreter path |
-|---|---|
-| macOS, Linux | `.venv/bin/python` |
-| Windows 11 | `.venv\Scripts\python.exe` |
-
-## Using it
+## Example
 
 ```python
-import numpy as np
 from wnv import graphs, weights
 
-# a network: 100 voters, mean degree 8, Watts-Strogatz (or "er", "ba", "holme_kim", "sbm", ...)
-G = graphs.make_graph("ws", 100, 8, rng=1)
-print(graphs.describe(G))  # mean degree, clustering, path length, ...
+G = graphs.make_graph("ws", 100, 8, rng=1)  # 100 voters, mean degree 8
+W = weights.make_weights("beta", G, rng=1, mean=0.3, concentration=2)  # W[i, j] = P(i sees j)
+print(graphs.describe(G), weights.describe(W))
 
-# edge weights: W[i, j] = probability that voter i sees voter j's ballot in a round
-W = weights.make_weights("beta", G, rng=1, mean=0.3, concentration=2)
-print(weights.describe(W))  # mean weight, heterogeneity, asymmetry, ...
-
-# the graphs of Tsang & Larson (2016): directed ER and hER, undirected BA and hBA
-g = graphs.make_paper_graph("ER", 169, graphs.PAPER_PARAMS["ER"][12], np.random.default_rng(1))
+# Tsang & Larson's directed ER, with the paper's exact parameters, weighted the same way
+P = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12])
+W = weights.make_weights("beta", P, rng=1, mean=0.3)
 ```
 
-Every random function takes `rng` (a seed or a NumPy generator), so results are reproducible.
+## Notebooks
 
-## Dependencies
+```bash
+uv run jupyter lab
+```
 
-For now: NumPy, SciPy, NetworkX and JupyterLab, plus pytest and ruff (see below).
-Each later step adds the dependencies its code needs, so run `uv sync` again after pulling.
-
-To add one yourself: `uv add <package>`.
-It updates `pyproject.toml` and `uv.lock`; commit the two files together.
+In `notebooks/`: the network shapes, the edge weights on a shape, and the paper reproduction (just the graphs for now).
 
 ## Tests
 
 ```bash
-uv run pytest
+uv run pytest --spec
+uv run ruff format # OPTIONAL: it tidies the code;
 ```
 
-The tests guard the reproduction of the source paper and keep results consistent while we develop our own models.
-Run them before pushing changes to the model code.
-Anyone can add a test: put a `test_*.py` file in `tests/`, and `uv run pytest` picks it up.
+The tests check that we still reproduce the paper and that results stay consistent as we build our own models.
+Run them before pushing changes to the model; to add one, drop a `test_*.py` file in `tests/`.
 
-## Formatting (optional)
+# Development
 
-```bash
-uv run ruff format
-```
+## Status
 
-Formats the code in one consistent style; nothing enforces it.
+Code is being moved from the prototypes:
 
-## Working together
+- [x] Setup and tests
+- [x] Networks and edge weights
+- [ ] The Tsang & Larson model, with weights
+- [ ] Preference profiles
+- [ ] Voting rules and outcome measures
+- [ ] Sensitivity analysis and report
 
-Until the full contributing guide lands: work on a branch, open a pull request, and have a teammate review it before merging.
+## Odds and ends
+
+- Add a dependency with `uv add <package>`, and commit `pyproject.toml` and `uv.lock` together.
+- Work on a branch and ask a teammate to review your pull request.
+
