@@ -12,7 +12,7 @@ The code is being moved in from the group's prototypes step by step, one reviewe
 Planned order:
 
 - [x] Setup: package skeleton, dependencies, lock file
-- [ ] Tooling: lint, type checks, tests, pre-commit, CI
+- [x] Tests and formatting
 - [ ] Networks and edge weights
 - [ ] Preference profiles (impartial culture, Mallows, PrefLib)
 - [ ] Voting rules and outcome measures (regret, Condorcet efficiency)
@@ -68,11 +68,29 @@ Point the editor's Python interpreter and notebook kernel at the project's envir
 
 ## Dependencies
 
-For now: NumPy, NetworkX and JupyterLab.
+For now: NumPy, NetworkX and JupyterLab, plus pytest and ruff (see below).
 Each later step adds the dependencies its code needs, so run `uv sync` again after pulling.
 
 To add one yourself: `uv add <package>`.
 It updates `pyproject.toml` and `uv.lock`; commit the two files together.
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+The tests guard the reproduction of the source paper and keep results consistent while we develop our own models.
+Run them before pushing changes to the model code.
+Anyone can add a test: put a `test_*.py` file in `tests/`, and `uv run pytest` picks it up.
+
+## Formatting (optional)
+
+```bash
+uv run ruff format
+```
+
+Formats the code in one consistent style; nothing enforces it.
 
 ## Working together
 

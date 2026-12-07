@@ -8,8 +8,17 @@ dependencies = [
     "numpy>=2.0",
     "networkx>=3.3",
     "jupyterlab>=4.0",
+    "pytest>=8.3",
+    "ruff>=0.8",
 ]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.20"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: statistical tests that take more than a second"]
+
+[tool.ruff]
+line-length = 100
