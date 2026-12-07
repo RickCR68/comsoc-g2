@@ -16,7 +16,7 @@ from typing import Any
 import networkx as nx
 import numpy as np
 
-from . import graphs
+from . import graphs, profiles, welfare
 from .ties import poll_ties
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
@@ -53,11 +53,13 @@ class Settings:
     patience: int = 5
     max_patience: int = 100
     burn_in: int = 5
+    outcome_utility: str = "paper"
+    """Utilities for the outcome measures: ``"paper"`` (-distance**2) or ``"borda"``."""
 
 
 @dataclass
 class Trial:
-    """Outcome of one trial: the paper's metrics and the winners."""
+    """Outcome of one trial: the paper's metrics, the winners and the outcome measures."""
 
     frac_strategic: float
     updates: int
@@ -69,6 +71,8 @@ class Trial:
     winner_truthful: int
     winner_final: int
     winner_optimal: int
+    outcomes: dict[str, Any] = field(default_factory=dict)
+    """:func:`welfare.compare` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -154,18 +158,26 @@ def _stopping(st: Settings) -> tuple[int, Callable[[int, int], bool]]:
 # ------------------------------------------------------------------ one trial
 
 
+def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
+    """The paper's utilities, or Borda utilities of the rankings they induce."""
+    if kind == "paper":
+        return U
+    if kind == "borda":
+        return welfare.borda_utilities(profiles.from_utilities(U))
+    raise ValueError(f"unknown outcome utility {kind!r}")
+
+
 def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> dict[str, Any]:
     """Share strategic, PoH, PoS, SF ratio and the winners (lowest index wins ties)."""
     m = U.shape[1]
-    SW = U.sum(0)
-    w_opt = int(np.argmax(SW))
+    w_opt = int(np.argmax(welfare.social_welfare(U)))
     w_truth = int(np.argmax(np.bincount(truthful, minlength=m)))
     w_game = int(np.argmax(np.bincount(ballots, minlength=m)))
     srt = np.sort(np.bincount(ballots, minlength=m))[::-1]
     return {
         "frac_strategic": float((ballots != truthful).mean()),
-        "poh": float(SW[w_truth] / SW[w_game]),
-        "pos": float(SW[w_game] / SW[w_opt]),
+        "poh": welfare.price_of_honesty(U, w_truth, w_game),
+        "pos": welfare.price_of_stability(U, w_game),
         "sf_ratio": float(srt[2] / srt[1]) if m >= 3 and srt[1] > 0 else float("nan"),
         "winner_truthful": w_truth,
         "winner_final": w_game,
@@ -218,9 +230,13 @@ def run_trial(
             converged = True
             break
 
-    res = Trial(
-        updates=updates, rounds=rounds, converged=converged, **_paper_metrics(U, truthful, ballots)
+    metrics = _paper_metrics(U, truthful, ballots)
+    outcomes = welfare.compare(
+        _outcome_utilities(U, st.outcome_utility),
+        metrics["winner_truthful"],
+        metrics["winner_final"],
     )
+    res = Trial(updates=updates, rounds=rounds, converged=converged, outcomes=outcomes, **metrics)
     if keep:
         res.extra = {
             "graph": G,
@@ -244,7 +260,7 @@ def _seed(label: str, rep: int) -> np.random.Generator:
 def _work(job: tuple[str, Settings, int]) -> dict[str, Any]:
     label, st, rep = job
     r = run_trial(st, _seed(label, rep))
-    fields = {k: v for k, v in r.__dict__.items() if k != "extra"}
+    fields = {k: v for k, v in r.__dict__.items() if k not in ("outcomes", "extra")}
     return {
         "label": label,
         "rep": rep,
@@ -253,6 +269,7 @@ def _work(job: tuple[str, Settings, int]) -> dict[str, Any]:
         "ties": st.ties,
         "m": st.m,
         **fields,
+        **r.outcomes,
     }
 
 

@@ -117,3 +117,8 @@ def test_kendall_tau_pairs():
     prof = np.array([[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]])
     d = profiles.kendall_tau_pairs(prof, np.array([[0, 1], [0, 2], [0, 0]]))
     assert d.tolist() == [6, 1, 0]
+
+
+def test_from_utilities_breaks_ties_by_index():
+    U = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])
+    assert profiles.from_utilities(U).tolist() == [[1, 2, 0], [0, 1, 2]]

@@ -197,6 +197,11 @@ def kendall_tau_pairs(profile: Profile, pairs: npt.NDArray[np.int_]) -> npt.NDAr
     return ((si * sj) < 0).sum(axis=(1, 2)) // 2
 
 
+def from_utilities(U: npt.NDArray[np.float64]) -> Profile:
+    """Rankings by decreasing utility; equal utilities go to the lower index first."""
+    return np.argsort(-U, axis=1, kind="stable")
+
+
 def positions(profile: Profile) -> npt.NDArray[np.int_]:
     """``pos[i, a]`` = position of alternative ``a`` in voter ``i``'s ranking (0 = top)."""
     return np.argsort(profile, axis=1)

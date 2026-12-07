@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from wnv import ties, tsang
+from wnv import ties, tsang, welfare
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -96,3 +96,25 @@ def test_poll_ties_are_memoised_and_match_direct_computation():
     s = np.array([3, 1, 0, 2]) + 1.0
     T0, P0 = ties.tie_matrices(59, s / s.sum())
     assert np.array_equal(T, T0) and np.array_equal(P, P0)
+
+
+def test_outcome_measures_match_the_winners():
+    st = settings("ER", 0.1, n=60)
+    r = tsang.run_trial(st, np.random.default_rng(4), keep=True)
+    expected = welfare.compare(r.extra["U"], r.winner_truthful, r.winner_final)
+    assert r.outcomes == expected
+    assert r.outcomes["final_regret"] >= 0
+    row = tsang.run_cells([("cell", st)], reps=1)[0]
+    assert "final_regret" in row and "outcomes" not in row
+
+
+def test_borda_outcomes_use_the_same_rankings():
+    st = settings("ER", 0.1, n=60)
+    paper = tsang.run_trial(st, np.random.default_rng(5))
+    borda = tsang.run_trial(
+        settings("ER", 0.1, n=60, outcome_utility="borda"), np.random.default_rng(5)
+    )
+    assert borda.winner_final == paper.winner_final  # the run itself is unchanged
+    assert 0 <= borda.outcomes["final_regret"] <= 1
+    with pytest.raises(ValueError, match="outcome utility"):
+        tsang.run_trial(settings("ER", 0.1, n=30, outcome_utility="x"), np.random.default_rng(0))
