@@ -51,7 +51,20 @@ class Settings:
     update: str = "sequential"  # or "simultaneous"
     order: str = "index"
     """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
+    voter: str = "tl"
+    """``"tl"`` (Tsang & Larson's voter, plurality only) or ``"sampled"`` (sampled best
+    response; the fields below up to ``tie_break``)."""
+    gamma: float = 1.0
+    """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
+    the paper's quadratic utilities, rescaled)."""
+    kappa: float = 4.0
+    """Poll smoothing; ``kappa = m`` under plurality is the paper's +1 per candidate."""
+    samples: int = 100
+    """Sampled profiles per vote."""
+    tie_break: str = "lex"
+    """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
     ties: str = "lex"
+    """The T&L voter's tie formula (see :func:`voter.ratings`)."""
     include_self: bool = True
     smoothing: float = 1.0
     span: int = 100
@@ -122,9 +135,12 @@ def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
 
 @dataclass
 class _Electorate:
-    """The voters' utilities and, for the spatial culture, everyone's position."""
+    """The voters' preferences and, for the spatial culture, everyone's position."""
 
-    utilities: np.ndarray
+    paper_utilities: np.ndarray
+    """The T&L voter's utilities: ``-distance**2``, or Borda utilities for other cultures."""
+    distances: np.ndarray
+    """``delta`` in ``[0, 1]`` of every voter to every alternative, for ``1 - delta**gamma``."""
     spatial: profiles.Spatial | None = None
 
     def positions_for(self, topology: str) -> np.ndarray:
@@ -138,19 +154,39 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
         U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
-        return _Electorate(U, sp)
+        return _Electorate(U, sp.distances, sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(welfare.borda_utilities(profile))
+    return _Electorate(welfare.borda_utilities(profile), profiles.rank_distances(profile))
+
+
+def _utilities(st: Settings, voters: _Electorate) -> np.ndarray:
+    """The T&L voter keeps the paper's utilities; ours has ``1 - delta**gamma``."""
+    if st.voter == "tl":
+        return voters.paper_utilities
+    return welfare.utilities(voters.distances, st.gamma)
+
+
+def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
+    """``None`` (lowest index wins ties) or a child stream for random tie-breaking."""
+    if st.tie_break == "lex":
+        return None
+    if st.tie_break == "random":
+        return rng.spawn(1)[0]
+    raise ValueError(f"unknown tie_break {st.tie_break!r}")
 
 
 def _paper_metrics(
-    U: np.ndarray, classes: rules.BallotClasses, truthful: np.ndarray, ballots: np.ndarray
+    U: np.ndarray,
+    classes: rules.BallotClasses,
+    truthful: np.ndarray,
+    ballots: np.ndarray,
+    tie_rng: np.random.Generator | None,
 ) -> dict[str, Any]:
-    """Share strategic, PoH, PoS, SF ratio and the winners (lowest index wins ties)."""
+    """Share strategic, PoH, PoS, SF ratio and the winners."""
     w_opt = int(np.argmax(welfare.social_welfare(U)))
-    w_truth = classes.winner(np.bincount(truthful, minlength=classes.size))
+    w_truth = classes.winner(np.bincount(truthful, minlength=classes.size), tie_rng)
     final = np.bincount(ballots, minlength=classes.size)
-    w_game = classes.winner(final)
+    w_game = classes.winner(final, tie_rng)
     srt = np.sort(classes.scores(final))[::-1]
     return {
         "frac_strategic": float((ballots != truthful).mean()),
@@ -163,13 +199,18 @@ def _paper_metrics(
     }
 
 
-def _vote_function(st: Settings, U: np.ndarray, truthful: np.ndarray) -> election.Vote:
+def _vote_function(
+    st: Settings,
+    U: np.ndarray,
+    truthful: np.ndarray,
+    classes: rules.BallotClasses,
+    rng: np.random.Generator,
+) -> election.Vote:
     """The voter of ``st``, as ``run_election`` calls it."""
-    if st.rule != "plurality":
-        raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
-
-    def vote(i: int, seen: np.ndarray, own: int) -> int:
-        return voter.tl_vote(
+    if st.voter == "tl":
+        if st.rule != "plurality":
+            raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
+        return lambda i, seen, own: voter.tl_vote(
             seen,
             own,
             U[i],
@@ -179,14 +220,26 @@ def _vote_function(st: Settings, U: np.ndarray, truthful: np.ndarray) -> electio
             smoothing=st.smoothing,
             ties=st.ties,
         )
-
-    return vote
+    if st.voter == "sampled":
+        sampling = rng.spawn(1)[0]  # a child stream: the observation draws stay voter-independent
+        return lambda i, seen, own: voter.sampled_vote(
+            seen,
+            own,
+            U[i],
+            classes,
+            n=st.n,
+            kappa=st.kappa,
+            samples=st.samples,
+            tie_break=st.tie_break,
+            rng=sampling,
+        )
+    raise ValueError(f"unknown voter {st.voter!r}")
 
 
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     voters = _electorate(st, rng)
-    U = voters.utilities
+    U = _utilities(st, voters)
     by_position = (
         {"positions": voters.positions_for(st.topology), "span": st.span}
         if st.topology in graphs.NEEDS_POSITIONS
@@ -198,7 +251,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
-    vote = _vote_function(st, U, truthful)
+    vote = _vote_function(st, U, truthful, classes, rng)
 
     max_rounds, stop = _stopping(st)
     run = election.run_election(
@@ -211,7 +264,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         max_rounds=max_rounds,
         stop=stop,
     )
-    metrics = _paper_metrics(U, classes, truthful, run.ballots)
+    metrics = _paper_metrics(U, classes, truthful, run.ballots, _tie_rng(st, rng))
     outcomes = welfare.compare(
         _outcome_utilities(U, st.outcome_utility),
         metrics["winner_truthful"],

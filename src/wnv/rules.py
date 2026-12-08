@@ -49,10 +49,11 @@ def _pairwise(ballots: Profile) -> Scores:
 
 
 def _copeland(total: Scores) -> Scores:
-    """1 per pairwise majority win and 1/2 per pairwise tie."""
-    m = int(np.sqrt(len(total)))
-    N = total.reshape(m, m)
-    return np.asarray((N > N.T).sum(axis=1) + 0.5 * ((N == N.T).sum(axis=1) - 1), dtype=float)
+    """1 per pairwise majority win and 1/2 per pairwise tie (for any leading axes)."""
+    m = int(np.sqrt(total.shape[-1]))
+    N = total.reshape(*total.shape[:-1], m, m)
+    NT = np.swapaxes(N, -1, -2)
+    return np.asarray((N > NT).sum(axis=-1) + 0.5 * ((N == NT).sum(axis=-1) - 1), dtype=float)
 
 
 def _identity(total: Scores) -> Scores:
@@ -121,7 +122,7 @@ class BallotClasses:
         return np.array([self.class_of[tuple(b)] for b in ballots.tolist()], dtype=int)
 
     def scores(self, counts: npt.ArrayLike) -> Scores:
-        """Score of every alternative when class b holds ``counts[b]`` ballots."""
+        """Score of every alternative when class b holds ``counts[..., b]`` ballots."""
         return _rule(self.rule).finish(np.asarray(counts, dtype=float) @ self.contributions)
 
     def winner(self, counts: npt.ArrayLike, rng: RNGLike = None) -> int:

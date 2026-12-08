@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 import numpy.typing as npt
 
+from .rules import BallotClasses
 from .ties import poll_ties
 
 
@@ -28,6 +29,46 @@ def choose(scores: npt.NDArray[np.float64], fallback: int) -> int:
         if scores[b] > scores[best]:
             best = b
     return best
+
+
+# ------------------------------------------------------------------- our voter
+
+
+def winner_utility(scores: np.ndarray, util: np.ndarray, tie_break: str) -> np.ndarray:
+    """Utility of the winner for scores ``(..., m)``: lowest index wins ties (``"lex"``), or
+    the expected utility of a uniformly random winner among the tied (``"random"``)."""
+    best = scores == scores.max(axis=-1, keepdims=True)
+    if tie_break == "lex":
+        return np.asarray(util[best.argmax(axis=-1)], dtype=float)
+    if tie_break == "random":
+        return np.asarray((best * util).sum(axis=-1) / best.sum(axis=-1), dtype=float)
+    raise ValueError(f"unknown tie_break {tie_break!r}")
+
+
+def sampled_vote(
+    seen: npt.NDArray[np.int_],
+    own: int,
+    util: np.ndarray,
+    classes: BallotClasses,
+    *,
+    n: int,
+    kappa: float,
+    samples: int,
+    tie_break: str,
+    rng: np.random.Generator,
+) -> int:
+    """Sampled best response: the voters she has not seen vote independently by the smoothed
+    poll ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot included in ``c``); she casts
+    the ballot class with the highest expected utility over ``samples`` sampled profiles, and
+    keeps her current one if it is among the best."""
+    B = classes.size
+    counts = poll(seen, own, B, include_self=True)
+    observed = np.bincount(seen[seen >= 0], minlength=B)
+    p = (counts + kappa / B) / (counts.sum() + kappa)
+    others = observed + rng.multinomial(n - 1 - observed.sum(), p, size=samples)  # (K, B)
+    with_mine = others[:, None, :] + np.eye(B, dtype=int)  # (K, B, B): her ballot b added
+    eu = winner_utility(classes.scores(with_mine), util, tie_break).mean(axis=0)
+    return choose(eu, own)
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter
