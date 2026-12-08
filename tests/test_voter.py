@@ -1,0 +1,79 @@
+import itertools
+
+import numpy as np
+import pytest
+
+from wnv import rules, voter
+
+
+def test_poll_counts_seen_ballots_and_her_own():
+    seen = np.array([2, -1, 2, 0])
+    assert voter.poll(seen, 1, 4, include_self=True).tolist() == [1, 1, 2, 0]
+    assert voter.poll(seen, 1, 4, include_self=False).tolist() == [1, 0, 2, 0]
+
+
+def test_choose_keeps_the_fallback_unless_strictly_beaten():
+    assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=2) == 2
+    assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=0) == 1  # first best
+
+
+UTIL = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 1 > 2 > 3
+PLURALITY = rules.ballot_classes("plurality", 4)
+
+
+def vote(seen, own, n, scenarios=voter.exact, kappa=4.0):
+    return voter.best_response(
+        np.array(seen), own, UTIL, PLURALITY, n=n, kappa=kappa, tie_break="lex", scenarios=scenarios
+    )
+
+
+def sampled(samples, seed=0):
+    return voter.sampled(samples, np.random.default_rng(seed))
+
+
+@pytest.mark.parametrize("scenarios", [voter.exact, sampled(200)], ids=["exact", "sampled"])
+def test_she_compromises_when_her_favourite_cannot_win(scenarios):
+    # everyone else seen: three for 2, two for 1; voting 1 ties it 3-3 and 1 wins on index
+    assert vote([2, 2, 2, 1, 1], own=0, n=6, scenarios=scenarios) == 1
+
+
+@pytest.mark.parametrize("scenarios", [voter.exact, sampled(200)], ids=["exact", "sampled"])
+def test_she_keeps_her_ballot_when_nothing_she_does_matters(scenarios):
+    assert vote([3] * 9, own=0, n=10, scenarios=scenarios) == 0
+    assert vote([3] * 9, own=2, n=10, scenarios=scenarios) == 2
+
+
+def test_random_ties_are_averaged_exactly():
+    scores = np.array([[2.0, 2.0, 1.0, 0.0]])
+    assert voter.winner_utility(scores, UTIL, "lex").tolist() == [1.0]
+    assert voter.winner_utility(scores, UTIL, "random").tolist() == [(1 + 2 / 3) / 2]
+
+
+def test_unseen_voters_follow_the_poll():
+    # nobody seen, huge kappa: the others vote almost uniformly at random, so voting for
+    # her favourite is best
+    assert vote([-1] * 9, own=0, n=10, kappa=1e6) == 0
+
+
+def test_exact_splits_are_the_individual_votes_grouped():
+    p = np.array([0.5, 0.3, 0.2])
+    counts, weights = voter.exact(4, p)
+    brute: dict[tuple[int, ...], float] = {}
+    for votes in itertools.product(range(3), repeat=4):
+        key = tuple(np.bincount(votes, minlength=3).tolist())
+        brute[key] = brute.get(key, 0.0) + float(np.prod(p[list(votes)]))
+    assert dict(zip(map(tuple, counts.tolist()), weights.tolist(), strict=True)) == pytest.approx(
+        brute
+    )
+
+
+def test_sampled_splits_average_to_the_exact_mean():
+    p = np.array([0.4, 0.3, 0.2, 0.1])
+    counts, weights = voter.exact(6, p)
+    draws, equal = sampled(200_000)(6, p)
+    assert equal @ draws == pytest.approx(weights @ counts, abs=0.02)
+
+
+def test_exact_refuses_too_many_splits():
+    with pytest.raises(ValueError, match="sampled voter"):
+        voter.exact(100, np.full(24, 1 / 24))

@@ -13,7 +13,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, profiles, ties, tsang, welfare
+from wnv import graphs, profiles, rules, ties, tsang, welfare
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -177,10 +177,47 @@ def test_ordinal_cultures_give_borda_utilities_and_truthful_top_choices():
     U = r.extra["U"]
     assert np.array_equal(np.sort(U, axis=1), np.tile([0, 1 / 3, 2 / 3, 1], (40, 1)))
     assert np.array_equal(r.extra["truthful"], U.argmax(axis=1))
-    assert r.extra["positions"] is None
+    assert r.extra["spatial"] is None
 
 
 def test_homophilous_paper_graphs_need_the_spatial_culture():
     st = tsang.Settings(n=40, culture="ic", topology="tl_her")
     with pytest.raises(ValueError, match="spatial"):
         tsang.run_trial(st, np.random.default_rng(0))
+
+
+def test_the_tl_voter_needs_plurality():
+    with pytest.raises(ValueError, match="plurality"):
+        tsang.run_trial(tsang.Settings(n=30, rule="borda"), np.random.default_rng(0))
+
+
+@pytest.mark.parametrize("rule", sorted(rules.RULES))
+def test_the_sampled_voter_runs_under_every_rule(rule):
+    st = tsang.Settings(
+        n=30, rule=rule, voter="sampled", samples=20, culture="ic", graph_params={"pr": 0.2}
+    )
+    r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
+    classes = rules.ballot_classes(rule, 4)
+    assert r.extra["history"].max() < classes.size and r.rounds >= 1
+    assert r.winner_final == classes.winner(
+        np.bincount(r.extra["history"][-1], minlength=classes.size)
+    )
+
+
+@pytest.mark.parametrize("rule", ["plurality", "veto"])
+def test_the_exact_voter_runs_under_rules_with_few_classes(rule):
+    st = tsang.Settings(n=30, rule=rule, voter="exact", culture="ic", graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0))
+    assert r.rounds >= 1
+
+
+def test_the_sampled_voter_uses_gamma_utilities():
+    st = tsang.Settings(n=30, voter="sampled", samples=10, gamma=2.0, graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
+    sp = r.extra["spatial"]
+    assert np.allclose(r.extra["U"], 1 - sp.distances**2)
+
+
+def test_random_tie_breaking_needs_a_known_name():
+    with pytest.raises(ValueError, match="tie_break"):
+        tsang.run_trial(tsang.Settings(n=30, tie_break="coin"), np.random.default_rng(0))
