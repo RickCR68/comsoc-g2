@@ -218,6 +218,17 @@ def test_the_sampled_voter_uses_gamma_utilities():
     assert np.allclose(r.extra["U"], 1 - sp.distances**2)
 
 
+def test_welfare_is_measured_on_the_electorate_not_the_voters_utilities():
+    st = tsang.Settings(n=40, voter="sampled", samples=20, gamma=2.0, graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
+    sp = r.extra["spatial"]
+    paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+    assert r.outcomes == welfare.compare(paper, r.winner_truthful, r.winner_final)
+    assert r.poh == welfare.price_of_honesty(paper, r.winner_truthful, r.winner_final)
+    assert r.pos == welfare.price_of_stability(paper, r.winner_final)
+    assert r.outcomes["final_regret"] > 0  # the scales differ in this trial
+
+
 def test_random_tie_breaking_needs_a_known_name():
     with pytest.raises(ValueError, match="tie_break"):
         tsang.run_trial(tsang.Settings(n=30, tie_break="coin"), np.random.default_rng(0))

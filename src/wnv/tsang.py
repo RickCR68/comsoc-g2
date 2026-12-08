@@ -140,7 +140,8 @@ class _Electorate:
     """The voters' preferences and, for the spatial culture, everyone's position."""
 
     paper_utilities: np.ndarray
-    """The T&L voter's utilities: ``-distance**2``, or Borda utilities for other cultures."""
+    """``-distance**2``, or Borda utilities for other cultures: the T&L voter's utilities, and
+    the ones every welfare measure uses."""
     distances: np.ndarray
     """``delta`` in ``[0, 1]`` of every voter to every alternative, for ``1 - delta**gamma``."""
     spatial: profiles.Spatial | None = None
@@ -269,9 +270,12 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         max_rounds=max_rounds,
         stop=stop,
     )
-    metrics = _paper_metrics(U, classes, truthful, run.ballots, _tie_rng(st, rng))
+    # the voter's utilities only drive her votes; welfare is measured on the electorate
+    metrics = _paper_metrics(
+        voters.paper_utilities, classes, truthful, run.ballots, _tie_rng(st, rng)
+    )
     outcomes = welfare.compare(
-        _outcome_utilities(U, st.outcome_utility),
+        _outcome_utilities(voters.paper_utilities, st.outcome_utility),
         metrics["winner_truthful"],
         metrics["winner_final"],
     )
