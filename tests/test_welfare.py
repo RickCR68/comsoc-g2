@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from wnv import welfare
+from wnv import profiles, welfare
 
 # Three voters, three alternatives; alternative 1 is best overall, 0 is voter 0's favourite.
 U = np.array([[1.0, 0.5, 0.0], [0.0, 1.0, 0.5], [0.5, 1.0, 0.0]])
@@ -75,3 +75,20 @@ def test_summarise():
     s = welfare.summarise(runs)
     assert s["expected_regret"] == pytest.approx(0.2) and s["worst_regret"] == 0.4
     assert s["condorcet_efficiency"] == 0.5 and s["p_condorcet_winner"] == pytest.approx(2 / 3)
+
+
+def test_utilities_with_gamma_one_are_borda():
+    prof = np.array([[2, 0, 1, 3], [0, 1, 2, 3]])
+    U = welfare.utilities(profiles.rank_distances(prof), gamma=1)
+    assert np.allclose(U, welfare.borda_utilities(prof))
+
+
+def test_spatial_utilities_with_gamma_two_are_the_papers_up_to_an_affine_map():
+    sp = profiles.tl_spatial(50, 4, np.random.default_rng(3))
+    paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+    assert np.allclose(welfare.utilities(sp.distances, gamma=2), 1 + paper / sp.span**2)
+
+
+def test_utilities_need_positive_gamma():
+    with pytest.raises(ValueError, match="gamma"):
+        welfare.utilities(np.zeros((1, 2)), gamma=0)

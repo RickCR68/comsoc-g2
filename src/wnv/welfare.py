@@ -20,6 +20,15 @@ Utilities = npt.NDArray[np.float64]
 # ------------------------------------------------------------------- utilities
 
 
+def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
+    """``u = 1 - distance ** gamma`` for distances in ``[0, 1]``: from
+    ``profiles.rank_distances`` (``gamma = 1`` is Borda) or ``profiles.Spatial.distances``
+    (``gamma = 2`` is Tsang & Larson's quadratic utility)."""
+    if gamma <= 0:
+        raise ValueError("gamma must be positive")
+    return np.asarray(1.0 - distances**gamma, dtype=float)
+
+
 def borda_utilities(profile: Profile) -> Utilities:
     """Normalised Borda utilities ``(m - 1 - position) / (m - 1)``: favourite 1, last 0."""
     m = profile.shape[1]

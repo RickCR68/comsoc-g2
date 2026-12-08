@@ -1,12 +1,13 @@
 """Voting profiles: the voters' true rankings, an (n, m) array, best alternative first.
 
-Cultures (:func:`make_profile`): impartial culture, Mallows (with mixtures and one centre per community), spatial;
-real data from PrefLib.
+Cultures (:func:`make_profile`): impartial culture, Mallows (with mixtures and one centre per community), spatial
+(Euclidean, and Tsang & Larson's integer positions, :func:`tl_spatial`); real data from PrefLib.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,32 @@ def euclidean(n: int, m: int, rng: RNGLike = None, dim: int = 1) -> Profile:
     v, a = rng.random((n, dim)), rng.random((m, dim))
     dist = np.linalg.norm(v[:, None, :] - a[None, :, :], axis=2)
     return np.argsort(dist, axis=1, kind="stable")
+
+
+@dataclass
+class Spatial:
+    """Tsang & Larson's spatial electorate: integer positions on ``[0, span)``."""
+
+    voters: npt.NDArray[np.int_]
+    candidates: npt.NDArray[np.int_]
+    span: int
+
+    @property
+    def distances(self) -> npt.NDArray[np.float64]:
+        """``(n, m)`` distance of every voter to every candidate, divided by ``span``."""
+        return np.abs(self.voters[:, None] - self.candidates[None, :]) / self.span
+
+    @property
+    def profile(self) -> Profile:
+        """Rankings, nearest first; equal distances go to the lower index first."""
+        return np.argsort(self.distances, axis=1, kind="stable")
+
+
+def tl_spatial(n: int, m: int, rng: RNGLike = None, span: int = 100) -> Spatial:
+    """Draw candidates, then voters, uniformly on ``0..span-1`` (the D code's order)."""
+    rng = np.random.default_rng(rng)
+    candidates = rng.integers(0, span, size=m)
+    return Spatial(rng.integers(0, span, size=n), candidates, span)
 
 
 # ----------------------------------------------------------------------- Mallows
@@ -207,11 +234,17 @@ def positions(profile: Profile) -> npt.NDArray[np.int_]:
     return np.argsort(profile, axis=1)
 
 
+def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
+    """``(n, m)`` position of every alternative in each ranking, divided by ``m - 1``."""
+    return np.asarray(positions(profile) / (profile.shape[1] - 1), dtype=float)
+
+
 CULTURES: dict[str, Callable[..., Profile]] = {
     "ic": impartial_culture,
     "mallows": mallows,
     "mallows_mixture": mallows_mixture,
     "euclidean": euclidean,
+    "tl_spatial": lambda n, m, rng=None, span=100: tl_spatial(n, m, rng, span).profile,
 }
 
 
