@@ -21,9 +21,17 @@ UTIL = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 
 PLURALITY = rules.ballot_classes("plurality", 4)
 
 
-def vote(seen, own, n, scenarios=voter.exact, kappa=4.0):
+def vote(seen, own, n, scenarios=voter.exact, kappa=4.0, include_self=True):
     return voter.best_response(
-        np.array(seen), own, UTIL, PLURALITY, n=n, kappa=kappa, tie_break="lex", scenarios=scenarios
+        np.array(seen),
+        own,
+        UTIL,
+        PLURALITY,
+        n=n,
+        include_self=include_self,
+        kappa=kappa,
+        tie_break="lex",
+        scenarios=scenarios,
     )
 
 
@@ -47,6 +55,12 @@ def test_random_ties_are_averaged_exactly():
     scores = np.array([[2.0, 2.0, 1.0, 0.0]])
     assert voter.winner_utility(scores, UTIL, "lex").tolist() == [1.0]
     assert voter.winner_utility(scores, UTIL, "random").tolist() == [(1 + 2 / 3) / 2]
+
+
+def test_her_own_ballot_in_the_poll_pulls_the_unseen_voter_towards_it():
+    # seen 1 and 2, she votes 1: counting her ballot, the unseen voter likely votes 1 too
+    assert vote([1, 2], own=1, n=4, include_self=True) == 1
+    assert vote([1, 2], own=1, n=4, include_self=False) == 0
 
 
 def test_unseen_voters_follow_the_poll():

@@ -67,6 +67,7 @@ class Settings:
     ties: str = "lex"
     """The T&L voter's tie formula (see :func:`voter.ratings`)."""
     include_self: bool = True
+    """Count the voter's own current ballot in her poll (both voters; the paper does)."""
     smoothing: float = 1.0
     span: int = 100
     stopping: str = "paper"
@@ -232,6 +233,7 @@ def _vote_function(
             U[i],
             classes,
             n=st.n,
+            include_self=st.include_self,
             kappa=st.kappa,
             tie_break=st.tie_break,
             scenarios=scenarios,

@@ -1,8 +1,8 @@
 """Voters: best responses to a poll of the ballots a voter has seen.
 
-Every voter takes the same three steps: count the ballots she has seen, plus her own, into a
-poll; score every ballot she could cast; and pick the best, falling back to a preferred ballot
-when it is among the best. Voters differ only in how they score.
+Every voter takes the same three steps: count the ballots she has seen, optionally plus her
+own, into a poll; score every ballot she could cast; and pick the best, falling back to a
+preferred ballot when it is among the best. Voters differ only in how they score.
 """
 
 from __future__ import annotations
@@ -94,16 +94,17 @@ def best_response(
     classes: BallotClasses,
     *,
     n: int,
+    include_self: bool,
     kappa: float,
     tie_break: str,
     scenarios: Scenarios,
 ) -> int:
     """Our voter: the voters she has not seen vote independently by the smoothed poll
-    ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot included in ``c``); she casts the
-    ballot class with the highest expected utility of the winner over the ``scenarios`` for
-    them, and keeps her current one if it is among the best."""
+    ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot in ``c`` if ``include_self``); she
+    casts the ballot class with the highest expected utility of the winner over the
+    ``scenarios`` for them, and keeps her current one if it is among the best."""
     B = classes.size
-    counts = poll(seen, own, B, include_self=True)
+    counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
     p = (counts + kappa / B) / (counts.sum() + kappa)
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
