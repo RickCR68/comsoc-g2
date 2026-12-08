@@ -122,3 +122,18 @@ def test_kendall_tau_pairs():
 def test_from_utilities_breaks_ties_by_index():
     U = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])
     assert profiles.from_utilities(U).tolist() == [[1, 2, 0], [0, 1, 2]]
+
+
+def test_tl_spatial_draws_candidates_then_voters_like_the_paper():
+    sp = profiles.tl_spatial(169, 4, np.random.default_rng(7))
+    rng = np.random.default_rng(7)
+    assert np.array_equal(sp.candidates, rng.integers(0, 100, size=4))
+    assert np.array_equal(sp.voters, rng.integers(0, 100, size=169))
+    U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+    assert np.array_equal(sp.profile, profiles.from_utilities(U))
+    assert np.array_equal(profiles.make_profile("tl_spatial", 169, 4, 7), sp.profile)
+
+
+def test_rank_distances():
+    d = profiles.rank_distances(np.array([[2, 0, 1]]))
+    assert d.tolist() == [[0.5, 1.0, 0.0]]
