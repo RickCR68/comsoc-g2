@@ -177,7 +177,7 @@ def test_ordinal_cultures_give_borda_utilities_and_truthful_top_choices():
     U = r.extra["U"]
     assert np.array_equal(np.sort(U, axis=1), np.tile([0, 1 / 3, 2 / 3, 1], (40, 1)))
     assert np.array_equal(r.extra["truthful"], U.argmax(axis=1))
-    assert r.extra["positions"] is None
+    assert r.extra["spatial"] is None
 
 
 def test_homophilous_paper_graphs_need_the_spatial_culture():

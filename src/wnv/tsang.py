@@ -123,22 +123,20 @@ class _Electorate:
     """The voters' utilities and, for the spatial culture, everyone's position."""
 
     utilities: np.ndarray
-    positions: np.ndarray | None = None
-    candidates: np.ndarray | None = None
+    spatial: profiles.Spatial | None = None
 
     def positions_for(self, topology: str) -> np.ndarray:
-        if self.positions is None:
+        if self.spatial is None:
             raise ValueError(f"topology {topology!r} needs the spatial culture's positions")
-        return self.positions
+        return self.spatial.voters
 
 
 def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     """Draw the voters before the graph, as in the D code."""
     if st.culture == "tl_spatial":
-        candidates = rng.integers(0, st.span, size=st.m)  # D order: candidates, voters
-        positions = rng.integers(0, st.span, size=st.n)
-        U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
-        return _Electorate(U, positions, candidates)
+        sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
+        U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+        return _Electorate(U, sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
     return _Electorate(welfare.borda_utilities(profile))
 
@@ -217,8 +215,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         res.extra = {
             "graph": G,
             "W": W,
-            "positions": voters.positions,
-            "candidates": voters.candidates,
+            "spatial": voters.spatial,
             "U": U,
             "truthful": truthful,
             "history": run.history,
