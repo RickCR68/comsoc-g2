@@ -43,10 +43,10 @@ def choose(scores: npt.NDArray[np.float64], fallback: int, atol: float = 0.0) ->
 def winner_utility(scores: np.ndarray, util: np.ndarray, tie_break: str) -> np.ndarray:
     """Utility of the winner for scores ``(..., m)``: lowest index wins ties (``"lex"``), or
     the expected utility of a uniformly random winner among the tied (``"random"``)."""
-    best = scores == scores.max(axis=-1, keepdims=True)
     if tie_break == "lex":
-        return np.asarray(util[best.argmax(axis=-1)], dtype=float)
+        return np.asarray(util[scores.argmax(axis=-1)], dtype=float)
     if tie_break == "random":
+        best = scores == scores.max(axis=-1, keepdims=True)
         return np.asarray((best * util).sum(axis=-1) / best.sum(axis=-1), dtype=float)
     raise ValueError(f"unknown tie_break {tie_break!r}")
 
@@ -111,8 +111,7 @@ def best_response(
     kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
-    with_mine = (observed + split)[:, None, :] + np.eye(B, dtype=int)  # (N, B, B): her b added
-    eu = weights @ winner_utility(classes.scores(with_mine), util, tie_break)
+    eu = weights @ winner_utility(classes.scores_with_one_more(observed + split), util, tie_break)
     return choose(eu, own, atol=1e-12)  # expected utilities in [0, 1]: rounding is no gain
 
 
