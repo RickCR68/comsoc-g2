@@ -8,14 +8,13 @@ neighbour with probability ``W[i, j]``; with every weight 1 (the default) this i
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import numpy as np
 
-from . import graphs, profiles, weights, welfare
+from . import election, graphs, profiles, weights, welfare
 from .ties import poll_ties
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
@@ -35,14 +34,21 @@ class Settings:
 
     n: int = 169
     m: int = 4
+    culture: str = "tl_spatial"
+    """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
+    ``profiles.make_profile`` culture, whose voters get Borda utilities."""
+    culture_params: dict[str, Any] = field(default_factory=dict)
     topology: str = "tl_er"
     degree: float = 8
-    graph_params: dict[str, Any] = field(default_factory=lambda: {"pr": 0.045})
-    """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``."""
+    graph_params: dict[str, Any] = field(default_factory=dict)
+    """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
+    without them the generator derives its parameters from ``degree``."""
     weighting: str = "constant"
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: str = "sequential"  # or "simultaneous"
+    order: str = "index"
+    """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
     ties: str = "lex"
     include_self: bool = True
     smoothing: float = 1.0
@@ -129,35 +135,26 @@ def paper_vote(seen: np.ndarray, own: int, util: np.ndarray, truthful: int, st: 
 # -------------------------------------------------------------------- stopping
 
 
-@dataclass
-class _Adaptive:
-    """Stop after ``patience`` quiet rounds; double it after a near false alarm."""
-
-    patience: int
-    max_patience: int
-    burn_in: int
-    quiet: int = 0
-
-    def __call__(self, changes: int, rounds: int) -> bool:
-        if changes == 0:
-            self.quiet += 1
-        else:
-            if rounds > self.burn_in and self.quiet >= max(1, self.patience // 2):
-                self.patience = min(self.max_patience, 2 * self.patience)
-            self.quiet = 0
-        return self.quiet >= self.patience and rounds >= self.burn_in
-
-
-def _stopping(st: Settings) -> tuple[int, Callable[[int, int], bool]]:
+def _stopping(st: Settings) -> tuple[int, election.Stop]:
     """Round cap and stop test for ``st.stopping``."""
     if st.stopping == "paper":
         return st.max_rounds, lambda changes, rounds: changes == 0
     if st.stopping == "adaptive":
-        return st.adaptive_max_rounds, _Adaptive(st.patience, st.max_patience, st.burn_in)
+        return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
     raise ValueError(f"unknown stopping rule {st.stopping!r}")
 
 
 # ------------------------------------------------------------------ one trial
+
+
+def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
+    """The sequential turn order; a random one comes from a child stream, so the draws of the
+    election itself are the same in either order."""
+    if st.order == "index":
+        return np.arange(st.n)
+    if st.order == "random":
+        return rng.spawn(1)[0].permutation(st.n)
+    raise ValueError(f"unknown order {st.order!r}")
 
 
 def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
@@ -167,6 +164,31 @@ def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
     if kind == "borda":
         return welfare.borda_utilities(profiles.from_utilities(U))
     raise ValueError(f"unknown outcome utility {kind!r}")
+
+
+@dataclass
+class _Electorate:
+    """The voters' utilities and, for the spatial culture, everyone's position."""
+
+    utilities: np.ndarray
+    positions: np.ndarray | None = None
+    candidates: np.ndarray | None = None
+
+    def positions_for(self, topology: str) -> np.ndarray:
+        if self.positions is None:
+            raise ValueError(f"topology {topology!r} needs the spatial culture's positions")
+        return self.positions
+
+
+def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
+    """Draw the voters before the graph, as in the D code."""
+    if st.culture == "tl_spatial":
+        candidates = rng.integers(0, st.span, size=st.m)  # D order: candidates, voters
+        positions = rng.integers(0, st.span, size=st.n)
+        U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
+        return _Electorate(U, positions, candidates)
+    profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
+    return _Electorate(welfare.borda_utilities(profile))
 
 
 def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> dict[str, Any]:
@@ -189,65 +211,56 @@ def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> 
 
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    n, m = st.n, st.m
-    candidates = rng.integers(0, st.span, size=m)  # D order: candidates, voters, graph
-    positions = rng.integers(0, st.span, size=n)
+    voters = _electorate(st, rng)
+    U = voters.utilities
     by_position = (
-        {"positions": positions, "span": st.span} if st.topology in graphs.NEEDS_POSITIONS else {}
+        {"positions": voters.positions_for(st.topology), "span": st.span}
+        if st.topology in graphs.NEEDS_POSITIONS
+        else {}
     )
-    G = graphs.make_graph(st.topology, n, st.degree, rng, **by_position, **st.graph_params)
-    U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
+    G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     by_profile = (
         {"profile": profiles.from_utilities(U)} if st.weighting in weights.NEEDS_PROFILE else {}
     )
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
-    out = [np.array(sorted(G.successors(i)), dtype=int) for i in range(n)]
-
     truthful = np.argmax(U, axis=1)
-    ballots = truthful.copy()
-    known = np.full((n, n), -1)  # known[i, j]: the last ballot of j that i observed
 
-    def vote(i: int) -> int:
-        return paper_vote(known[i, out[i]], int(ballots[i]), U[i], int(truthful[i]), st)
+    def vote(i: int, seen: np.ndarray, own: int) -> int:
+        return paper_vote(seen, own, U[i], int(truthful[i]), st)
 
     max_rounds, stop = _stopping(st)
-    updates, rounds, converged = 0, 0, False
-    history = [ballots.copy()]
-    for t in range(max_rounds):
-        if st.update == "simultaneous":  # everyone observes the same state, then all vote
-            known = np.where(rng.random((n, n)) < W, ballots[None, :], known)
-            nxt = np.array([vote(i) for i in range(n)])
-            changes = int((nxt != ballots).sum())
-            ballots = nxt
-        else:  # in index order, each voter observing at its own turn
-            changes = 0
-            for i in range(n):
-                known[i] = np.where(rng.random(n) < W[i], ballots, known[i])
-                b = vote(i)
-                changes += int(b != ballots[i])
-                ballots[i] = b
-        rounds, updates = t + 1, updates + changes
-        history.append(ballots.copy())
-        if stop(changes, rounds):
-            converged = True
-            break
-
-    metrics = _paper_metrics(U, truthful, ballots)
+    run = election.run_election(
+        W,
+        truthful,
+        vote,
+        rng,
+        update=st.update,
+        order=_turn_order(st, rng),
+        max_rounds=max_rounds,
+        stop=stop,
+    )
+    metrics = _paper_metrics(U, truthful, run.ballots)
     outcomes = welfare.compare(
         _outcome_utilities(U, st.outcome_utility),
         metrics["winner_truthful"],
         metrics["winner_final"],
     )
-    res = Trial(updates=updates, rounds=rounds, converged=converged, outcomes=outcomes, **metrics)
+    res = Trial(
+        updates=run.updates,
+        rounds=run.rounds,
+        converged=run.converged,
+        outcomes=outcomes,
+        **metrics,
+    )
     if keep:
         res.extra = {
             "graph": G,
             "W": W,
-            "positions": positions,
-            "candidates": candidates,
+            "positions": voters.positions,
+            "candidates": voters.candidates,
             "U": U,
             "truthful": truthful,
-            "history": np.array(history),
+            "history": run.history,
         }
     return res
 
