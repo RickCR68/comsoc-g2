@@ -37,8 +37,9 @@ class Settings:
     m: int = 4
     topology: str = "tl_er"
     degree: float = 8
-    graph_params: dict[str, Any] = field(default_factory=lambda: {"pr": 0.045})
-    """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``."""
+    graph_params: dict[str, Any] = field(default_factory=dict)
+    """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
+    without them the generator derives its parameters from ``degree``."""
     weighting: str = "constant"
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""

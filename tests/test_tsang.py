@@ -13,7 +13,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import ties, tsang, welfare
+from wnv import graphs, ties, tsang, welfare
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -125,3 +125,9 @@ def test_borda_outcomes_use_the_same_rankings():
     assert 0 <= borda.outcomes["final_regret"] <= 1
     with pytest.raises(ValueError, match="outcome utility"):
         tsang.run_trial(settings("ER", 0.1, n=30, outcome_utility="x"), np.random.default_rng(0))
+
+
+@pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
+def test_every_topology_runs_with_default_parameters(topology):
+    st = tsang.Settings(n=40, topology=topology, degree=6)
+    assert tsang.run_trial(st, np.random.default_rng(0)).rounds >= 1
