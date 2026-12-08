@@ -9,13 +9,14 @@ with every weight 1 (the default) this is the paper.
 from __future__ import annotations
 
 import hashlib
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from . import election, graphs, profiles, rules, voter, weights, welfare
+from . import batch, election, graphs, profiles, rules, voter, weights, welfare
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -307,14 +308,37 @@ def _work(job: tuple[str, Settings, int]) -> dict[str, Any]:
 
 
 def run_cells(
-    cells: list[tuple[str, Settings]], reps: int, workers: int = 1
+    cells: list[tuple[str, Settings]],
+    reps: int,
+    workers: int = 1,
+    checkpoint: str | Path | None = None,
+    progress: bool = False,
 ) -> list[dict[str, Any]]:
     """Run ``reps`` trials of every ``(label, Settings)`` cell; one dict per trial.
 
-    Seeds depend only on (label, repetition), so results do not depend on ``workers``.
+    Seeds depend only on (label, repetition), so results do not depend on ``workers``. With a
+    ``checkpoint`` file every finished trial is saved there, and trials already in it are read
+    back instead of rerun, so an interrupted batch resumes with the same numbers. ``progress``
+    prints the number of trials done and an estimate of the time left.
     """
     jobs = [(lab, st, r) for lab, st in cells for r in range(reps)]
+    keys = [batch.job_key(lab, asdict(st), r) for lab, st, r in jobs]
+    saved = batch.Checkpoint(checkpoint) if checkpoint is not None else None
+    rows: dict[str, dict[str, Any]] = dict(saved.done) if saved else {}
+    todo = [(k, job) for k, job in zip(keys, jobs, strict=True) if k not in rows]
+    bar = batch.Progress(len(todo)) if progress and todo else None
+
+    def finish(key: str, row: dict[str, Any]) -> None:
+        rows[key] = saved.add(key, row) if saved else row
+        if bar:
+            bar.step()
+
     if workers <= 1:
-        return [_work(job) for job in jobs]
-    with ProcessPoolExecutor(workers) as pool:
-        return list(pool.map(_work, jobs, chunksize=max(1, len(jobs) // (8 * workers))))
+        for key, job in todo:
+            finish(key, _work(job))
+    else:
+        with ProcessPoolExecutor(workers) as pool:
+            futures = {pool.submit(_work, job): key for key, job in todo}
+            for future in as_completed(futures):
+                finish(futures[future], future.result())
+    return [rows[k] for k in keys]
