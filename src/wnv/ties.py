@@ -5,7 +5,7 @@ Ported from Tsang's D code (statistics.d, tierange.d) via the team's verified Py
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 import numpy.typing as npt
@@ -127,7 +127,7 @@ def tie_matrices(N: int, s: npt.ArrayLike, pivots: bool = True) -> tuple[np.ndar
     return T, P
 
 
-@lru_cache(maxsize=None)
+@cache
 def poll_ties(
     n_others: int, counts: tuple[int, ...], smoothing: float = 1.0, pivots: bool = True
 ) -> tuple[np.ndarray, np.ndarray]:
