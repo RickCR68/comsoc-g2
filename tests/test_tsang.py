@@ -12,6 +12,7 @@ from pathlib import Path
 import networkx as nx
 import numpy as np
 import pytest
+from scipy.stats import binom
 
 from wnv import graphs, profiles, rules, ties, tsang, welfare
 
@@ -50,6 +51,13 @@ def test_tie_probabilities_against_brute_force():
             T_bf[top[1], top[0]] += p
     T, _ = ties.tie_matrices(N, s)
     assert np.allclose(T, T_bf)
+
+
+def test_binomial_cdf_matches_scipy_stats_at_the_edges():
+    n = np.arange(0, 40)
+    for p in [0.0, 0.3, 1.0]:
+        for k in [np.full_like(n, -1), n // 2, n, n + 2]:
+            assert np.allclose(ties._binom_cdf(k, n, p), binom.cdf(k, n, p), rtol=0, atol=1e-13)
 
 
 @pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
