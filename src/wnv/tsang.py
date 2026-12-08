@@ -79,7 +79,9 @@ class Settings:
     max_patience: int = 100
     burn_in: int = 5
     outcome_utility: str = "paper"
-    """Utilities for the outcome measures: ``"paper"`` (-distance**2) or ``"borda"``."""
+    """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
+    electorate's: -distance**2, or Borda for ordinal cultures), ``"borda"`` (Borda utilities of
+    the true rankings) or ``"voter"`` (the utilities the voter acts on)."""
 
 
 @dataclass
@@ -126,15 +128,6 @@ def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
     raise ValueError(f"unknown order {st.order!r}")
 
 
-def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
-    """The paper's utilities, or Borda utilities of the rankings they induce."""
-    if kind == "paper":
-        return U
-    if kind == "borda":
-        return welfare.borda_utilities(profiles.from_utilities(U))
-    raise ValueError(f"unknown outcome utility {kind!r}")
-
-
 @dataclass
 class _Electorate:
     """The voters' preferences and, for the spatial culture, everyone's position."""
@@ -167,6 +160,17 @@ def _utilities(st: Settings, voters: _Electorate) -> np.ndarray:
     if st.voter == "tl":
         return voters.paper_utilities
     return welfare.utilities(voters.distances, st.gamma)
+
+
+def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndarray:
+    """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
+    if kind == "paper":
+        return voters.paper_utilities
+    if kind == "borda":
+        return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+    if kind == "voter":
+        return U
+    raise ValueError(f"unknown outcome utility {kind!r}")
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -270,10 +274,10 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         max_rounds=max_rounds,
         stop=stop,
     )
-    welfare_U = voters.paper_utilities
+    welfare_U = _welfare_utilities(st.outcome_utility, voters, U)
     metrics = _paper_metrics(welfare_U, classes, truthful, run.ballots, _tie_rng(st, rng))
     outcomes = welfare.compare(
-        _outcome_utilities(welfare_U, st.outcome_utility),
+        welfare_U,
         metrics["winner_truthful"],
         metrics["winner_final"],
     )

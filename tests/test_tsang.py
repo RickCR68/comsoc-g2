@@ -218,16 +218,25 @@ def test_the_sampled_voter_uses_gamma_utilities():
     assert np.allclose(r.extra["U"], 1 - sp.distances**2)
 
 
-def test_welfare_is_measured_on_the_electorate_not_the_voters_utilities():
-    st = tsang.Settings(n=40, voter="sampled", samples=20, gamma=2.0, graph_params={"pr": 0.2})
+@pytest.mark.parametrize("kind", ["paper", "borda", "voter"])
+def test_every_welfare_measure_uses_the_chosen_utilities(kind):
+    st = tsang.Settings(
+        n=40, voter="sampled", samples=20, gamma=2.0, graph_params={"pr": 0.2}, outcome_utility=kind
+    )
     r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
     sp = r.extra["spatial"]
     paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
-    assert np.array_equal(r.extra["welfare_U"], paper)
-    assert r.outcomes == welfare.compare(paper, r.winner_truthful, r.winner_final)
-    assert r.poh == welfare.price_of_honesty(paper, r.winner_truthful, r.winner_final)
-    assert r.pos == welfare.price_of_stability(paper, r.winner_final)
-    assert r.outcomes["final_regret"] > 0  # the scales differ in this trial
+    U = {
+        "paper": paper,
+        "borda": welfare.borda_utilities(profiles.from_utilities(paper)),
+        "voter": r.extra["U"],
+    }[kind]
+    assert np.array_equal(r.extra["welfare_U"], U)
+    assert r.winner_optimal == int(np.argmax(welfare.social_welfare(U)))
+    assert r.poh == welfare.price_of_honesty(U, r.winner_truthful, r.winner_final)
+    assert r.pos == welfare.price_of_stability(U, r.winner_final)
+    assert r.outcomes == welfare.compare(U, r.winner_truthful, r.winner_final)
+    assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
 
 def test_random_tie_breaking_needs_a_known_name():
