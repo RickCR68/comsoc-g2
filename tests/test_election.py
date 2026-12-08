@@ -74,3 +74,22 @@ def test_unknown_update_raises():
             max_rounds=1,
             stop=never_stop,
         )
+
+
+def test_sequential_voters_move_in_the_given_order():
+    turns = []
+
+    def vote(i, seen, own):
+        turns.append(i)
+        return own
+
+    election.run_election(
+        W,
+        np.zeros(3, int),
+        vote,
+        np.random.default_rng(0),
+        order=np.array([2, 0, 1]),
+        max_rounds=2,
+        stop=never_stop,
+    )
+    assert turns == [2, 0, 1, 2, 0, 1]

@@ -131,3 +131,24 @@ def test_borda_outcomes_use_the_same_rankings():
 def test_every_topology_runs_with_default_parameters(topology):
     st = tsang.Settings(n=40, topology=topology, degree=6)
     assert tsang.run_trial(st, np.random.default_rng(0)).rounds >= 1
+
+
+def test_random_order_is_one_permutation_per_run_and_index_order_is_the_paper():
+    st = settings("ER", 0.1, n=30, order="random")
+    a, b = (
+        tsang._turn_order(st, np.random.default_rng(0)),
+        tsang._turn_order(st, np.random.default_rng(1)),
+    )
+    assert sorted(a) == list(range(30)) and not np.array_equal(a, b)
+    rng = np.random.default_rng(2)
+    tsang._turn_order(st, rng)
+    assert rng.random() == np.random.default_rng(2).random()  # the main stream is untouched
+
+
+def test_random_order_changes_the_course_of_a_sequential_election():
+    index = tsang.run_trial(settings("ER", 0.1, n=60), np.random.default_rng(4), keep=True)
+    shuffled = tsang.run_trial(
+        settings("ER", 0.1, n=60, order="random"), np.random.default_rng(4), keep=True
+    )
+    assert np.array_equal(index.extra["W"], shuffled.extra["W"])  # same electorate and graph
+    assert not np.array_equal(index.extra["history"], shuffled.extra["history"])

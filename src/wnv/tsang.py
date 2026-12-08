@@ -43,6 +43,8 @@ class Settings:
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: str = "sequential"  # or "simultaneous"
+    order: str = "index"
+    """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
     ties: str = "lex"
     include_self: bool = True
     smoothing: float = 1.0
@@ -141,6 +143,16 @@ def _stopping(st: Settings) -> tuple[int, election.Stop]:
 # ------------------------------------------------------------------ one trial
 
 
+def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
+    """The sequential turn order; a random one comes from a child stream, so the draws of the
+    election itself are the same in either order."""
+    if st.order == "index":
+        return np.arange(st.n)
+    if st.order == "random":
+        return rng.spawn(1)[0].permutation(st.n)
+    raise ValueError(f"unknown order {st.order!r}")
+
+
 def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
     """The paper's utilities, or Borda utilities of the rankings they induce."""
     if kind == "paper":
@@ -189,7 +201,14 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
 
     max_rounds, stop = _stopping(st)
     run = election.run_election(
-        W, truthful, vote, rng, update=st.update, max_rounds=max_rounds, stop=stop
+        W,
+        truthful,
+        vote,
+        rng,
+        update=st.update,
+        order=_turn_order(st, rng),
+        max_rounds=max_rounds,
+        stop=stop,
     )
     metrics = _paper_metrics(U, truthful, run.ballots)
     outcomes = welfare.compare(

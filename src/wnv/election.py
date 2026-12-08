@@ -70,17 +70,20 @@ def run_election(
     rng: np.random.Generator,
     *,
     update: str = "sequential",
+    order: Ballots | None = None,
     max_rounds: int,
     stop: Stop,
 ) -> Election:
     """Run rounds until ``stop`` or ``max_rounds``.
 
     ``update``: ``"simultaneous"`` (everyone observes the start-of-round ballots, then all vote)
-    or ``"sequential"`` (in index order, each voter observing at her own turn).
+    or ``"sequential"`` (one voter at a time in ``order``, default index order, each voter
+    observing at her own turn, so later voters may see earlier changes in the same round).
     """
     if update not in ("simultaneous", "sequential"):
         raise ValueError(f"unknown update {update!r}")
     n = len(start)
+    turns = np.arange(n) if order is None else order
     out = [np.flatnonzero(W[i] > 0) for i in range(n)]
     ballots = start.copy()
     known = np.full((n, n), -1)  # known[i, j]: the last ballot of j that i observed
@@ -93,7 +96,7 @@ def run_election(
             ballots = nxt
         else:
             changes = 0
-            for i in range(n):
+            for i in turns:
                 known[i] = np.where(rng.random(n) < W[i], ballots, known[i])
                 b = vote(i, known[i, out[i]], int(ballots[i]))
                 changes += int(b != ballots[i])
