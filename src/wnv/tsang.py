@@ -1,8 +1,9 @@
-"""Tsang & Larson (AAMAS 2016): the paper's voter, one election, and replication runs.
+"""Tsang & Larson (AAMAS 2016): their setup, one trial, and replication runs.
 
 Ported from Tsang's D code via the team's verified Python port (``tl_repro``), keeping the
-random-number order so the tests can require identical trials. Each turn a voter observes each
-neighbour with probability ``W[i, j]``; with every weight 1 (the default) this is the paper.
+random-number order so the tests can require identical trials; the voter is
+:func:`voter.tl_vote`. Each turn a voter observes each neighbour with probability ``W[i, j]``;
+with every weight 1 (the default) this is the paper.
 """
 
 from __future__ import annotations
@@ -14,8 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from . import election, graphs, profiles, weights, welfare
-from .ties import poll_ties
+from . import election, graphs, profiles, voter, weights, welfare
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -82,54 +82,6 @@ class Trial:
     outcomes: dict[str, Any] = field(default_factory=dict)
     """:func:`welfare.compare` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
-
-
-# ------------------------------------------------------------------- the voter
-
-
-def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.ndarray:
-    """Prospective rating of every candidate (Myerson & Weber 1993), ``util[x] = u_x``.
-
-    ``ties``: ``"none"`` (D default, ties only), ``"prob"`` / ``"lex"`` (thesis formulas for
-    random / lexicographic tie-breaking, with near-ties), ``"prob_d"`` / ``"lex_d"`` (the D
-    code's index conventions).
-    """
-    m = len(util)
-    du = util[:, None] - util[None, :]
-    lower = np.arange(m)[:, None] < np.arange(m)[None, :]
-    if ties == "none":
-        W = T
-    elif ties == "prob":
-        W = 0.5 * (T + P)
-    elif ties == "lex":
-        W = np.where(lower, P, T)
-    elif ties in ("prob_d", "lex_d"):
-        Pd = np.where(lower, P, P.T)
-        W = 0.5 * (T + Pd) if ties == "prob_d" else np.where(lower, T, Pd)
-    else:
-        raise ValueError(ties)
-    W = W.copy()
-    np.fill_diagonal(W, 0.0)
-    return np.asarray((W * du).sum(1), dtype=float)
-
-
-def paper_vote(seen: np.ndarray, own: int, util: np.ndarray, truthful: int, st: Settings) -> int:
-    """The paper's best response to the ballots ``seen`` (-1 = never observed) and its own.
-
-    The poll is smoothed into vote probabilities for the other n - 1 voters; the voter keeps
-    its truthful vote unless another candidate has a strictly higher rating.
-    """
-    m = len(util)
-    counts = np.bincount(seen[seen >= 0], minlength=m)
-    if st.include_self:
-        counts[own] += 1
-    T, P = poll_ties(st.n - 1, tuple(int(c) for c in counts), st.smoothing, st.ties != "none")
-    R = ratings(T, P, util, st.ties)
-    best = truthful
-    for c in range(m):
-        if R[c] > R[best]:
-            best = c
-    return best
 
 
 # -------------------------------------------------------------------- stopping
@@ -226,7 +178,16 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     truthful = np.argmax(U, axis=1)
 
     def vote(i: int, seen: np.ndarray, own: int) -> int:
-        return paper_vote(seen, own, U[i], int(truthful[i]), st)
+        return voter.tl_vote(
+            seen,
+            own,
+            U[i],
+            int(truthful[i]),
+            n=st.n,
+            include_self=st.include_self,
+            smoothing=st.smoothing,
+            ties=st.ties,
+        )
 
     max_rounds, stop = _stopping(st)
     run = election.run_election(
