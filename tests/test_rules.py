@@ -60,3 +60,9 @@ def test_closest_ballot_per_class_needs_fewest_swaps():
     assert {tuple(r) for r in veto} == {(0, 3, 1, 2), (2, 3, 1, 0), (2, 0, 1, 3), (2, 0, 3, 1)}
     borda = rules.ballot_classes("borda", 4)  # one ranking per class
     assert sorted(map(tuple, borda.closest(truthful))) == sorted(map(tuple, borda.rankings))
+
+
+def test_plurality_classes_are_candidates():
+    bc = rules.ballot_classes("plurality", 4)
+    assert bc.of(bc.rankings).tolist() == bc.rankings[:, 0].tolist()
+    assert np.array_equal(bc.contributions, np.eye(4))

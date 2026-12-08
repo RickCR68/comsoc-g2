@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from . import election, graphs, profiles, voter, weights, welfare
+from . import election, graphs, profiles, rules, voter, weights, welfare
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -38,6 +38,8 @@ class Settings:
     """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
+    rule: str = "plurality"
+    """Voting rule of the election (``rules.RULES``); ballots are its ballot classes."""
     topology: str = "tl_er"
     degree: float = 8
     graph_params: dict[str, Any] = field(default_factory=dict)
@@ -141,39 +143,30 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     return _Electorate(welfare.borda_utilities(profile))
 
 
-def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> dict[str, Any]:
+def _paper_metrics(
+    U: np.ndarray, classes: rules.BallotClasses, truthful: np.ndarray, ballots: np.ndarray
+) -> dict[str, Any]:
     """Share strategic, PoH, PoS, SF ratio and the winners (lowest index wins ties)."""
-    m = U.shape[1]
     w_opt = int(np.argmax(welfare.social_welfare(U)))
-    w_truth = int(np.argmax(np.bincount(truthful, minlength=m)))
-    w_game = int(np.argmax(np.bincount(ballots, minlength=m)))
-    srt = np.sort(np.bincount(ballots, minlength=m))[::-1]
+    w_truth = classes.winner(np.bincount(truthful, minlength=classes.size))
+    final = np.bincount(ballots, minlength=classes.size)
+    w_game = classes.winner(final)
+    srt = np.sort(classes.scores(final))[::-1]
     return {
         "frac_strategic": float((ballots != truthful).mean()),
         "poh": welfare.price_of_honesty(U, w_truth, w_game),
         "pos": welfare.price_of_stability(U, w_game),
-        "sf_ratio": float(srt[2] / srt[1]) if m >= 3 and srt[1] > 0 else float("nan"),
+        "sf_ratio": float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
         "winner_truthful": w_truth,
         "winner_final": w_game,
         "winner_optimal": w_opt,
     }
 
 
-def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
-    """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    voters = _electorate(st, rng)
-    U = voters.utilities
-    by_position = (
-        {"positions": voters.positions_for(st.topology), "span": st.span}
-        if st.topology in graphs.NEEDS_POSITIONS
-        else {}
-    )
-    G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
-    by_profile = (
-        {"profile": profiles.from_utilities(U)} if st.weighting in weights.NEEDS_PROFILE else {}
-    )
-    W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
-    truthful = np.argmax(U, axis=1)
+def _vote_function(st: Settings, U: np.ndarray, truthful: np.ndarray) -> election.Vote:
+    """The voter of ``st``, as ``run_election`` calls it."""
+    if st.rule != "plurality":
+        raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
 
     def vote(i: int, seen: np.ndarray, own: int) -> int:
         return voter.tl_vote(
@@ -187,6 +180,26 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
             ties=st.ties,
         )
 
+    return vote
+
+
+def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
+    """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
+    voters = _electorate(st, rng)
+    U = voters.utilities
+    by_position = (
+        {"positions": voters.positions_for(st.topology), "span": st.span}
+        if st.topology in graphs.NEEDS_POSITIONS
+        else {}
+    )
+    G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
+    truthful_rankings = profiles.from_utilities(U)
+    by_profile = {"profile": truthful_rankings} if st.weighting in weights.NEEDS_PROFILE else {}
+    W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
+    classes = rules.ballot_classes(st.rule, st.m)
+    truthful = classes.of(truthful_rankings)
+    vote = _vote_function(st, U, truthful)
+
     max_rounds, stop = _stopping(st)
     run = election.run_election(
         W,
@@ -198,7 +211,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         max_rounds=max_rounds,
         stop=stop,
     )
-    metrics = _paper_metrics(U, truthful, run.ballots)
+    metrics = _paper_metrics(U, classes, truthful, run.ballots)
     outcomes = welfare.compare(
         _outcome_utilities(U, st.outcome_utility),
         metrics["winner_truthful"],

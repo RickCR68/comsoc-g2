@@ -184,3 +184,8 @@ def test_homophilous_paper_graphs_need_the_spatial_culture():
     st = tsang.Settings(n=40, culture="ic", topology="tl_her")
     with pytest.raises(ValueError, match="spatial"):
         tsang.run_trial(st, np.random.default_rng(0))
+
+
+def test_the_tl_voter_needs_plurality():
+    with pytest.raises(ValueError, match="plurality"):
+        tsang.run_trial(tsang.Settings(n=30, rule="borda"), np.random.default_rng(0))

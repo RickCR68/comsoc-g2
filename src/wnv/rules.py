@@ -120,10 +120,13 @@ class BallotClasses:
         """Class of each ballot (rankings, one per row)."""
         return np.array([self.class_of[tuple(b)] for b in ballots.tolist()], dtype=int)
 
+    def scores(self, counts: npt.ArrayLike) -> Scores:
+        """Score of every alternative when class b holds ``counts[b]`` ballots."""
+        return _rule(self.rule).finish(np.asarray(counts, dtype=float) @ self.contributions)
+
     def winner(self, counts: npt.ArrayLike, rng: RNGLike = None) -> int:
         """Winner when class b holds ``counts[b]`` ballots."""
-        total = np.asarray(counts, dtype=float) @ self.contributions
-        return _pick(_rule(self.rule).finish(total), rng)
+        return _pick(self.scores(counts), rng)
 
     def closest(self, truthful: npt.ArrayLike) -> Profile:
         """``(B, m)``: per class, its ranking with the fewest swaps from ``truthful``
@@ -144,11 +147,15 @@ def _inversions(ranks: npt.NDArray[np.int_]) -> npt.NDArray[np.int_]:
 
 @cache
 def ballot_classes(rule: str, m: int) -> BallotClasses:
-    """Group all ``m!`` rankings by their contribution under ``rule``."""
+    """Group all ``m!`` rankings by their contribution under ``rule``.
+
+    Classes are numbered in the order their first ranking appears in lexicographic order, so
+    under plurality class a is "a on top" and a ballot class is simply a candidate.
+    """
     rankings = np.array(list(itertools.permutations(range(m))), dtype=int)
     contrib = _rule(rule).contribution(rankings)
-    unique, of_ranking = np.unique(contrib, axis=0, return_inverse=True)
-    class_of = {
-        tuple(r): int(c) for r, c in zip(rankings.tolist(), of_ranking.ravel(), strict=True)
-    }
-    return BallotClasses(rule, rankings, class_of, unique)
+    _, first, of_unique = np.unique(contrib, axis=0, return_index=True, return_inverse=True)
+    renumber = np.argsort(np.argsort(first))  # unique row -> class by first appearance
+    of_ranking = renumber[of_unique.ravel()]
+    class_of = {tuple(r): int(c) for r, c in zip(rankings.tolist(), of_ranking, strict=True)}
+    return BallotClasses(rule, rankings, class_of, contrib[np.sort(first)])
