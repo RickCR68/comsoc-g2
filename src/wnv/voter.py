@@ -7,8 +7,13 @@ when it is among the best. Voters differ only in how they score.
 
 from __future__ import annotations
 
+import itertools
+import math
+from collections.abc import Callable
+
 import numpy as np
 import numpy.typing as npt
+from scipy.special import gammaln
 
 from .rules import BallotClasses
 from .ties import poll_ties
@@ -45,7 +50,44 @@ def winner_utility(scores: np.ndarray, util: np.ndarray, tie_break: str) -> np.n
     raise ValueError(f"unknown tie_break {tie_break!r}")
 
 
-def sampled_vote(
+Scenarios = Callable[[int, np.ndarray], tuple[np.ndarray, np.ndarray]]
+"""``(unseen, p) -> (counts (N, B), weights (N,))``: how the ``unseen`` voters may split over
+the ballot classes when each votes class b with probability ``p[b]``, with probabilities."""
+
+
+def sampled(samples: int, rng: np.random.Generator) -> Scenarios:
+    """``samples`` random splits, equally weighted (the sampled best response)."""
+
+    def scenarios(unseen: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return rng.multinomial(unseen, p, size=samples), np.full(samples, 1 / samples)
+
+    return scenarios
+
+
+MAX_SPLITS = 2_000_000
+"""The exact best response refuses to enumerate more splits than this."""
+
+
+def exact(unseen: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Every split of the ``unseen`` voters, with its multinomial probability."""
+    B = len(p)
+    slots = unseen + B - 1
+    splits = math.comb(slots, B - 1)
+    if splits > MAX_SPLITS:
+        raise ValueError(
+            f"exact best response: too many splits of {unseen} voters over {B} ballot classes; "
+            "use the sampled voter"
+        )
+    # stars and bars: B - 1 bars among the slots, the voters between them
+    bars = itertools.chain.from_iterable(itertools.combinations(range(slots), B - 1))
+    bars_at = np.fromiter(bars, dtype=int, count=splits * (B - 1)).reshape(splits, B - 1)
+    edges = np.column_stack([np.full(splits, -1), bars_at, np.full(splits, slots)])
+    counts = np.diff(edges, axis=1) - 1
+    log_pmf = gammaln(unseen + 1) - gammaln(counts + 1).sum(axis=1) + counts @ np.log(p)
+    return counts, np.exp(log_pmf)
+
+
+def best_response(
     seen: npt.NDArray[np.int_],
     own: int,
     util: np.ndarray,
@@ -53,21 +95,20 @@ def sampled_vote(
     *,
     n: int,
     kappa: float,
-    samples: int,
     tie_break: str,
-    rng: np.random.Generator,
+    scenarios: Scenarios,
 ) -> int:
-    """Sampled best response: the voters she has not seen vote independently by the smoothed
-    poll ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot included in ``c``); she casts
-    the ballot class with the highest expected utility over ``samples`` sampled profiles, and
-    keeps her current one if it is among the best."""
+    """Our voter: the voters she has not seen vote independently by the smoothed poll
+    ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot included in ``c``); she casts the
+    ballot class with the highest expected utility of the winner over the ``scenarios`` for
+    them, and keeps her current one if it is among the best."""
     B = classes.size
     counts = poll(seen, own, B, include_self=True)
     observed = np.bincount(seen[seen >= 0], minlength=B)
     p = (counts + kappa / B) / (counts.sum() + kappa)
-    others = observed + rng.multinomial(n - 1 - observed.sum(), p, size=samples)  # (K, B)
-    with_mine = others[:, None, :] + np.eye(B, dtype=int)  # (K, B, B): her ballot b added
-    eu = winner_utility(classes.scores(with_mine), util, tie_break).mean(axis=0)
+    split, weights = scenarios(n - 1 - int(observed.sum()), p)
+    with_mine = (observed + split)[:, None, :] + np.eye(B, dtype=int)  # (N, B, B): her b added
+    eu = weights @ winner_utility(classes.scores(with_mine), util, tie_break)
     return choose(eu, own)
 
 

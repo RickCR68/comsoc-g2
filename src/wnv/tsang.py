@@ -52,15 +52,15 @@ class Settings:
     order: str = "index"
     """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
     voter: str = "tl"
-    """``"tl"`` (Tsang & Larson's voter, plurality only) or ``"sampled"`` (sampled best
-    response; the fields below up to ``tie_break``)."""
+    """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
+    or ``"exact"`` (the fields below up to ``tie_break``)."""
     gamma: float = 1.0
     """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
     the paper's quadratic utilities, rescaled)."""
     kappa: float = 4.0
     """Poll smoothing; ``kappa = m`` under plurality is the paper's +1 per candidate."""
     samples: int = 100
-    """Sampled profiles per vote."""
+    """Sampled profiles per vote of the sampled voter."""
     tie_break: str = "lex"
     """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
     ties: str = "lex"
@@ -220,18 +220,20 @@ def _vote_function(
             smoothing=st.smoothing,
             ties=st.ties,
         )
-    if st.voter == "sampled":
-        sampling = rng.spawn(1)[0]  # a child stream: the observation draws stay voter-independent
-        return lambda i, seen, own: voter.sampled_vote(
+    if st.voter in ("sampled", "exact"):
+        # the sampled voter draws from a child stream: the observation draws stay voter-independent
+        scenarios = (
+            voter.exact if st.voter == "exact" else voter.sampled(st.samples, rng.spawn(1)[0])
+        )
+        return lambda i, seen, own: voter.best_response(
             seen,
             own,
             U[i],
             classes,
             n=st.n,
             kappa=st.kappa,
-            samples=st.samples,
             tie_break=st.tie_break,
-            rng=sampling,
+            scenarios=scenarios,
         )
     raise ValueError(f"unknown voter {st.voter!r}")
 

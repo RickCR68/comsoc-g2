@@ -204,6 +204,13 @@ def test_the_sampled_voter_runs_under_every_rule(rule):
     )
 
 
+@pytest.mark.parametrize("rule", ["plurality", "veto"])
+def test_the_exact_voter_runs_under_rules_with_few_classes(rule):
+    st = tsang.Settings(n=30, rule=rule, voter="exact", culture="ic", graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0))
+    assert r.rounds >= 1
+
+
 def test_the_sampled_voter_uses_gamma_utilities():
     st = tsang.Settings(n=30, voter="sampled", samples=10, gamma=2.0, graph_params={"pr": 0.2})
     r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
