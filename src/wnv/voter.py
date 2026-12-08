@@ -95,17 +95,19 @@ def best_response(
     *,
     n: int,
     include_self: bool,
-    kappa: float,
+    smoothing: float,
     tie_break: str,
     scenarios: Scenarios,
 ) -> int:
     """Our voter: the voters she has not seen vote independently by the smoothed poll
-    ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot in ``c`` if ``include_self``); she
+    ``(c_b + kappa / B) / (|c| + kappa)``, ``kappa = smoothing * m`` (under plurality the
+    paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
     casts the ballot class with the highest expected utility of the winner over the
     ``scenarios`` for them, and keeps her current one if it is among the best."""
     B = classes.size
     counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
+    kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
     with_mine = (observed + split)[:, None, :] + np.eye(B, dtype=int)  # (N, B, B): her b added

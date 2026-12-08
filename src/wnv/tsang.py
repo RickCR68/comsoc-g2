@@ -58,8 +58,6 @@ class Settings:
     gamma: float = 1.0
     """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
     the paper's quadratic utilities, rescaled)."""
-    kappa: float = 4.0
-    """Poll smoothing; ``kappa = m`` under plurality is the paper's +1 per candidate."""
     samples: int = 100
     """Sampled profiles per vote of the sampled voter."""
     tie_break: str = "lex"
@@ -69,6 +67,8 @@ class Settings:
     include_self: bool = True
     """Count the voter's own current ballot in her poll (both voters; the paper does)."""
     smoothing: float = 1.0
+    """Poll smoothing: +``smoothing`` per candidate (the paper); our voter spreads
+    ``smoothing * m`` over the ballot classes."""
     span: int = 100
     stopping: str = "paper"
     """``"paper"``: stop at the first round without changes (at most ``max_rounds``).
@@ -234,7 +234,7 @@ def _vote_function(
             classes,
             n=st.n,
             include_self=st.include_self,
-            kappa=st.kappa,
+            smoothing=st.smoothing,
             tie_break=st.tie_break,
             scenarios=scenarios,
         )

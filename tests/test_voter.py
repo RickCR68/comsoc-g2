@@ -21,7 +21,7 @@ UTIL = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 
 PLURALITY = rules.ballot_classes("plurality", 4)
 
 
-def vote(seen, own, n, scenarios=voter.exact, kappa=4.0, include_self=True):
+def vote(seen, own, n, scenarios=voter.exact, smoothing=1.0, include_self=True):
     return voter.best_response(
         np.array(seen),
         own,
@@ -29,7 +29,7 @@ def vote(seen, own, n, scenarios=voter.exact, kappa=4.0, include_self=True):
         PLURALITY,
         n=n,
         include_self=include_self,
-        kappa=kappa,
+        smoothing=smoothing,
         tie_break="lex",
         scenarios=scenarios,
     )
@@ -64,9 +64,27 @@ def test_her_own_ballot_in_the_poll_pulls_the_unseen_voter_towards_it():
 
 
 def test_unseen_voters_follow_the_poll():
-    # nobody seen, huge kappa: the others vote almost uniformly at random, so voting for
+    # nobody seen, huge smoothing: the others vote almost uniformly at random, so voting for
     # her favourite is best
-    assert vote([-1] * 9, own=0, n=10, kappa=1e6) == 0
+    assert vote([-1] * 9, own=0, n=10, smoothing=1e6) == 0
+
+
+def test_plurality_smoothing_is_the_papers_one_per_candidate_for_any_m():
+    # m = 3: the poll adds 1 per candidate (kappa = 3, not 4), and that decides her vote
+    util = np.array([1.0, 0.5, 0.0])
+    plurality = rules.ballot_classes("plurality", 3)
+    ballot = voter.best_response(
+        np.array([1, 2]),
+        2,
+        util,
+        plurality,
+        n=7,
+        include_self=True,
+        smoothing=1.0,
+        tie_break="lex",
+        scenarios=voter.exact,
+    )
+    assert ballot == 1
 
 
 def test_exact_splits_are_the_individual_votes_grouped():
