@@ -13,7 +13,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, ties, tsang, welfare
+from wnv import graphs, profiles, ties, tsang, welfare
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -152,3 +152,35 @@ def test_random_order_changes_the_course_of_a_sequential_election():
     )
     assert np.array_equal(index.extra["W"], shuffled.extra["W"])  # same electorate and graph
     assert not np.array_equal(index.extra["history"], shuffled.extra["history"])
+
+
+CULTURE_PARAMS = {"mallows": {"norm_phi": 0.5}}
+
+
+@pytest.mark.parametrize("culture", sorted(profiles.CULTURES))
+def test_every_culture_runs_through_run_cells(culture):
+    st = tsang.Settings(
+        n=40,
+        culture=culture,
+        culture_params=CULTURE_PARAMS.get(culture, {}),
+        weighting="homophily",
+        weight_params={},
+        stopping="adaptive",
+    )
+    row = tsang.run_cells([("cell", st)], reps=1)[0]
+    assert row["culture"] == culture and 0 <= row["frac_strategic"] <= 1
+
+
+def test_ordinal_cultures_give_borda_utilities_and_truthful_top_choices():
+    st = tsang.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
+    U = r.extra["U"]
+    assert np.array_equal(np.sort(U, axis=1), np.tile([0, 1 / 3, 2 / 3, 1], (40, 1)))
+    assert np.array_equal(r.extra["truthful"], U.argmax(axis=1))
+    assert r.extra["positions"] is None
+
+
+def test_homophilous_paper_graphs_need_the_spatial_culture():
+    st = tsang.Settings(n=40, culture="ic", topology="tl_her")
+    with pytest.raises(ValueError, match="spatial"):
+        tsang.run_trial(st, np.random.default_rng(0))

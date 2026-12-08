@@ -34,6 +34,10 @@ class Settings:
 
     n: int = 169
     m: int = 4
+    culture: str = "tl_spatial"
+    """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
+    ``profiles.make_profile`` culture, whose voters get Borda utilities."""
+    culture_params: dict[str, Any] = field(default_factory=dict)
     topology: str = "tl_er"
     degree: float = 8
     graph_params: dict[str, Any] = field(default_factory=dict)
@@ -162,6 +166,31 @@ def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
     raise ValueError(f"unknown outcome utility {kind!r}")
 
 
+@dataclass
+class _Electorate:
+    """The voters' utilities and, for the spatial culture, everyone's position."""
+
+    utilities: np.ndarray
+    positions: np.ndarray | None = None
+    candidates: np.ndarray | None = None
+
+    def positions_for(self, topology: str) -> np.ndarray:
+        if self.positions is None:
+            raise ValueError(f"topology {topology!r} needs the spatial culture's positions")
+        return self.positions
+
+
+def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
+    """Draw the voters before the graph, as in the D code."""
+    if st.culture == "tl_spatial":
+        candidates = rng.integers(0, st.span, size=st.m)  # D order: candidates, voters
+        positions = rng.integers(0, st.span, size=st.n)
+        U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
+        return _Electorate(U, positions, candidates)
+    profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
+    return _Electorate(welfare.borda_utilities(profile))
+
+
 def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> dict[str, Any]:
     """Share strategic, PoH, PoS, SF ratio and the winners (lowest index wins ties)."""
     m = U.shape[1]
@@ -182,14 +211,14 @@ def _paper_metrics(U: np.ndarray, truthful: np.ndarray, ballots: np.ndarray) -> 
 
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    n, m = st.n, st.m
-    candidates = rng.integers(0, st.span, size=m)  # D order: candidates, voters, graph
-    positions = rng.integers(0, st.span, size=n)
+    voters = _electorate(st, rng)
+    U = voters.utilities
     by_position = (
-        {"positions": positions, "span": st.span} if st.topology in graphs.NEEDS_POSITIONS else {}
+        {"positions": voters.positions_for(st.topology), "span": st.span}
+        if st.topology in graphs.NEEDS_POSITIONS
+        else {}
     )
-    G = graphs.make_graph(st.topology, n, st.degree, rng, **by_position, **st.graph_params)
-    U = -((positions[:, None] - candidates[None, :]) ** 2).astype(float)
+    G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     by_profile = (
         {"profile": profiles.from_utilities(U)} if st.weighting in weights.NEEDS_PROFILE else {}
     )
@@ -227,8 +256,8 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         res.extra = {
             "graph": G,
             "W": W,
-            "positions": positions,
-            "candidates": candidates,
+            "positions": voters.positions,
+            "candidates": voters.candidates,
             "U": U,
             "truthful": truthful,
             "history": run.history,
