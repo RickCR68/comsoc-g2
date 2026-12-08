@@ -1,0 +1,76 @@
+"""The election loop, independent of any voter model."""
+
+import numpy as np
+import pytest
+
+from wnv import election
+
+W = np.array([[0, 1, 0], [0, 0, 0.5], [1, 1, 0]], dtype=float)
+
+
+def never_stop(changes, rounds):
+    return False
+
+
+def test_voters_see_only_their_out_neighbours_and_keep_what_they_saw():
+    seen_by = {}
+
+    def vote(i, seen, own):
+        seen_by.setdefault(i, []).append(seen.copy())
+        return own
+
+    election.run_election(
+        W, np.array([0, 1, 2]), vote, np.random.default_rng(0), max_rounds=20, stop=never_stop
+    )
+    assert all(len(s) == 1 for s in seen_by[0]) and all(len(s) == 2 for s in seen_by[2])
+    assert seen_by[0][0].tolist() == [1]  # weight 1: always seen
+    assert [s.tolist() for s in seen_by[1]][-1] == [2]  # weight 0.5: seen by round 20
+
+
+@pytest.mark.parametrize("update", ["sequential", "simultaneous"])
+def test_history_rounds_and_updates(update):
+    def copy_first_neighbour(i, seen, own):
+        return int(seen[0]) if seen[0] >= 0 else own
+
+    run = election.run_election(
+        W,
+        np.array([0, 1, 2]),
+        copy_first_neighbour,
+        np.random.default_rng(1),
+        update=update,
+        max_rounds=30,
+        stop=lambda changes, rounds: changes == 0,
+    )
+    assert run.converged and run.rounds == len(run.history) - 1
+    changes = (np.diff(run.history, axis=0) != 0).sum()
+    assert run.updates == changes and run.history[-1].tolist() == run.ballots.tolist()
+
+
+def test_simultaneous_voters_respond_to_the_start_of_the_round():
+    def copy(i, seen, own):
+        return int(seen[0]) if seen[0] >= 0 else own
+
+    run = election.run_election(
+        W,
+        np.array([0, 1, 2]),
+        copy,
+        np.random.default_rng(1),
+        update="simultaneous",
+        max_rounds=1,
+        stop=never_stop,
+    )
+    assert run.ballots[0] == 1 and run.ballots[2] == 0  # 2 copied 0's old ballot, not its new one
+    assert not run.converged
+
+
+def test_unknown_update_raises():
+    with pytest.raises(ValueError, match="update"):
+        election.run_election(
+            W,
+            np.zeros(3, int),
+            lambda i, s, o: o,
+            np.random.default_rng(0),
+            update="async",
+            max_rounds=1,
+            stop=never_stop,
+        )

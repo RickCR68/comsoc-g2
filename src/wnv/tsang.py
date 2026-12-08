@@ -8,14 +8,13 @@ neighbour with probability ``W[i, j]``; with every weight 1 (the default) this i
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import numpy as np
 
-from . import graphs, profiles, weights, welfare
+from . import election, graphs, profiles, weights, welfare
 from .ties import poll_ties
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
@@ -130,31 +129,12 @@ def paper_vote(seen: np.ndarray, own: int, util: np.ndarray, truthful: int, st: 
 # -------------------------------------------------------------------- stopping
 
 
-@dataclass
-class _Adaptive:
-    """Stop after ``patience`` quiet rounds; double it after a near false alarm."""
-
-    patience: int
-    max_patience: int
-    burn_in: int
-    quiet: int = 0
-
-    def __call__(self, changes: int, rounds: int) -> bool:
-        if changes == 0:
-            self.quiet += 1
-        else:
-            if rounds > self.burn_in and self.quiet >= max(1, self.patience // 2):
-                self.patience = min(self.max_patience, 2 * self.patience)
-            self.quiet = 0
-        return self.quiet >= self.patience and rounds >= self.burn_in
-
-
-def _stopping(st: Settings) -> tuple[int, Callable[[int, int], bool]]:
+def _stopping(st: Settings) -> tuple[int, election.Stop]:
     """Round cap and stop test for ``st.stopping``."""
     if st.stopping == "paper":
         return st.max_rounds, lambda changes, rounds: changes == 0
     if st.stopping == "adaptive":
-        return st.adaptive_max_rounds, _Adaptive(st.patience, st.max_patience, st.burn_in)
+        return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
     raise ValueError(f"unknown stopping rule {st.stopping!r}")
 
 
@@ -202,44 +182,28 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         {"profile": profiles.from_utilities(U)} if st.weighting in weights.NEEDS_PROFILE else {}
     )
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
-    out = [np.array(sorted(G.successors(i)), dtype=int) for i in range(n)]
-
     truthful = np.argmax(U, axis=1)
-    ballots = truthful.copy()
-    known = np.full((n, n), -1)  # known[i, j]: the last ballot of j that i observed
 
-    def vote(i: int) -> int:
-        return paper_vote(known[i, out[i]], int(ballots[i]), U[i], int(truthful[i]), st)
+    def vote(i: int, seen: np.ndarray, own: int) -> int:
+        return paper_vote(seen, own, U[i], int(truthful[i]), st)
 
     max_rounds, stop = _stopping(st)
-    updates, rounds, converged = 0, 0, False
-    history = [ballots.copy()]
-    for t in range(max_rounds):
-        if st.update == "simultaneous":  # everyone observes the same state, then all vote
-            known = np.where(rng.random((n, n)) < W, ballots[None, :], known)
-            nxt = np.array([vote(i) for i in range(n)])
-            changes = int((nxt != ballots).sum())
-            ballots = nxt
-        else:  # in index order, each voter observing at its own turn
-            changes = 0
-            for i in range(n):
-                known[i] = np.where(rng.random(n) < W[i], ballots, known[i])
-                b = vote(i)
-                changes += int(b != ballots[i])
-                ballots[i] = b
-        rounds, updates = t + 1, updates + changes
-        history.append(ballots.copy())
-        if stop(changes, rounds):
-            converged = True
-            break
-
-    metrics = _paper_metrics(U, truthful, ballots)
+    run = election.run_election(
+        W, truthful, vote, rng, update=st.update, max_rounds=max_rounds, stop=stop
+    )
+    metrics = _paper_metrics(U, truthful, run.ballots)
     outcomes = welfare.compare(
         _outcome_utilities(U, st.outcome_utility),
         metrics["winner_truthful"],
         metrics["winner_final"],
     )
-    res = Trial(updates=updates, rounds=rounds, converged=converged, outcomes=outcomes, **metrics)
+    res = Trial(
+        updates=run.updates,
+        rounds=run.rounds,
+        converged=run.converged,
+        outcomes=outcomes,
+        **metrics,
+    )
     if keep:
         res.extra = {
             "graph": G,
@@ -248,7 +212,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
             "candidates": candidates,
             "U": U,
             "truthful": truthful,
-            "history": np.array(history),
+            "history": run.history,
         }
     return res
 
