@@ -270,12 +270,10 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         max_rounds=max_rounds,
         stop=stop,
     )
-    # the voter's utilities only drive her votes; welfare is measured on the electorate
-    metrics = _paper_metrics(
-        voters.paper_utilities, classes, truthful, run.ballots, _tie_rng(st, rng)
-    )
+    welfare_U = voters.paper_utilities
+    metrics = _paper_metrics(welfare_U, classes, truthful, run.ballots, _tie_rng(st, rng))
     outcomes = welfare.compare(
-        _outcome_utilities(voters.paper_utilities, st.outcome_utility),
+        _outcome_utilities(welfare_U, st.outcome_utility),
         metrics["winner_truthful"],
         metrics["winner_final"],
     )
@@ -292,6 +290,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
             "W": W,
             "spatial": voters.spatial,
             "U": U,
+            "welfare_U": welfare_U,
             "truthful": truthful,
             "history": run.history,
         }

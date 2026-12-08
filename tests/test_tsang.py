@@ -223,6 +223,7 @@ def test_welfare_is_measured_on_the_electorate_not_the_voters_utilities():
     r = tsang.run_trial(st, np.random.default_rng(0), keep=True)
     sp = r.extra["spatial"]
     paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+    assert np.array_equal(r.extra["welfare_U"], paper)
     assert r.outcomes == welfare.compare(paper, r.winner_truthful, r.winner_final)
     assert r.poh == welfare.price_of_honesty(paper, r.winner_truthful, r.winner_final)
     assert r.pos == welfare.price_of_stability(paper, r.winner_final)
