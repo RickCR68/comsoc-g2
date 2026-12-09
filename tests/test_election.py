@@ -101,3 +101,8 @@ def test_changes_strategic_changes_and_the_last_change_come_from_the_history():
     # voter 0 moves away and back: only the first change is strategic
     assert (run.updates, run.strategic_changes, run.last_change) == (3, 2, 2)
     assert election.Election(np.array([[0, 1, 2], [0, 1, 2]]), converged=True).last_change == 0
+
+
+def test_quiet_stops_after_enough_rounds_in_a_row_without_change():
+    stop = election.Quiet(2)
+    assert [stop(c, t) for t, c in enumerate([0, 3, 0, 1, 0, 0], 1)] == [False] * 5 + [True]

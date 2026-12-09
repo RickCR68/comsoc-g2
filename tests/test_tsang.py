@@ -51,6 +51,12 @@ def test_strategic_changes_last_change_and_margins(rule):
         assert margin == top[-1] - top[-2]
 
 
+def test_the_election_stops_after_the_set_number_of_quiet_rounds():
+    st = tsang.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0))
+    assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
+
+
 def test_tie_probabilities_against_brute_force():
     """Exact tie probabilities vs enumerating all outcomes of N = 6 voters, m = 3."""
     s = np.array([0.5, 0.3, 0.2])

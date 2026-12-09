@@ -71,8 +71,11 @@ class Settings:
     ``smoothing * m`` over the ballot classes."""
     span: int = 100
     stopping: str = "paper"
-    """``"paper"``: stop at the first round without changes (at most ``max_rounds``).
-    ``"adaptive"``: for weighted runs, where a quiet round can be a false alarm."""
+    """``"paper"``: stop after ``quiet_rounds`` rounds in a row without changes (at most
+    ``max_rounds``). ``"adaptive"``: for weighted runs, where a quiet round can be a false
+    alarm."""
+    quiet_rounds: int = 1
+    """1 in the paper; more lets late observations of earlier changes still count."""
     max_rounds: int = 25
     adaptive_max_rounds: int = 200
     patience: int = 5
@@ -117,7 +120,7 @@ class Trial:
 def _stopping(st: Settings) -> tuple[int, election.Stop]:
     """Round cap and stop test for ``st.stopping``."""
     if st.stopping == "paper":
-        return st.max_rounds, lambda changes, rounds: changes == 0
+        return st.max_rounds, election.Quiet(st.quiet_rounds)
     if st.stopping == "adaptive":
         return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
     raise ValueError(f"unknown stopping rule {st.stopping!r}")

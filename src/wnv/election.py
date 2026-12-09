@@ -65,6 +65,18 @@ class Election:
 
 
 @dataclass
+class Quiet:
+    """Stop after ``needed`` rounds in a row without a ballot change."""
+
+    needed: int
+    quiet: int = 0
+
+    def __call__(self, changes: int, rounds: int) -> bool:
+        self.quiet = self.quiet + 1 if changes == 0 else 0
+        return self.quiet >= self.needed
+
+
+@dataclass
 class Adaptive:
     """Stop after ``patience`` quiet rounds; double it after a near false alarm."""
 
