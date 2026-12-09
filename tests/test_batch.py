@@ -3,6 +3,7 @@
 import io
 
 import pandas as pd
+import pytest
 
 from wnv import batch, trial
 
@@ -17,9 +18,15 @@ def frame(rows):
 
 
 class TestRunCells:
-    def test_gives_one_flat_row_per_trial_with_its_settings_and_measures(self):
-        rows = batch.run_cells(CELLS, reps=2)
+    @pytest.fixture(scope="class")
+    @classmethod
+    def rows(cls):
+        return batch.run_cells(CELLS, reps=2)
+
+    def test_gives_one_row_per_trial_with_its_label_and_settings(self, rows):
         assert len(rows) == 4 and rows[0]["label"] == "ER" and rows[0]["n"] == 40
+
+    def test_flattens_the_outcome_measures_into_the_row(self, rows):
         assert "final_regret" in rows[0] and "outcomes" not in rows[0] and "extra" not in rows[0]
 
 

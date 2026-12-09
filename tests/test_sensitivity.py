@@ -12,12 +12,17 @@ def tiny(**kw):
 
 
 class TestStudy:
-    def test_sets_the_settings_each_factor_controls(self):
-        st = tiny().settings_at([6.0, 0.3, 0.5])
-        assert st.degree == 6.0 and st.weight_params == {"mean": 0.3}
-        assert st.graph_params == {} and st.n == 20
-        c = sensitivity.FACTORS["log10_concentration"](st, 1.0)
-        assert c.weight_params == {"mean": 0.3, "concentration": 10.0}
+    ST = tiny().settings_at([6.0, 0.3, 0.5])
+
+    def test_sets_the_field_each_factor_controls(self):
+        assert self.ST.degree == 6.0 and self.ST.weight_params == {"mean": 0.3}
+
+    def test_keeps_the_fixed_settings(self):
+        assert self.ST.graph_params == {} and self.ST.n == 20
+
+    def test_sets_the_beta_concentration_from_its_log(self):
+        st = sensitivity.FACTORS["log10_concentration"](self.ST, 1.0)
+        assert st.weight_params == {"mean": 0.3, "concentration": 10.0}
 
     def test_rejects_an_unknown_factor(self):
         with pytest.raises(ValueError, match="unknown factors"):
@@ -29,14 +34,27 @@ class TestStudy:
         assert study.settings_at([8, 0.5, 0.0, 0.5]).weighting == "beta"
 
 
+@pytest.mark.filterwarnings("ignore")  # bootstrap intervals of the all-zero dummy
 class TestRun:
-    @pytest.mark.filterwarnings("ignore")  # bootstrap intervals of the all-zero dummy
-    def test_runs_a_small_study_where_the_dummy_has_no_effect(self):
+    @pytest.fixture(scope="class")
+    @classmethod
+    def study_and_result(cls):
         study = tiny(n_base=8, replicates=2, outputs=["frac_strategic", "rounds"])
-        res = sensitivity.run(study)
+        return study, sensitivity.run(study)
+
+    def test_runs_n_base_times_k_plus_two_points(self, study_and_result):
+        _, res = study_and_result
         assert len(res.runs) == 8 * (3 + 2) * 2
+
+    def test_repeats_each_point_once_per_replicate(self, study_and_result):
+        _, res = study_and_result
         assert res.runs.groupby("point").size().eq(2).all()
+
+    def test_finds_no_effect_of_the_dummy_factor(self, study_and_result):
+        _, res = study_and_result
         dummy = res.indices[res.indices.factor == "dummy"]
         assert np.allclose(dummy[["S1", "ST"]], 0, atol=1e-12)
-        split = sensitivity.variance_split(res.runs, study.outputs)
-        assert np.allclose(split.sum(axis=1), 1)
+
+    def test_splits_the_variance_into_shares_that_sum_to_one(self, study_and_result):
+        study, res = study_and_result
+        assert np.allclose(sensitivity.variance_split(res.runs, study.outputs).sum(axis=1), 1)
