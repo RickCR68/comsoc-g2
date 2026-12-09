@@ -85,9 +85,9 @@ class Quiet:
 class Adaptive:
     """Stop after ``patience`` quiet rounds; double it after a near false alarm."""
 
-    patience: int
-    max_patience: int
-    burn_in: int
+    patience: int = 5
+    max_patience: int = 100
+    burn_in: int = 5
     quiet: int = 0
 
     def __call__(self, changes: int, rounds: int) -> bool:

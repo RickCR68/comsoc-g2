@@ -36,7 +36,7 @@ class Settings:
     n: int = 169
     m: int = 4
     culture: str = "tl_spatial"
-    """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
+    """``"tl_spatial"`` (the paper's voters and candidates on ``0..99``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
     rule: str = "plurality"
@@ -76,18 +76,13 @@ class Settings:
     switch_threshold: float = 0.0
     """A voter switches only for a gain above this share of her utility range (0: any gain,
     the paper)."""
-    span: int = 100
     stopping: str = "paper"
     """``"paper"``: stop after ``quiet_rounds`` rounds in a row without changes (at most
-    ``max_rounds``). ``"adaptive"``: for weighted runs, where a quiet round can be a false
-    alarm."""
+    ``max_rounds``). ``"adaptive"``: :class:`election.Adaptive` (at most
+    ``ADAPTIVE_MAX_ROUNDS``), for weighted runs, where a quiet round can be a false alarm."""
     quiet_rounds: int = 1
     """1 in the paper; more lets late observations of earlier changes still count."""
     max_rounds: int = 25
-    adaptive_max_rounds: int = 200
-    patience: int = 5
-    max_patience: int = 100
-    burn_in: int = 5
     outcome_utility: str = "paper"
     """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
     electorate's: -distance**2, or Borda for ordinal cultures) or ``"borda"`` (Borda utilities
@@ -138,11 +133,15 @@ class Trial:
 # -------------------------------------------------------------------- stopping
 
 
+ADAPTIVE_MAX_ROUNDS = 200
+"""Round cap of the adaptive stopping rule."""
+
+
 def _stopping(st: Settings) -> tuple[int, election.Stop]:
     """Round cap and stop test for ``st.stopping``."""
     if st.stopping == "paper":
         return st.max_rounds, election.Quiet(st.quiet_rounds)
-    return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
+    return ADAPTIVE_MAX_ROUNDS, election.Adaptive()
 
 
 # ------------------------------------------------------------------ one trial
@@ -163,7 +162,7 @@ def _electorate(
     Borda utilities for other cultures), the distances ``delta`` in ``[0, 1]`` for
     ``1 - delta**gamma``, and the spatial positions (spatial culture only)."""
     if st.culture == "tl_spatial":
-        sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
+        sp = profiles.tl_spatial(st.n, st.m, rng)
         return sp.utilities, sp.distances, sp
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
     return profiles.borda_utilities(profile), profiles.rank_distances(profile), None
@@ -314,7 +313,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     if st.topology in graphs.NEEDS_POSITIONS:
         if spatial is None:
             raise ValueError(f"topology {st.topology!r} needs the spatial culture's positions")
-        by_position = {"positions": spatial.voters, "span": st.span}
+        by_position = {"positions": spatial.voters, "span": spatial.span}
     G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     truthful_rankings = profiles.from_utilities(U)
     by_profile = {"profile": truthful_rankings} if st.weighting in weights.NEEDS_PROFILE else {}

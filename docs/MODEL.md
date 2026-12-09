@@ -13,9 +13,8 @@ This file describes the current code; it changes in the same pull request as the
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
 | `n`, `m` | voters, alternatives | 169, 4 | fixed (n), factor (m) | T&L | Draft: 100 voters. |
-| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | factor | T&L | Voters and candidates at integer positions on `[0, span)`, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
+| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | factor | T&L | Voters and candidates at integer positions 0–99, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
 | `culture_params` | e.g. `norm_phi` | | factor | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
-| `span` | positive integer | 100 | fixed | T&L | |
 
 ## Network and weights
 
@@ -55,7 +54,7 @@ This file describes the current code; it changes in the same pull request as the
 
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
-| `stopping` | `paper`, `adaptive` | `paper` | fixed | T&L | `paper`: `quiet_rounds` rounds in a row without changes (cap `max_rounds` = 25). `adaptive`: `patience` quiet rounds, doubled after a near false alarm (cap `adaptive_max_rounds` = 200); needed when w < 1. |
+| `stopping` | `paper`, `adaptive` | `paper` | fixed | T&L | `paper`: `quiet_rounds` rounds in a row without changes (cap `max_rounds` = 25). `adaptive`: 5 quiet rounds, doubled after a near false alarm up to 100, not before round 5 (cap 200; `election.Adaptive`); needed when w < 1. |
 | `quiet_rounds` | positive integer | 1 | fixed | T&L, draft | The paper stops after one quiet round; the draft after "a specified number". The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
 | rounds | (fixed) | include the final quiet rounds | fixed | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
 | strategic changes | (fixed) | changes to a ballot other than her truthful one | fixed | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |

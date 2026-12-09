@@ -14,7 +14,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import batch, graphs, metrics, profiles, rules, trial
+from wnv import batch, election, graphs, metrics, profiles, rules, trial
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -112,14 +112,16 @@ class TestRunTrial:
             ha, hb = a.extra["history"], b.extra["history"]
             assert np.array_equal(ha, hb[: len(ha)])  # same ballots, round by round
             assert (hb[len(ha) - 1 :] == ha[-1]).all()  # then nothing changes while it waits
-            assert b.rounds == max(a.rounds - 1 + st.patience, st.burn_in)
+            rule = election.Adaptive()
+            assert b.rounds == max(a.rounds - 1 + rule.patience, rule.burn_in)
 
         def test_adaptive_does_not_stop_at_the_first_quiet_round(self):
             """With weak ties a quiet round is often a false alarm; the adaptive rule must run
             on."""
             st = settings("ER", 0.07, n=80, stopping="adaptive", weight_params={"p": 0.1})
             rounds = [trial.run_trial(st, np.random.default_rng(s)).rounds for s in range(3)]
-            assert min(rounds) >= st.patience + st.burn_in - 1
+            rule = election.Adaptive()
+            assert min(rounds) >= rule.patience + rule.burn_in - 1
             assert max(rounds) > st.max_rounds  # beyond the paper's cap
 
         def test_paper_stops_after_the_set_number_of_quiet_rounds(self):
