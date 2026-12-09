@@ -7,7 +7,7 @@ replicates = 4     # trials per point, same seeds at every point
 seed = 2026
 outputs = ["frac_strategic", "poh", "pos", "rounds", "final_regret", "final_is_cw", "converged"]
 
-[settings]         # fixed tsang.Settings fields (n = 169, m = 4 by default, as in the paper)
+[settings]         # fixed trial.Settings fields (n = 169, m = 4 by default, as in the paper)
 topology = "tl_er"
 weighting = "beta"
 stopping = "adaptive"

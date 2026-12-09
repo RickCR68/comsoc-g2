@@ -1,6 +1,6 @@
-"""Tsang & Larson (AAMAS 2016): their setup, one trial, and replication runs.
+"""One trial of the model, and batches of trials.
 
-Ported from Tsang's D code via the team's verified Python port (``tl_repro``), keeping the
+The defaults are Tsang & Larson (AAMAS 2016), ported from Tsang's D code via the team's verified Python port (``tl_repro``), keeping the
 random-number order so the tests can require identical trials; the voter is
 :func:`voter.tl_vote`. Each turn a voter observes each neighbour with probability ``W[i, j]``;
 with every weight 1 (the default) this is the paper.

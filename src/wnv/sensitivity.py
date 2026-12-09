@@ -21,9 +21,9 @@ import numpy.typing as npt
 import pandas as pd
 from scipy import stats
 
-from . import tsang
+from . import trial
 
-FACTORS: dict[str, Callable[[tsang.Settings, float], tsang.Settings]] = {
+FACTORS: dict[str, Callable[[trial.Settings, float], trial.Settings]] = {
     "mean_degree": lambda st, v: replace(st, degree=v),
     "mean_weight": lambda st, v: replace(st, weight_params={**st.weight_params, "mean": v}),
     "log10_concentration": lambda st, v: replace(
@@ -42,7 +42,7 @@ class Study:
     factors: dict[str, tuple[float, float]]
     """Factor name -> (low, high), sampled uniformly."""
     settings: dict[str, Any] = field(default_factory=dict)
-    """Fixed ``tsang.Settings`` fields."""
+    """Fixed ``trial.Settings`` fields."""
     outputs: list[str] = field(default_factory=lambda: ["frac_strategic", "final_regret"])
     n_base: int = 64
     replicates: int = 4
@@ -60,9 +60,9 @@ class Study:
         d["factors"] = {k: (float(lo), float(hi)) for k, (lo, hi) in d["factors"].items()}
         return cls(**d)
 
-    def settings_at(self, x: npt.ArrayLike) -> tsang.Settings:
+    def settings_at(self, x: npt.ArrayLike) -> trial.Settings:
         """Settings at one sample point ``x`` (one value per factor, in order)."""
-        st = tsang.Settings(**{"graph_params": {}, "weight_params": {}, **self.settings})
+        st = trial.Settings(**{"graph_params": {}, "weight_params": {}, **self.settings})
         for name, value in zip(self.factors, np.asarray(x, dtype=float), strict=True):
             st = FACTORS[name](st, float(value))
         return st
@@ -83,7 +83,7 @@ def run(study: Study, workers: int = 1) -> Result:
 
     def model(X: np.ndarray) -> np.ndarray:  # X: (factors, points) -> (outputs, points)
         cells = [(study.name, study.settings_at(x)) for x in X.T]
-        rows = pd.DataFrame(tsang.run_cells(cells, study.replicates, workers))
+        rows = pd.DataFrame(trial.run_cells(cells, study.replicates, workers))
         first = sum(len(b) for b in batches) // study.replicates  # points in earlier batches
         rows["point"] = first + rows.index // study.replicates
         rows[list(study.factors)] = np.repeat(X.T, study.replicates, axis=0)
