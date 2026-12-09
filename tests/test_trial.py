@@ -243,7 +243,7 @@ class TestRunTrial:
             with pytest.raises(ValueError, match="plurality"):
                 trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))
 
-        @pytest.mark.parametrize("name", sorted(trial.VOTERS))
+        @pytest.mark.parametrize("name", sorted(trial.OPTIONS["voter"]))
         def test_every_registered_voter_runs(self, name):
             st = trial.Settings(
                 n=24, voter=name, samples=10, culture="ic", graph_params={"pr": 0.3}

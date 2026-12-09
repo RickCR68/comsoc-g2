@@ -9,7 +9,7 @@ with probability ``W[i, j]``; with every weight 1 (the default) this is the pape
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -244,25 +244,32 @@ def _margin(scores: np.ndarray) -> float:
     return float(top[0] - top[1])
 
 
-def _tl_vote(setup: _Setup, rng: np.random.Generator) -> election.Vote:
-    st, U = setup.st, setup.U
-    if st.rule != "plurality":
-        raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
-    return lambda i, seen, own: voter.tl_vote(
-        seen,
-        own,
-        U[i],
-        int(setup.truthful[i]),
-        n=st.n,
-        include_self=st.include_self,
-        smoothing=st.smoothing,
-        switch_threshold=st.switch_threshold,
-        ties=st.ties,
-    )
-
-
-def _best_response(setup: _Setup, outcomes: voter.Outcomes) -> election.Vote:
+def _vote_function(setup: _Setup, rng: np.random.Generator) -> election.Vote:
+    """The voter of ``setup.st``, as ``run_election`` calls it."""
     st, U, classes = setup.st, setup.U, setup.classes
+    if st.voter == "tl":
+        if st.rule != "plurality":
+            raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
+        return lambda i, seen, own: voter.tl_vote(
+            seen,
+            own,
+            U[i],
+            int(setup.truthful[i]),
+            n=st.n,
+            include_self=st.include_self,
+            smoothing=st.smoothing,
+            switch_threshold=st.switch_threshold,
+            ties=st.ties,
+        )
+    if st.voter == "sampled":
+        # a child stream: the observation draws stay the same whichever voter runs
+        scenarios = voter.sampled(st.samples, rng.spawn(1)[0])
+        outcomes = voter.outcomes(classes, st.n, st.tie_break, scenarios)
+        if st.resample == "per_information":
+            outcomes = voter.memoised(outcomes)
+    else:
+        # the exact voter's outcomes depend only on the view, so they are always reused
+        outcomes = voter.memoised(voter.outcomes(classes, st.n, st.tie_break, voter.exact))
     return lambda i, seen, own: voter.best_response(
         seen,
         own,
@@ -275,52 +282,6 @@ def _best_response(setup: _Setup, outcomes: voter.Outcomes) -> election.Vote:
     )
 
 
-def _sampled_vote(setup: _Setup, rng: np.random.Generator) -> election.Vote:
-    st = setup.st
-    # a child stream: the observation draws stay the same whichever voter runs
-    scenarios = voter.sampled(st.samples, rng.spawn(1)[0])
-    outcomes = voter.outcomes(setup.classes, st.n, st.tie_break, scenarios)
-    if st.resample == "per_information":
-        outcomes = voter.memoised(outcomes)
-    return _best_response(setup, outcomes)
-
-
-def _exact_vote(setup: _Setup, rng: np.random.Generator) -> election.Vote:
-    st = setup.st
-    # its outcomes depend only on the view, so they are always reused
-    outcomes = voter.memoised(voter.outcomes(setup.classes, st.n, st.tie_break, voter.exact))
-    return _best_response(setup, outcomes)
-
-
-@dataclass(frozen=True)
-class _Voter:
-    utilities: Callable[[Settings, _Electorate], np.ndarray]
-    """The utilities she acts on."""
-    vote: Callable[[_Setup, np.random.Generator], election.Vote]
-    """Her vote, as ``run_election`` calls it, from the trial's setup and random stream."""
-
-
-def _paper_utilities(st: Settings, voters: _Electorate) -> np.ndarray:
-    return voters.paper_utilities
-
-
-def _gamma_utilities(st: Settings, voters: _Electorate) -> np.ndarray:
-    return welfare.utilities(voters.distances, st.gamma)
-
-
-VOTERS: dict[str, _Voter] = {
-    "tl": _Voter(_paper_utilities, _tl_vote),
-    "sampled": _Voter(_gamma_utilities, _sampled_vote),
-    "exact": _Voter(_gamma_utilities, _exact_vote),
-}
-"""The voters: Tsang & Larson's (the paper's utilities, plurality only) and our best response,
-sampled or exact (utilities ``1 - delta**gamma``)."""
-
-
-def _voter(st: Settings) -> _Voter:
-    return VOTERS[st.voter]
-
-
 OPTIONS: dict[str, Collection[str]] = {
     "culture": profiles.CULTURES,
     "rule": rules.RULES,
@@ -328,7 +289,7 @@ OPTIONS: dict[str, Collection[str]] = {
     "weighting": weights.SCHEMES,
     "update": ("sequential", "simultaneous"),
     "order": ("index", "random"),
-    "voter": VOTERS,
+    "voter": ("tl", "sampled", "exact"),
     "resample": ("per_turn", "per_information"),
     "tie_break": ("lex", "random"),
     "ties": ("none", "lex", "prob", "prob_d", "lex_d"),
@@ -372,7 +333,7 @@ def _play(
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
-    vote = _voter(st).vote(setup, rng)
+    vote = _vote_function(setup, rng)
     if sincere is not None:
         who, turn = sincere
         vote = _sincere_at(vote, who, turn, int(truthful[who]))
@@ -408,7 +369,12 @@ def _replays(
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     voters = _electorate(st, rng)
-    U = _voter(st).utilities(st, voters)
+    # the T&L voter acts on the paper's utilities, ours on 1 - delta**gamma
+    U = (
+        voters.paper_utilities
+        if st.voter == "tl"
+        else welfare.utilities(voters.distances, st.gamma)
+    )
     by_position = (
         {"positions": voters.positions_for(st.topology), "span": st.span}
         if st.topology in graphs.NEEDS_POSITIONS
