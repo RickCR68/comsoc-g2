@@ -61,9 +61,3 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 - Raw or normalised φ for the draft's Mallows values.
 - A `switch_threshold` value, from a sweep.
 - Visibility (for asymmetric weights) and the parameters of the draft's five shapes.
-
-## Planned settings
-
-- `lie_cost`: a cost per swap between her ballot and her truthful ranking.
-- `anchor`: our voter compares with her `current` or her `truthful` ballot.
-- Memory that forgets, and explicit choice noise (team decision).
