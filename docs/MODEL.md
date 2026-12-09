@@ -1,10 +1,11 @@
 # Modelling choices
 
 Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`), not a fixed decision.
-Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_tsang.py` checks this against the team's verified port).
+Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_trial.py` checks this against the team's verified port).
 "Draft" is our draft paper; "ours" is a choice or finding of this project.
 
-Keep this file in step with `Settings`: a new setting, a changed default or a new finding gets a line here in the same commit.
+This file describes the current code; it changes in the same pull request as the settings it lists.
+`Settings` rejects unknown option values when it is created (`trial.OPTIONS`).
 
 ## Electorate
 
@@ -32,13 +33,13 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | `update` | `sequential`, `simultaneous` | `sequential` | T&L | |
 | `order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. |
 | `tie_break` | `lex`, `random` | `lex` | T&L | Known to the voters. |
-| memory | (fixed) | last ballot seen of each neighbour | ours | Identical to the paper at w = 1. Planned: forgetting. |
+| memory | (fixed) | last ballot seen of each neighbour | ours | Identical to the paper at w = 1. |
 
 ## Voter
 
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
-| `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft); `exact` only for few classes and small n. |
+| `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft); `exact` only for few classes and small n. Registered in `trial.VOTERS`. |
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
 | `ties` | `none`, `lex`, `prob`, `lex_d`, `prob_d` | `lex` | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default. |
 | `include_self` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
@@ -65,8 +66,8 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 
 ## Open decisions
 
-- `include_self` and `resample` for our voter in the experiments.
-- `outcome_utility` for the report (the draft measures normalised Borda welfare).
-- Raw or normalised φ for the draft's Mallows values.
-- A `switch_threshold` value, from a sweep.
-- Visibility (for asymmetric weights) and the parameters of the draft's five shapes.
+- `include_self` and `resample` for our voter in the experiments (#19).
+- `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
+- Raw or normalised φ for the draft's Mallows values (#21).
+- A `switch_threshold` value, or none (#22).
+- Visibility (for asymmetric weights) and the parameters of the draft's five shapes (#23).
