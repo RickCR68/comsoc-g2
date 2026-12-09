@@ -16,6 +16,13 @@ def frame(rows):
     return pd.DataFrame(rows).astype({"converged": bool})
 
 
+class TestRunCells:
+    def test_gives_one_flat_row_per_trial_with_its_settings_and_measures(self):
+        rows = batch.run_cells(CELLS, reps=2)
+        assert len(rows) == 4 and rows[0]["label"] == "ER" and rows[0]["n"] == 40
+        assert "final_regret" in rows[0] and "outcomes" not in rows[0] and "extra" not in rows[0]
+
+
 class TestRunCellsWithACheckpoint:
     def test_resumes_with_the_same_trials_as_an_uninterrupted_run(self, tmp_path):
         path = tmp_path / "exp.jsonl"

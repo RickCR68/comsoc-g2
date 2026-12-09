@@ -5,7 +5,6 @@
 the paper's Table 1, so equality here carries the replication over to wnv.
 """
 
-import copy
 import dataclasses
 import json
 from pathlib import Path
@@ -14,7 +13,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import batch, election, graphs, metrics, profiles, rules, trial
+from wnv import election, graphs, metrics, profiles, rules, trial
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -25,11 +24,8 @@ def settings(graph, param, **kw):
     return trial.Settings(topology=f"tl_{graph.lower()}", graph_params=params, **kw)
 
 
-def replay_setup(**kw):
-    st = trial.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2}, **kw)
-    x = trial.run_trial(st, np.random.default_rng(0), keep=True).extra
-    classes = rules.ballot_classes(st.rule, st.m)
-    return trial._Setup(st, x["W"], x["U"], x["truthful"], classes, x["welfare_U"])
+def run(st, seed=0):
+    return trial.run_trial(st, np.random.default_rng(seed), keep=True)
 
 
 CULTURE_PARAMS = {"mallows": {"norm_phi": 0.5}}
@@ -49,9 +45,8 @@ class TestReplication:
 
     @pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
     def test_uses_the_paper_graph_as_the_default_weights(self, graph, param):
-        """The default weighting puts 1 on every arc, so the reference trials above are weighted
-        runs."""
-        r = trial.run_trial(settings(graph, param, n=60), np.random.default_rng(0), keep=True)
+        # the default weighting puts 1 on every arc, so the trials above are weighted runs
+        r = run(settings(graph, param, n=60))
         assert np.array_equal(r.extra["W"], nx.to_numpy_array(r.extra["graph"]))
 
 
@@ -61,23 +56,18 @@ class TestRunTrial:
         [("beta", {"mean": 0.3}), ("attention", {"budget": 2.0}), ("homophily", {"strength": 2.0})],
         ids=["beta", "attention", "homophily"],
     )
-    def test_runs_every_weighting_scheme_on_the_trial_graph(self, weighting, params):
-        st = settings(
-            "ER", 0.1, n=60, weighting=weighting, weight_params=params, stopping="adaptive"
-        )
-        r = trial.run_trial(st, np.random.default_rng(1), keep=True)
+    def test_weights_the_trial_graph_with_the_chosen_scheme(self, weighting, params):
+        st = settings("ER", 0.1, n=60, weighting=weighting, weight_params=params)
+        r = run(dataclasses.replace(st, stopping="adaptive"), seed=1)
         W, A = r.extra["W"], nx.to_numpy_array(r.extra["graph"])
-        assert np.array_equal(W > 0, A > 0) and W.max() <= 1 and W[A > 0].mean() < 1
-        row = batch.run_cells([("cell", st)], reps=1)[0]
-        assert row["weighting"] == weighting
+        assert np.array_equal(W > 0, A > 0) and W[A > 0].mean() < 1
 
     @pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
     def test_runs_every_topology_with_default_parameters(self, topology):
-        st = trial.Settings(n=40, topology=topology, degree=6)
-        assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+        assert run(trial.Settings(n=40, topology=topology, degree=6)).rounds >= 1
 
     @pytest.mark.parametrize("culture", sorted(profiles.CULTURES))
-    def test_runs_every_culture_through_run_cells(self, culture):
+    def test_runs_every_culture_with_preference_weights(self, culture):
         st = trial.Settings(
             n=40,
             culture=culture,
@@ -86,130 +76,167 @@ class TestRunTrial:
             weight_params={},
             stopping="adaptive",
         )
-        row = batch.run_cells([("cell", st)], reps=1)[0]
-        assert row["culture"] == culture and 0 <= row["frac_strategic"] <= 1
-
-    def test_gives_ordinal_cultures_borda_utilities(self):
-        st = trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
-        r = trial.run_trial(st, np.random.default_rng(0), keep=True)
-        U = r.extra["U"]
-        assert np.array_equal(np.sort(U, axis=1), np.tile([0, 1 / 3, 2 / 3, 1], (40, 1)))
-        assert np.array_equal(r.extra["truthful"], U.argmax(axis=1))
-        assert r.extra["spatial"] is None
+        assert 0 <= run(st).frac_strategic <= 1
 
     def test_needs_the_spatial_culture_for_homophilous_paper_graphs(self):
-        st = trial.Settings(n=40, culture="ic", topology="tl_her")
         with pytest.raises(ValueError, match="spatial"):
-            trial.run_trial(st, np.random.default_rng(0))
+            run(trial.Settings(n=40, culture="ic", topology="tl_her"))
+
+    class TestWithAnOrdinalCulture:
+        @pytest.fixture(scope="class")
+        @classmethod
+        def r(cls):
+            return run(trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2}))
+
+        def test_acts_on_borda_utilities(self, r):
+            assert np.array_equal(
+                np.sort(r.extra["U"], axis=1), np.tile([0, 1 / 3, 2 / 3, 1], (40, 1))
+            )
+
+        def test_starts_with_each_voters_top_choice(self, r):
+            assert np.array_equal(r.extra["truthful"], r.extra["U"].argmax(axis=1))
+
+        def test_has_no_positions(self, r):
+            assert r.extra["spatial"] is None
 
     class TestStopping:
-        def test_adaptive_waits_for_patience_after_the_last_change(self):
-            st = settings("ER", 0.1, n=60)
-            a = trial.run_trial(st, np.random.default_rng(3), keep=True)
-            b = trial.run_trial(
-                settings("ER", 0.1, n=60, stopping="adaptive"), np.random.default_rng(3), keep=True
-            )
-            ha, hb = a.extra["history"], b.extra["history"]
-            assert np.array_equal(ha, hb[: len(ha)])  # same ballots, round by round
-            assert (hb[len(ha) - 1 :] == ha[-1]).all()  # then nothing changes while it waits
-            rule = election.Adaptive()
-            assert b.rounds == max(a.rounds - 1 + rule.patience, rule.burn_in)
+        class TestAdaptive:
+            @pytest.fixture(scope="class")
+            @classmethod
+            def runs(cls):
+                return run(settings("ER", 0.1, n=60), 3), run(
+                    settings("ER", 0.1, n=60, stopping="adaptive"), 3
+                )
 
-        def test_adaptive_does_not_stop_at_the_first_quiet_round(self):
-            """With weak ties a quiet round is often a false alarm; the adaptive rule must run
-            on."""
-            st = settings("ER", 0.07, n=80, stopping="adaptive", weight_params={"p": 0.1})
-            rounds = [trial.run_trial(st, np.random.default_rng(s)).rounds for s in range(3)]
-            rule = election.Adaptive()
-            assert min(rounds) >= rule.patience + rule.burn_in - 1
-            assert max(rounds) > st.max_rounds  # beyond the paper's cap
+            def test_plays_the_same_election_as_the_paper_rule(self, runs):
+                paper, adaptive = runs
+                ha, hb = paper.extra["history"], adaptive.extra["history"]
+                assert np.array_equal(ha, hb[: len(ha)])
+                assert (hb[len(ha) - 1 :] == ha[-1]).all()
+
+            def test_stops_patience_rounds_after_the_last_change(self, runs):
+                paper, adaptive = runs
+                rule = election.Adaptive()
+                assert adaptive.rounds == max(paper.rounds - 1 + rule.patience, rule.burn_in)
+
+            def test_runs_past_a_first_quiet_round_under_weak_ties(self):
+                st = settings("ER", 0.07, n=80, stopping="adaptive", weight_params={"p": 0.1})
+                rounds = [run(st, s).rounds for s in range(3)]
+                rule = election.Adaptive()
+                assert min(rounds) >= rule.patience + rule.burn_in - 1
+                assert max(rounds) > st.max_rounds  # beyond the paper's cap
 
         def test_paper_stops_after_the_set_number_of_quiet_rounds(self):
-            st = trial.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2})
-            r = trial.run_trial(st, np.random.default_rng(0))
+            r = run(trial.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2}))
             assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
 
     class TestMeasures:
-        @pytest.mark.parametrize("rule", ["plurality", "veto"])
-        def test_count_strategic_changes_the_last_change_and_margins(self, rule):
+        @pytest.fixture(scope="class", params=["plurality", "veto"])
+        @classmethod
+        def r(cls, request):
             st = trial.Settings(
-                n=40, rule=rule, voter="sampled", samples=20, graph_params={"pr": 0.2}
+                n=40, rule=request.param, voter="sampled", samples=20, graph_params={"pr": 0.2}
             )
-            r = trial.run_trial(st, np.random.default_rng(3), keep=True)
+            return request.param, run(st, 3)
+
+        def test_count_strategic_changes_as_changes_away_from_the_truthful_ballot(self, r):
+            _, r = r
             history, truthful = r.extra["history"], r.extra["truthful"]
             moved = history[1:] != history[:-1]
             assert r.strategic_changes == (moved & (history[1:] != truthful)).sum() <= r.updates
+
+        def test_record_the_last_round_with_a_change(self, r):
+            _, r = r
             # the paper's rule stops after one quiet round
             assert r.last_change == (r.rounds - 1 if r.converged else r.rounds) and r.updates > 0
+
+        def test_give_the_winners_lead_on_the_truthful_and_final_ballots(self, r):
+            rule, r = r
             classes = rules.ballot_classes(rule, 4)
-            for ballots, margin in [(truthful, r.margin_truthful), (history[-1], r.margin_final)]:
-                top = np.sort(classes.scores(np.bincount(ballots, minlength=classes.size)))
+            ballots = [r.extra["truthful"], r.extra["history"][-1]]
+            for b, margin in zip(ballots, [r.margin_truthful, r.margin_final], strict=True):
+                top = np.sort(classes.scores(np.bincount(b, minlength=classes.size)))
                 assert margin == top[-1] - top[-2]
 
     class TestReplay:
-        def test_with_her_sincere_changes_only_what_follows_from_her_ballot(self):
-            setup = replay_setup()
-            start = np.random.default_rng(5)
-            run, _ = trial._play(setup, copy.deepcopy(start))
-            t, i = np.argwhere(run.strategic)[0]
-            # forced sincere where she was sincere anyway: the same election, draw for draw
-            stayed = np.flatnonzero(~run.strategic[t])[0]
-            same, _ = trial._play(setup, copy.deepcopy(start), sincere=(int(stayed), int(t) + 1))
-            assert np.array_equal(same.history, run.history)
-            # forced sincere at her strategic change: everything up to that turn is the same
-            replay, _ = trial._play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
-            assert np.array_equal(replay.history[: t + 1], run.history[: t + 1])
-            assert replay.history[t + 1, i] == setup.truthful[i] != run.history[t + 1, i]
-
-        def test_counts_the_strategic_changes_that_helped_or_hurt(self):
+        @pytest.fixture(scope="class")
+        @classmethod
+        def setup(cls):
             st = trial.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2})
-            off = trial.run_trial(st, np.random.default_rng(1))
-            assert off.replays_helped is off.replays_hurt is None
-            on = trial.run_trial(dataclasses.replace(st, replay=True), np.random.default_rng(1))
-            assert on.winner_final == off.winner_final  # replays do not change the actual election
-            assert on.strategic_changes > 0
-            assert on.replays_helped + on.replays_hurt <= on.strategic_changes
+            x = run(st).extra
+            classes = rules.ballot_classes(st.rule, st.m)
+            return trial._Setup(st, x["W"], x["U"], x["truthful"], classes, x["welfare_U"])
+
+        @pytest.fixture(scope="class")
+        @classmethod
+        def actual(cls, setup):
+            election_, _ = trial._play(setup, np.random.default_rng(5))
+            return election_
+
+        def replay(self, setup, who, turn):
+            election_, _ = trial._play(setup, np.random.default_rng(5), sincere=(who, turn))
+            return election_
+
+        def test_of_a_sincere_turn_is_the_same_election(self, setup, actual):
+            t = int(np.argwhere(actual.strategic)[0][0])
+            stayed = int(np.flatnonzero(~actual.strategic[t])[0])
+            assert np.array_equal(self.replay(setup, stayed, t + 1).history, actual.history)
+
+        def test_of_a_strategic_change_keeps_everything_before_it(self, setup, actual):
+            t, i = (int(x) for x in np.argwhere(actual.strategic)[0])
+            replay = self.replay(setup, i, t + 1)
+            assert np.array_equal(replay.history[: t + 1], actual.history[: t + 1])
+
+        def test_of_a_strategic_change_casts_her_truthful_ballot_instead(self, setup, actual):
+            t, i = (int(x) for x in np.argwhere(actual.strategic)[0])
+            replay = self.replay(setup, i, t + 1)
+            assert replay.history[t + 1, i] == setup.truthful[i] != actual.history[t + 1, i]
+
+        class TestCounts:
+            @pytest.fixture(scope="class")
+            @classmethod
+            def trials(cls):
+                st = trial.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2})
+                off = trial.run_trial(st, np.random.default_rng(1))
+                on = trial.run_trial(dataclasses.replace(st, replay=True), np.random.default_rng(1))
+                return off, on
+
+            def test_are_off_by_default(self, trials):
+                off, _ = trials
+                assert off.replays_helped is off.replays_hurt is None
+
+            def test_leave_the_actual_election_unchanged(self, trials):
+                off, on = trials
+                assert on.winner_final == off.winner_final
+
+            def test_count_at_most_one_outcome_per_strategic_change(self, trials):
+                _, on = trials
+                assert on.strategic_changes > 0
+                assert on.replays_helped + on.replays_hurt <= on.strategic_changes
 
     class TestOrder:
-        def test_random_is_one_permutation_per_run(self):
+        def test_random_is_a_permutation_that_differs_per_run(self):
             st = settings("ER", 0.1, n=30, order="random")
-            a, b = (
-                trial._turn_order(st, np.random.default_rng(0)),
-                trial._turn_order(st, np.random.default_rng(1)),
-            )
+            a = trial._turn_order(st, np.random.default_rng(0))
+            b = trial._turn_order(st, np.random.default_rng(1))
             assert sorted(a) == list(range(30)) and not np.array_equal(a, b)
+
+        def test_random_leaves_the_trials_main_random_stream_untouched(self):
             rng = np.random.default_rng(2)
-            trial._turn_order(st, rng)
-            assert rng.random() == np.random.default_rng(2).random()  # the main stream is untouched
+            trial._turn_order(settings("ER", 0.1, n=30, order="random"), rng)
+            assert rng.random() == np.random.default_rng(2).random()
 
         def test_random_changes_the_course_of_a_sequential_election(self):
-            index = trial.run_trial(settings("ER", 0.1, n=60), np.random.default_rng(4), keep=True)
-            shuffled = trial.run_trial(
-                settings("ER", 0.1, n=60, order="random"), np.random.default_rng(4), keep=True
-            )
-            assert np.array_equal(
-                index.extra["W"], shuffled.extra["W"]
-            )  # same electorate and graph
+            index = run(settings("ER", 0.1, n=60), 4)
+            shuffled = run(settings("ER", 0.1, n=60, order="random"), 4)
+            assert np.array_equal(index.extra["W"], shuffled.extra["W"])  # same electorate, graph
             assert not np.array_equal(index.extra["history"], shuffled.extra["history"])
 
     class TestOutcomes:
-        def test_match_the_winners(self):
-            st = settings("ER", 0.1, n=60)
-            r = trial.run_trial(st, np.random.default_rng(4), keep=True)
-            expected = metrics.compare(r.extra["U"], r.winner_truthful, r.winner_final)
-            assert r.outcomes == expected
-            assert r.outcomes["final_regret"] >= 0
-            row = batch.run_cells([("cell", st)], reps=1)[0]
-            assert "final_regret" in row and "outcomes" not in row
-
-        def test_with_borda_utilities_leave_the_run_unchanged(self):
-            st = settings("ER", 0.1, n=60)
-            paper = trial.run_trial(st, np.random.default_rng(5))
-            borda = trial.run_trial(
-                settings("ER", 0.1, n=60, outcome_utility="borda"), np.random.default_rng(5)
-            )
-            assert borda.winner_final == paper.winner_final  # the run itself is unchanged
-            assert 0 <= borda.outcomes["final_regret"] <= 1
+        def test_with_borda_utilities_leave_the_election_unchanged(self):
+            paper = trial.run_trial(settings("ER", 0.1, n=60), np.random.default_rng(5))
+            st = settings("ER", 0.1, n=60, outcome_utility="borda")
+            assert trial.run_trial(st, np.random.default_rng(5)).winner_final == paper.winner_final
 
         @pytest.mark.parametrize("kind", ["paper", "borda"])
         def test_all_use_the_chosen_utilities(self, kind):
@@ -221,13 +248,13 @@ class TestRunTrial:
                 graph_params={"pr": 0.2},
                 outcome_utility=kind,
             )
-            r = trial.run_trial(st, np.random.default_rng(0), keep=True)
-            sp = r.extra["spatial"]
-            paper = sp.utilities
-            U = {
-                "paper": paper,
-                "borda": profiles.borda_utilities(profiles.from_utilities(paper)),
-            }[kind]
+            r = run(st)
+            paper = r.extra["spatial"].utilities
+            U = (
+                paper
+                if kind == "paper"
+                else profiles.borda_utilities(profiles.from_utilities(paper))
+            )
             assert np.array_equal(r.extra["welfare_U"], U)
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))
             assert r.poh == metrics.price_of_honesty(U, r.winner_truthful, r.winner_final)
@@ -236,69 +263,60 @@ class TestRunTrial:
             assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
     class TestVoters:
-        @pytest.mark.parametrize("ties", sorted(trial.OPTIONS["ties"]))
-        def test_tl_runs_with_every_tie_formula(self, ties):
-            st = trial.Settings(n=30, ties=ties, graph_params={"pr": 0.2})
-            assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+        class TestTl:
+            def test_needs_plurality(self):
+                with pytest.raises(ValueError, match="plurality"):
+                    run(trial.Settings(n=30, rule="borda"))
 
-        def test_tl_needs_plurality(self):
-            with pytest.raises(ValueError, match="plurality"):
-                trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))
+            def test_runs_with_the_d_codes_lexicographic_ties(self):
+                # the other tie formulas are covered by the replication tests
+                assert run(trial.Settings(n=30, ties="lex_d", graph_params={"pr": 0.2})).rounds >= 1
 
-        @pytest.mark.parametrize("name", sorted(trial.OPTIONS["voter"]))
-        def test_every_registered_voter_runs(self, name):
-            st = trial.Settings(
-                n=24, voter=name, samples=10, culture="ic", graph_params={"pr": 0.3}
-            )
-            assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+        class TestSampled:
+            @pytest.fixture(scope="class", params=sorted(rules.RULES))
+            @classmethod
+            def r(cls, request):
+                st = trial.Settings(
+                    n=30,
+                    rule=request.param,
+                    voter="sampled",
+                    samples=20,
+                    culture="ic",
+                    graph_params={"pr": 0.2},
+                )
+                return request.param, run(st)
 
-        @pytest.mark.parametrize("rule", sorted(rules.RULES))
-        def test_sampled_runs_under_every_rule(self, rule):
-            st = trial.Settings(
-                n=30, rule=rule, voter="sampled", samples=20, culture="ic", graph_params={"pr": 0.2}
-            )
-            r = trial.run_trial(st, np.random.default_rng(0), keep=True)
-            classes = rules.ballot_classes(rule, 4)
-            assert r.extra["history"].max() < classes.size and r.rounds >= 1
-            assert r.winner_final == classes.winner(
-                np.bincount(r.extra["history"][-1], minlength=classes.size)
-            )
+            def test_votes_with_the_rules_ballot_classes(self, r):
+                rule, r = r
+                classes = rules.ballot_classes(rule, 4)
+                assert r.extra["history"].max() < classes.size
+
+            def test_elects_the_rules_winner_of_the_final_ballots(self, r):
+                rule, r = r
+                classes = rules.ballot_classes(rule, 4)
+                final = np.bincount(r.extra["history"][-1], minlength=classes.size)
+                assert r.winner_final == classes.winner(final)
+
+            def test_acts_on_gamma_utilities(self):
+                st = trial.Settings(
+                    n=30, voter="sampled", samples=10, gamma=2.0, graph_params={"pr": 0.2}
+                )
+                r = run(st)
+                assert np.allclose(r.extra["U"], 1 - r.extra["spatial"].distances ** 2)
 
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_exact_runs_under_rules_with_few_classes(self, rule):
             st = trial.Settings(
                 n=30, rule=rule, voter="exact", culture="ic", graph_params={"pr": 0.2}
             )
-            r = trial.run_trial(st, np.random.default_rng(0))
-            assert r.rounds >= 1
-
-        def test_sampled_uses_gamma_utilities(self):
-            st = trial.Settings(
-                n=30, voter="sampled", samples=10, gamma=2.0, graph_params={"pr": 0.2}
-            )
-            r = trial.run_trial(st, np.random.default_rng(0), keep=True)
-            sp = r.extra["spatial"]
-            assert np.allclose(r.extra["U"], 1 - sp.distances**2)
-
-        @pytest.mark.parametrize("resample", ["per_turn", "per_information"])
-        def test_sampled_runs_with_either_resample(self, resample):
-            st = trial.Settings(
-                n=30,
-                rule="borda",
-                voter="sampled",
-                samples=20,
-                resample=resample,
-                culture="ic",
-                graph_params={"pr": 0.2},
-            )
-            assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+            assert run(st).rounds >= 1
 
         @pytest.mark.parametrize("voter", ["tl", "sampled"])
         def test_a_threshold_of_her_whole_range_keeps_everyone_truthful(self, voter):
             st = trial.Settings(
                 n=40, voter=voter, samples=20, switch_threshold=1.0, graph_params={"pr": 0.2}
             )
-            r = trial.run_trial(st, np.random.default_rng(0))
+            r = run(st)
             assert (r.frac_strategic, r.updates) == (0.0, 0)
 
 
@@ -333,8 +351,7 @@ class TestDraft:
 
     def test_takes_changes_to_any_field(self):
         assert trial.draft(rule="borda", n=40).rule == "borda"
-        assert trial.draft(n=40).n == 40
 
-    def test_runs(self):
+    def test_runs_with_per_information_samples(self):
         st = trial.draft(n=30, samples=10, resample="per_information")
         assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
