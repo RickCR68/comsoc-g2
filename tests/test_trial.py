@@ -14,7 +14,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, profiles, rules, trial, welfare
+from wnv import batch, graphs, profiles, rules, trial, welfare
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -68,7 +68,7 @@ class TestRunTrial:
         r = trial.run_trial(st, np.random.default_rng(1), keep=True)
         W, A = r.extra["W"], nx.to_numpy_array(r.extra["graph"])
         assert np.array_equal(W > 0, A > 0) and W.max() <= 1 and W[A > 0].mean() < 1
-        row = trial.run_cells([("cell", st)], reps=1)[0]
+        row = batch.run_cells([("cell", st)], reps=1)[0]
         assert row["weighting"] == weighting
 
     @pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
@@ -86,7 +86,7 @@ class TestRunTrial:
             weight_params={},
             stopping="adaptive",
         )
-        row = trial.run_cells([("cell", st)], reps=1)[0]
+        row = batch.run_cells([("cell", st)], reps=1)[0]
         assert row["culture"] == culture and 0 <= row["frac_strategic"] <= 1
 
     def test_gives_ordinal_cultures_borda_utilities(self):
@@ -207,7 +207,7 @@ class TestRunTrial:
             expected = welfare.compare(r.extra["U"], r.winner_truthful, r.winner_final)
             assert r.outcomes == expected
             assert r.outcomes["final_regret"] >= 0
-            row = trial.run_cells([("cell", st)], reps=1)[0]
+            row = batch.run_cells([("cell", st)], reps=1)[0]
             assert "final_regret" in row and "outcomes" not in row
 
         def test_with_borda_utilities_leave_the_run_unchanged(self):

@@ -19,26 +19,26 @@ def frame(rows):
 class TestRunCellsWithACheckpoint:
     def test_resumes_with_the_same_trials_as_an_uninterrupted_run(self, tmp_path):
         path = tmp_path / "exp.jsonl"
-        full = trial.run_cells(CELLS, reps=3)
-        trial.run_cells(CELLS, reps=3, checkpoint=path)
+        full = batch.run_cells(CELLS, reps=3)
+        batch.run_cells(CELLS, reps=3, checkpoint=path)
         lines = path.read_text(encoding="utf-8").splitlines()
         path.write_text(
             "\n".join(lines[:2]) + "\n" + lines[2][:40], encoding="utf-8"
         )  # cut mid-line
 
-        resumed = trial.run_cells(CELLS, reps=3, checkpoint=path)
+        resumed = batch.run_cells(CELLS, reps=3, checkpoint=path)
         pd.testing.assert_frame_equal(frame(resumed), frame(full), check_dtype=False)
         assert len(batch.Checkpoint(path).done) == 6
 
     def test_does_not_rerun_finished_trials(self, tmp_path, monkeypatch):
         path = tmp_path / "exp.jsonl"
-        first = trial.run_cells(CELLS, reps=2, checkpoint=path)
-        monkeypatch.setattr(trial, "_work", lambda job: (_ for _ in ()).throw(AssertionError(job)))
-        assert trial.run_cells(CELLS, reps=2, checkpoint=path) == first
+        first = batch.run_cells(CELLS, reps=2, checkpoint=path)
+        monkeypatch.setattr(batch, "_work", lambda job: (_ for _ in ()).throw(AssertionError(job)))
+        assert batch.run_cells(CELLS, reps=2, checkpoint=path) == first
 
     def test_gives_the_same_trials_with_one_worker_or_several(self, tmp_path):
-        one = trial.run_cells(CELLS, reps=2, checkpoint=tmp_path / "one.jsonl")
-        two = trial.run_cells(CELLS, reps=2, workers=2, checkpoint=tmp_path / "two.jsonl")
+        one = batch.run_cells(CELLS, reps=2, checkpoint=tmp_path / "one.jsonl")
+        two = batch.run_cells(CELLS, reps=2, workers=2, checkpoint=tmp_path / "two.jsonl")
         assert one == two
 
 

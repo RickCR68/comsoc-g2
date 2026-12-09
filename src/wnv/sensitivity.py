@@ -21,7 +21,7 @@ import numpy.typing as npt
 import pandas as pd
 from scipy import stats
 
-from . import trial
+from . import batch, trial
 
 FACTORS: dict[str, Callable[[trial.Settings, float], trial.Settings]] = {
     "mean_degree": lambda st, v: replace(st, degree=v),
@@ -83,7 +83,7 @@ def run(study: Study, workers: int = 1) -> Result:
 
     def model(X: np.ndarray) -> np.ndarray:  # X: (factors, points) -> (outputs, points)
         cells = [(study.name, study.settings_at(x)) for x in X.T]
-        rows = pd.DataFrame(trial.run_cells(cells, study.replicates, workers))
+        rows = pd.DataFrame(batch.run_cells(cells, study.replicates, workers))
         first = sum(len(b) for b in batches) // study.replicates  # points in earlier batches
         rows["point"] = first + rows.index // study.replicates
         rows[list(study.factors)] = np.repeat(X.T, study.replicates, axis=0)
