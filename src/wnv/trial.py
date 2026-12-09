@@ -101,8 +101,6 @@ class Settings:
             value = getattr(self, name)
             if value not in allowed:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
-        if self.voter == "tl" and self.rule != "plurality":
-            raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
 
 
 @dataclass
@@ -248,6 +246,8 @@ def _margin(scores: np.ndarray) -> float:
 
 def _tl_vote(setup: _Setup, rng: np.random.Generator) -> election.Vote:
     st, U = setup.st, setup.U
+    if st.rule != "plurality":
+        raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
     return lambda i, seen, own: voter.tl_vote(
         seen,
         own,

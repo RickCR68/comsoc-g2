@@ -234,6 +234,10 @@ class TestRunTrial:
             assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
     class TestVoters:
+        def test_tl_needs_plurality(self):
+            with pytest.raises(ValueError, match="plurality"):
+                trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))
+
         @pytest.mark.parametrize("name", sorted(trial.VOTERS))
         def test_every_registered_voter_runs(self, name):
             st = trial.Settings(
@@ -304,6 +308,6 @@ class TestSettings:
         with pytest.raises(ValueError, match=f"unknown {name}"):
             trial.Settings(**{name: "x"})
 
-    def test_rejects_the_tl_voter_under_another_rule(self):
-        with pytest.raises(ValueError, match="plurality"):
-            trial.Settings(rule="borda")
+    def test_takes_the_rule_and_the_voter_in_either_order(self):
+        st = dataclasses.replace(trial.Settings(rule="veto"), voter="sampled")
+        assert (st.rule, st.voter) == ("veto", "sampled")
