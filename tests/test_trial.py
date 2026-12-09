@@ -249,6 +249,17 @@ class TestRunTrial:
             assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
     class TestVoters:
+        @pytest.mark.parametrize("name", sorted(trial.VOTERS))
+        def test_every_registered_voter_runs(self, name):
+            st = trial.Settings(
+                n=24, voter=name, samples=10, culture="ic", graph_params={"pr": 0.3}
+            )
+            assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+
+        def test_rejects_an_unknown_voter(self):
+            with pytest.raises(ValueError, match="unknown voter"):
+                trial.run_trial(trial.Settings(n=20, voter="x"), np.random.default_rng(0))
+
         def test_tl_needs_plurality(self):
             with pytest.raises(ValueError, match="plurality"):
                 trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))
