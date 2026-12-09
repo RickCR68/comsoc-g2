@@ -55,7 +55,8 @@ class Checkpoint:
 
 
 class Progress:
-    """A one-line progress report with an estimate of the time left, updated at most every second."""
+    """A one-line progress report with an estimate of the time left, updated at most every
+    second."""
 
     def __init__(self, total: int, stream: TextIO = sys.stderr) -> None:
         self.total, self.stream = total, stream

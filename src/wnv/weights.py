@@ -107,7 +107,8 @@ def overlap(G: nx.Graph, rng: RNGLike = None, floor: float = 0.1) -> WeightMatri
 
 
 def attention(G: nx.Graph, rng: RNGLike = None, budget: float = 2.0) -> WeightMatrix:
-    """``min(1, budget / out-degree(i))``: a fixed attention budget per voter (Kempe et al. 2003)."""
+    """``min(1, budget / out-degree(i))``: a fixed attention budget per voter
+    (Kempe et al. 2003)."""
     D = G if G.is_directed() else G.to_directed()
     out_deg = np.array([D.out_degree(v) for v in range(D.number_of_nodes())], float)
     return _on_arcs(G, np.minimum(1.0, budget / out_deg[arcs(G)[:, 0]]))

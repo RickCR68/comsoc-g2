@@ -49,7 +49,8 @@ class TestReplication:
 
     @pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
     def test_uses_the_paper_graph_as_the_default_weights(self, graph, param):
-        """The default weighting puts 1 on every arc, so the reference trials above are weighted runs."""
+        """The default weighting puts 1 on every arc, so the reference trials above are weighted
+        runs."""
         r = tsang.run_trial(settings(graph, param, n=60), np.random.default_rng(0), keep=True)
         assert np.array_equal(r.extra["W"], nx.to_numpy_array(r.extra["graph"]))
 
@@ -118,7 +119,8 @@ class TestRunTrial:
             assert b.rounds == max(a.rounds - 1 + st.patience, st.burn_in)
 
         def test_adaptive_does_not_stop_at_the_first_quiet_round(self):
-            """With weak ties a quiet round is often a false alarm; the adaptive rule must run on."""
+            """With weak ties a quiet round is often a false alarm; the adaptive rule must run
+            on."""
             st = settings("ER", 0.07, n=80, stopping="adaptive", weight_params={"p": 0.1})
             rounds = [tsang.run_trial(st, np.random.default_rng(s)).rounds for s in range(3)]
             assert min(rounds) >= st.patience + st.burn_in - 1

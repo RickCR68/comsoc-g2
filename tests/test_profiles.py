@@ -92,7 +92,8 @@ class TestPreflib:
         f = tmp_path / "toy.soc"
         f.write_text(
             "# FILE NAME: toy.soc\n# DATA TYPE: soc\n# NUMBER ALTERNATIVES: 3\n"
-            "# ALTERNATIVE NAME 1: Apple\n# ALTERNATIVE NAME 2: Banana\n# ALTERNATIVE NAME 3: Cherry\n"
+            "# ALTERNATIVE NAME 1: Apple\n# ALTERNATIVE NAME 2: Banana\n"
+            "# ALTERNATIVE NAME 3: Cherry\n"
             "5: 1,2,3\n3: 3,1,2\n"
         )
         orders, counts, names = profiles.load_preflib(f)

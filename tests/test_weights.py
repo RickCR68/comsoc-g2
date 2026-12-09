@@ -104,7 +104,8 @@ class TestCalibrateMean:
         C = weights.calibrate_mean(W, 0.2)
         mask = W > 0
         assert C[mask].mean() == pytest.approx(0.2, abs=1e-6)
-        # multiplicative rescaling never swaps the order of two edges (ties at the clip bounds aside)
+        # multiplicative rescaling never swaps the order of two edges (ties at the clip bounds
+        # aside)
         order = np.argsort(W[mask], kind="stable")
         assert np.all(np.diff(C[mask][order]) >= -1e-12)
 

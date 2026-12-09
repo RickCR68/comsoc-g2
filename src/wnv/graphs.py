@@ -210,7 +210,8 @@ PAPER_PARAMS: dict[str, dict[int, dict[str, float]]] = {
     "tl_ba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
     "tl_hba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
 }
-"""The paper's exact generator parameters, e.g. ``make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])``."""
+"""The paper's exact generator parameters, e.g.
+``make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])``."""
 
 
 # ------------------------------------------------------------------- building
