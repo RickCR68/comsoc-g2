@@ -122,7 +122,9 @@ class PaperMetrics:
     winner_final: int
     winner_optimal: int
     margin_truthful: float
+    """Winner's score minus the runner-up's, on the truthful ballots (plurality: votes)."""
     margin_final: float
+    """The same on the final ballots."""
 
 
 def paper(

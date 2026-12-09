@@ -114,11 +114,11 @@ def draft(**changes: Any) -> Settings:
     return Settings(**(setup | changes))
 
 
-@dataclass
-class Trial:
-    """Outcome of one trial: the paper's metrics, the winners and the outcome measures."""
+@dataclass(frozen=True)
+class Trial(metrics.PaperMetrics):
+    """Outcome of one trial: the paper's measures, the course of the election and our outcome
+    measures."""
 
-    frac_strategic: float
     updates: int
     strategic_changes: int
     """Ballot changes to a ballot other than the voter's truthful one."""
@@ -126,24 +126,15 @@ class Trial:
     last_change: int
     """The last round with a ballot change (0: nobody changed)."""
     converged: bool
-    poh: float
-    pos: float
-    sf_ratio: float
-    winner_truthful: int
-    winner_final: int
-    winner_optimal: int
-    margin_truthful: float
-    """Winner's score minus the runner-up's, on the truthful ballots (plurality: votes)."""
-    margin_final: float
-    """The same on the final ballots."""
     replays_helped: int | None = None
     """Strategic changes whose voter prefers the final winner to her sincere replay's (``None``
     without ``Settings.replay``)."""
     replays_hurt: int | None = None
     """Strategic changes whose voter prefers her sincere replay's winner."""
     outcomes: dict[str, Any] = field(default_factory=dict)
-    """:func:`welfare.compare` of the truthful and final winners."""
+    """:func:`metrics.compare` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
+    """The trial's inputs and course, with ``run_trial(..., keep=True)``."""
 
 
 # -------------------------------------------------------------------- stopping
@@ -340,24 +331,11 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
 
     start = copy.deepcopy(rng) if st.replay else None
     run, measured = _play(setup, rng)
-    outcomes = metrics.compare(
-        welfare_U,
-        measured.winner_truthful,
-        measured.winner_final,
+    helped, hurt = (
+        _replays(setup, start, run, measured.winner_final) if start is not None else (None, None)
     )
-    res = Trial(
-        updates=run.updates,
-        strategic_changes=run.strategic_changes,
-        rounds=run.rounds,
-        last_change=run.last_change,
-        converged=run.converged,
-        outcomes=outcomes,
-        **asdict(measured),
-    )
-    if start is not None:
-        res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
-    if keep:
-        res.extra = {
+    extra = (
+        {
             "graph": G,
             "W": W,
             "spatial": spatial,
@@ -366,4 +344,18 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
             "truthful": truthful,
             "history": run.history,
         }
-    return res
+        if keep
+        else {}
+    )
+    return Trial(
+        **asdict(measured),
+        updates=run.updates,
+        strategic_changes=run.strategic_changes,
+        rounds=run.rounds,
+        last_change=run.last_change,
+        converged=run.converged,
+        replays_helped=helped,
+        replays_hurt=hurt,
+        outcomes=metrics.compare(welfare_U, measured.winner_truthful, measured.winner_final),
+        extra=extra,
+    )

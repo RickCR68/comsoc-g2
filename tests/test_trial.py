@@ -78,6 +78,11 @@ class TestRunTrial:
         )
         assert 0 <= run(st).frac_strategic <= 1
 
+    def test_returns_a_result_that_cannot_change(self):
+        r = run(trial.Settings(n=30, graph_params={"pr": 0.2}))
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            r.winner_final = 0
+
     def test_needs_the_spatial_culture_for_homophilous_paper_graphs(self):
         with pytest.raises(ValueError, match="spatial"):
             run(trial.Settings(n=40, culture="ic", topology="tl_her"))
