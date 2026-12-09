@@ -58,3 +58,7 @@ class TestRun:
     def test_splits_the_variance_into_shares_that_sum_to_one(self, study_and_result):
         study, res = study_and_result
         assert np.allclose(sensitivity.variance_split(res.runs, study.outputs).sum(axis=1), 1)
+
+    def test_runs_a_study_with_a_single_output(self):
+        study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
+        assert len(sensitivity.run(study).indices) == len(FACTORS)

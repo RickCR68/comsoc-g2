@@ -89,7 +89,8 @@ def run(study: Study, workers: int = 1) -> Result:
         rows[list(study.factors)] = np.repeat(X.T, study.replicates, axis=0)
         batches.append(rows)
         means = rows.groupby("point")[study.outputs].mean()
-        return np.asarray(means.to_numpy(dtype=float).T, dtype=float)
+        # a writable copy: SciPy writes into it, and pandas returns a read-only view of one column
+        return np.array(means.to_numpy(dtype=float).T, dtype=float)
 
     start = time.perf_counter()
     res = stats.sobol_indices(
@@ -100,17 +101,21 @@ def run(study: Study, workers: int = 1) -> Result:
     )
     seconds = time.perf_counter() - start
     ci = res.bootstrap(confidence_level=0.95, n_resamples=999)
+    first, total = ci.first_order.confidence_interval, ci.total_order.confidence_interval
+    # (outputs, factors); SciPy drops the first axis when there is one output
+    indices = {
+        name: np.atleast_2d(values)
+        for name, values in {
+            "S1": res.first_order,
+            "S1_low": first.low,
+            "S1_high": first.high,
+            "ST": res.total_order,
+            "ST_low": total.low,
+            "ST_high": total.high,
+        }.items()
+    }
     rows = [
-        {
-            "output": out,
-            "factor": name,
-            "S1": res.first_order[o, k],
-            "S1_low": ci.first_order.confidence_interval.low[o, k],
-            "S1_high": ci.first_order.confidence_interval.high[o, k],
-            "ST": res.total_order[o, k],
-            "ST_low": ci.total_order.confidence_interval.low[o, k],
-            "ST_high": ci.total_order.confidence_interval.high[o, k],
-        }
+        {"output": out, "factor": name, **{key: a[o, k] for key, a in indices.items()}}
         for o, out in enumerate(study.outputs)
         for k, name in enumerate(study.factors)
     ]
