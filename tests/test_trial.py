@@ -14,7 +14,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import batch, graphs, profiles, rules, trial, welfare
+from wnv import batch, graphs, metrics, profiles, rules, trial
 
 REF = json.loads((Path(__file__).parent / "data" / "tl_repro_reference.json").read_text())
 
@@ -194,7 +194,7 @@ class TestRunTrial:
         def test_match_the_winners(self):
             st = settings("ER", 0.1, n=60)
             r = trial.run_trial(st, np.random.default_rng(4), keep=True)
-            expected = welfare.compare(r.extra["U"], r.winner_truthful, r.winner_final)
+            expected = metrics.compare(r.extra["U"], r.winner_truthful, r.winner_final)
             assert r.outcomes == expected
             assert r.outcomes["final_regret"] >= 0
             row = batch.run_cells([("cell", st)], reps=1)[0]
@@ -224,13 +224,13 @@ class TestRunTrial:
             paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
             U = {
                 "paper": paper,
-                "borda": welfare.borda_utilities(profiles.from_utilities(paper)),
+                "borda": metrics.borda_utilities(profiles.from_utilities(paper)),
             }[kind]
             assert np.array_equal(r.extra["welfare_U"], U)
-            assert r.winner_optimal == int(np.argmax(welfare.social_welfare(U)))
-            assert r.poh == welfare.price_of_honesty(U, r.winner_truthful, r.winner_final)
-            assert r.pos == welfare.price_of_stability(U, r.winner_final)
-            assert r.outcomes == welfare.compare(U, r.winner_truthful, r.winner_final)
+            assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))
+            assert r.poh == metrics.price_of_honesty(U, r.winner_truthful, r.winner_final)
+            assert r.pos == metrics.price_of_stability(U, r.winner_final)
+            assert r.outcomes == metrics.compare(U, r.winner_truthful, r.winner_final)
             assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
     class TestVoters:

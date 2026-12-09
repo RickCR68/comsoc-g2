@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from . import election, graphs, profiles, rules, voter, weights, welfare
+from . import election, graphs, metrics, profiles, rules, voter, weights
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -180,14 +180,14 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
         U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
         return _Electorate(U, sp.distances, sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(welfare.borda_utilities(profile), profiles.rank_distances(profile))
+    return _Electorate(metrics.borda_utilities(profile), profiles.rank_distances(profile))
 
 
 def _welfare_utilities(kind: str, voters: _Electorate) -> np.ndarray:
     """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
     if kind == "paper":
         return voters.paper_utilities
-    return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+    return metrics.borda_utilities(profiles.from_utilities(voters.paper_utilities))
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -220,7 +220,7 @@ def _paper_metrics(
     tie_rng: np.random.Generator | None,
 ) -> _Metrics:
     """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
-    w_opt = int(np.argmax(welfare.social_welfare(U)))
+    w_opt = int(np.argmax(metrics.social_welfare(U)))
     start = np.bincount(truthful, minlength=classes.size)
     w_truth = classes.winner(start, tie_rng)
     final = np.bincount(ballots, minlength=classes.size)
@@ -228,8 +228,8 @@ def _paper_metrics(
     srt = np.sort(classes.scores(final))[::-1]
     return _Metrics(
         frac_strategic=float((ballots != truthful).mean()),
-        poh=welfare.price_of_honesty(U, w_truth, w_game),
-        pos=welfare.price_of_stability(U, w_game),
+        poh=metrics.price_of_honesty(U, w_truth, w_game),
+        pos=metrics.price_of_stability(U, w_game),
         sf_ratio=float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
         winner_truthful=w_truth,
         winner_final=w_game,
@@ -373,7 +373,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     U = (
         voters.paper_utilities
         if st.voter == "tl"
-        else welfare.utilities(voters.distances, st.gamma)
+        else metrics.utilities(voters.distances, st.gamma)
     )
     by_position = (
         {"positions": voters.positions_for(st.topology), "span": st.span}
@@ -390,11 +390,11 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     setup = _Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None
-    run, metrics = _play(setup, rng)
-    outcomes = welfare.compare(
+    run, measured = _play(setup, rng)
+    outcomes = metrics.compare(
         welfare_U,
-        metrics.winner_truthful,
-        metrics.winner_final,
+        measured.winner_truthful,
+        measured.winner_final,
     )
     res = Trial(
         updates=run.updates,
@@ -403,7 +403,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         last_change=run.last_change,
         converged=run.converged,
         outcomes=outcomes,
-        **asdict(metrics),
+        **asdict(measured),
     )
     if start is not None:
         res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
