@@ -28,9 +28,10 @@ PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
 """The paper's Table 1 (m = 4): share strategic, updates, PoH, PoS."""
 
 
-@dataclass
+@dataclass(frozen=True)
 class Settings:
-    """One cell of the design; unknown option values are rejected when it is created."""
+    """One cell of the design; unknown option values are rejected when it is created, and it
+    cannot change afterwards (use ``dataclasses.replace``)."""
 
     n: int = 169
     m: int = 4

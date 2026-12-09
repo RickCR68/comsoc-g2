@@ -295,6 +295,10 @@ class TestSettings:
     def test_accepts_the_paper_defaults(self):
         trial.Settings()
 
+    def test_cannot_change_after_creation(self):
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            trial.Settings().stopping = "paper "
+
     @pytest.mark.parametrize("name", sorted(trial.OPTIONS))
     def test_rejects_an_unknown_value_of_every_option(self, name):
         with pytest.raises(ValueError, match=f"unknown {name}"):
