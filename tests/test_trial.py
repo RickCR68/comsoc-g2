@@ -232,6 +232,20 @@ class TestRunTrial:
             assert np.array_equal(index.extra["W"], shuffled.extra["W"])  # same electorate, graph
             assert not np.array_equal(index.extra["history"], shuffled.extra["history"])
 
+    class TestRandomTieBreaking:
+        def test_leaves_the_paper_voters_election_unchanged(self):
+            lex = run(settings("ER", 0.1, n=60), 2)
+            rnd = run(settings("ER", 0.1, n=60, tie_break="random"), 2)
+            assert np.array_equal(lex.extra["history"], rnd.extra["history"])
+
+        def test_is_reproducible_from_the_seed(self):
+            st = trial.Settings(
+                n=30, voter="sampled", samples=10, tie_break="random", graph_params={"pr": 0.2}
+            )
+            a, b = run(st, 1), run(st, 1)
+            assert np.array_equal(a.extra["history"], b.extra["history"])
+            assert a.winner_final == b.winner_final
+
     class TestOutcomes:
         def test_with_borda_utilities_leave_the_election_unchanged(self):
             paper = trial.run_trial(settings("ER", 0.1, n=60), np.random.default_rng(5))
