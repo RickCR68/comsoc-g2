@@ -9,7 +9,7 @@ with every weight 1 (the default) this is the paper.
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -30,7 +30,7 @@ PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
 
 @dataclass
 class Settings:
-    """One cell of the design."""
+    """One cell of the design; unknown option values are rejected when it is created."""
 
     n: int = 169
     m: int = 4
@@ -48,7 +48,8 @@ class Settings:
     weighting: str = "constant"
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
-    update: str = "sequential"  # or "simultaneous"
+    update: str = "sequential"
+    """``"sequential"`` (one voter at a time) or ``"simultaneous"``."""
     order: str = "index"
     """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
     voter: str = "tl"
@@ -94,6 +95,14 @@ class Settings:
     """Replay every strategic change with that voter sincere at that turn (one more election
     per change)."""
 
+    def __post_init__(self) -> None:
+        for name, allowed in OPTIONS.items():
+            value = getattr(self, name)
+            if value not in allowed:
+                raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
+        if self.voter == "tl" and self.rule != "plurality":
+            raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
+
 
 @dataclass
 class Trial:
@@ -134,9 +143,7 @@ def _stopping(st: Settings) -> tuple[int, election.Stop]:
     """Round cap and stop test for ``st.stopping``."""
     if st.stopping == "paper":
         return st.max_rounds, election.Quiet(st.quiet_rounds)
-    if st.stopping == "adaptive":
-        return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
-    raise ValueError(f"unknown stopping rule {st.stopping!r}")
+    return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
 
 
 # ------------------------------------------------------------------ one trial
@@ -147,9 +154,7 @@ def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
     election itself are the same in either order."""
     if st.order == "index":
         return np.arange(st.n)
-    if st.order == "random":
-        return rng.spawn(1)[0].permutation(st.n)
-    raise ValueError(f"unknown order {st.order!r}")
+    return rng.spawn(1)[0].permutation(st.n)
 
 
 @dataclass
@@ -185,18 +190,14 @@ def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndar
         return voters.paper_utilities
     if kind == "borda":
         return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
-    if kind == "voter":
-        return U
-    raise ValueError(f"unknown outcome utility {kind!r}")
+    return U
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
     """``None`` (lowest index wins ties) or a child stream for random tie-breaking."""
     if st.tie_break == "lex":
         return None
-    if st.tie_break == "random":
-        return rng.spawn(1)[0]
-    raise ValueError(f"unknown tie_break {st.tie_break!r}")
+    return rng.spawn(1)[0]
 
 
 def _paper_metrics(
@@ -233,8 +234,6 @@ def _margin(scores: np.ndarray) -> float:
 
 def _tl_vote(setup: _Setup, rng: np.random.Generator) -> election.Vote:
     st, U = setup.st, setup.U
-    if st.rule != "plurality":
-        raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
     return lambda i, seen, own: voter.tl_vote(
         seen,
         own,
@@ -250,8 +249,6 @@ def _tl_vote(setup: _Setup, rng: np.random.Generator) -> election.Vote:
 
 def _best_response(setup: _Setup, outcomes: voter.Outcomes) -> election.Vote:
     st, U, classes = setup.st, setup.U, setup.classes
-    if st.resample not in ("per_turn", "per_information"):
-        raise ValueError(f"unknown resample {st.resample!r}")
     return lambda i, seen, own: voter.best_response(
         seen,
         own,
@@ -307,9 +304,24 @@ sampled or exact (utilities ``1 - delta**gamma``)."""
 
 
 def _voter(st: Settings) -> _Voter:
-    if st.voter not in VOTERS:
-        raise ValueError(f"unknown voter {st.voter!r}; choose from {sorted(VOTERS)}")
     return VOTERS[st.voter]
+
+
+OPTIONS: dict[str, Collection[str]] = {
+    "culture": profiles.CULTURES,
+    "rule": rules.RULES,
+    "topology": graphs.TOPOLOGIES,
+    "weighting": weights.SCHEMES,
+    "update": ("sequential", "simultaneous"),
+    "order": ("index", "random"),
+    "voter": VOTERS,
+    "resample": ("per_turn", "per_information"),
+    "tie_break": ("lex", "random"),
+    "ties": ("none", "lex", "prob", "lex_d", "prob_d"),
+    "stopping": ("paper", "adaptive"),
+    "outcome_utility": ("paper", "borda", "voter"),
+}
+"""The values each named option of :class:`Settings` accepts."""
 
 
 @dataclass(frozen=True)

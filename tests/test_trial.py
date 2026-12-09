@@ -102,10 +102,6 @@ class TestRunTrial:
         with pytest.raises(ValueError, match="spatial"):
             trial.run_trial(st, np.random.default_rng(0))
 
-    def test_rejects_an_unknown_tie_break(self):
-        with pytest.raises(ValueError, match="tie_break"):
-            trial.run_trial(trial.Settings(n=30, tie_break="coin"), np.random.default_rng(0))
-
     class TestStopping:
         def test_adaptive_waits_for_patience_after_the_last_change(self):
             st = settings("ER", 0.1, n=60)
@@ -125,12 +121,6 @@ class TestRunTrial:
             rounds = [trial.run_trial(st, np.random.default_rng(s)).rounds for s in range(3)]
             assert min(rounds) >= st.patience + st.burn_in - 1
             assert max(rounds) > st.max_rounds  # beyond the paper's cap
-
-        def test_rejects_an_unknown_rule(self):
-            with pytest.raises(ValueError, match="stopping"):
-                trial.run_trial(
-                    settings("ER", 0.1, n=30, stopping="never"), np.random.default_rng(0)
-                )
 
         def test_paper_stops_after_the_set_number_of_quiet_rounds(self):
             st = trial.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2})
@@ -218,10 +208,6 @@ class TestRunTrial:
             )
             assert borda.winner_final == paper.winner_final  # the run itself is unchanged
             assert 0 <= borda.outcomes["final_regret"] <= 1
-            with pytest.raises(ValueError, match="outcome utility"):
-                trial.run_trial(
-                    settings("ER", 0.1, n=30, outcome_utility="x"), np.random.default_rng(0)
-                )
 
         @pytest.mark.parametrize("kind", ["paper", "borda", "voter"])
         def test_all_use_the_chosen_utilities(self, kind):
@@ -255,14 +241,6 @@ class TestRunTrial:
                 n=24, voter=name, samples=10, culture="ic", graph_params={"pr": 0.3}
             )
             assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
-
-        def test_rejects_an_unknown_voter(self):
-            with pytest.raises(ValueError, match="unknown voter"):
-                trial.run_trial(trial.Settings(n=20, voter="x"), np.random.default_rng(0))
-
-        def test_tl_needs_plurality(self):
-            with pytest.raises(ValueError, match="plurality"):
-                trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))
 
         @pytest.mark.parametrize("rule", sorted(rules.RULES))
         def test_sampled_runs_under_every_rule(self, rule):
@@ -304,10 +282,6 @@ class TestRunTrial:
                 graph_params={"pr": 0.2},
             )
             assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
-            with pytest.raises(ValueError, match="resample"):
-                trial.run_trial(
-                    trial.Settings(n=30, voter="sampled", resample="x"), np.random.default_rng(0)
-                )
 
         @pytest.mark.parametrize("voter", ["tl", "sampled"])
         def test_a_threshold_of_her_whole_range_keeps_everyone_truthful(self, voter):
@@ -316,3 +290,17 @@ class TestRunTrial:
             )
             r = trial.run_trial(st, np.random.default_rng(0))
             assert (r.frac_strategic, r.updates) == (0.0, 0)
+
+
+class TestSettings:
+    def test_accepts_the_paper_defaults(self):
+        trial.Settings()
+
+    @pytest.mark.parametrize("name", sorted(trial.OPTIONS))
+    def test_rejects_an_unknown_value_of_every_option(self, name):
+        with pytest.raises(ValueError, match=f"unknown {name}"):
+            trial.Settings(**{name: "x"})
+
+    def test_rejects_the_tl_voter_under_another_rule(self):
+        with pytest.raises(ValueError, match="plurality"):
+            trial.Settings(rule="borda")
