@@ -8,6 +8,7 @@ with every weight 1 (the default) this is the paper.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
@@ -91,6 +92,9 @@ class Settings:
     """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
     electorate's: -distance**2, or Borda for ordinal cultures), ``"borda"`` (Borda utilities of
     the true rankings) or ``"voter"`` (the utilities the voter acts on)."""
+    replay: bool = False
+    """Replay every strategic change with that voter sincere at that turn (one more election
+    per change)."""
 
 
 @dataclass
@@ -115,6 +119,11 @@ class Trial:
     """Winner's score minus the runner-up's, on the truthful ballots (plurality: votes)."""
     margin_final: float
     """The same on the final ballots."""
+    replays_helped: int | None = None
+    """Strategic changes whose voter prefers the final winner to her sincere replay's (``None``
+    without ``Settings.replay``)."""
+    replays_hurt: int | None = None
+    """Strategic changes whose voter prefers her sincere replay's winner."""
     outcomes: dict[str, Any] = field(default_factory=dict)
     """:func:`welfare.compare` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
@@ -279,6 +288,73 @@ def _vote_function(
     raise ValueError(f"unknown voter {st.voter!r}")
 
 
+@dataclass(frozen=True)
+class _Setup:
+    """Everything an election of the trial needs apart from its random draws."""
+
+    st: Settings
+    W: np.ndarray
+    U: np.ndarray
+    truthful: np.ndarray
+    classes: rules.BallotClasses
+    welfare_U: np.ndarray
+
+
+def _sincere_at(vote: election.Vote, who: int, turn: int, ballot: int) -> election.Vote:
+    """``vote``, except that voter ``who`` casts ``ballot`` at her ``turn``-th turn (1-based).
+    She is still asked, so the voter's own random draws stay as in the actual election."""
+    turns = 0
+
+    def forced(i: int, seen: election.Ballots, own: int) -> int:
+        nonlocal turns
+        b = vote(i, seen, own)
+        if i != who:
+            return b
+        turns += 1
+        return ballot if turns == turn else b
+
+    return forced
+
+
+def _play(
+    setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
+) -> tuple[election.Election, dict[str, Any]]:
+    """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
+    in that round."""
+    st, truthful, classes = setup.st, setup.truthful, setup.classes
+    vote = _vote_function(st, setup.U, truthful, classes, rng)
+    if sincere is not None:
+        who, turn = sincere
+        vote = _sincere_at(vote, who, turn, int(truthful[who]))
+    max_rounds, stop = _stopping(st)
+    run = election.run_election(
+        setup.W,
+        truthful,
+        vote,
+        rng,
+        update=st.update,
+        order=_turn_order(st, rng),
+        max_rounds=max_rounds,
+        stop=stop,
+    )
+    tie_rng = _tie_rng(st, rng)
+    return run, _paper_metrics(setup.welfare_U, classes, truthful, run.ballots, tie_rng)
+
+
+def _replays(
+    setup: _Setup, start: np.random.Generator, run: election.Election, winner: int
+) -> tuple[int, int]:
+    """``(helped, hurt)``: replay every strategic change of ``run`` from the same random state
+    ``start``, with that voter sincere at that turn, and compare her utility of the winners."""
+    helped = hurt = 0
+    for t, i in np.argwhere(run.strategic):
+        _, replay = _play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
+        u = setup.U[i]
+        helped += int(u[winner] > u[replay["winner_final"]])
+        hurt += int(u[winner] < u[replay["winner_final"]])
+    return helped, hurt
+
+
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     voters = _electorate(st, rng)
@@ -294,21 +370,11 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
-    vote = _vote_function(st, U, truthful, classes, rng)
-
-    max_rounds, stop = _stopping(st)
-    run = election.run_election(
-        W,
-        truthful,
-        vote,
-        rng,
-        update=st.update,
-        order=_turn_order(st, rng),
-        max_rounds=max_rounds,
-        stop=stop,
-    )
     welfare_U = _welfare_utilities(st.outcome_utility, voters, U)
-    metrics = _paper_metrics(welfare_U, classes, truthful, run.ballots, _tie_rng(st, rng))
+    setup = _Setup(st, W, U, truthful, classes, welfare_U)
+
+    start = copy.deepcopy(rng) if st.replay else None
+    run, metrics = _play(setup, rng)
     outcomes = welfare.compare(
         welfare_U,
         metrics["winner_truthful"],
@@ -323,6 +389,8 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         outcomes=outcomes,
         **metrics,
     )
+    if start is not None:
+        res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
     if keep:
         res.extra = {
             "graph": G,

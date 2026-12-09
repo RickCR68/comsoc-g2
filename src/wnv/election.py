@@ -53,9 +53,14 @@ class Election:
         return int(self.changed.sum())
 
     @property
+    def strategic(self) -> npt.NDArray[np.bool_]:
+        """``(rounds, n)``: whether voter i changed to a ballot other than her starting one in
+        round t + 1."""
+        return np.asarray(self.changed & (self.history[1:] != self.history[0]))
+
+    @property
     def strategic_changes(self) -> int:
-        """Ballot changes to a ballot other than the voter's starting one."""
-        return int((self.changed & (self.history[1:] != self.history[0])).sum())
+        return int(self.strategic.sum())
 
     @property
     def last_change(self) -> int:
