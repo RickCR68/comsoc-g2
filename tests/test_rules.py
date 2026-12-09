@@ -51,6 +51,14 @@ def test_winner_from_class_counts_equals_winner_from_ballots(rule):
     assert bc.winner(counts) == rules.winner(P, rule)
 
 
+@pytest.mark.parametrize("rule", sorted(rules.RULES))
+def test_scores_with_one_more_ballot_of_each_class(rule):
+    bc = rules.ballot_classes(rule, 4)
+    counts = np.random.default_rng(2).integers(0, 5, size=(3, bc.size))  # three count vectors
+    plus = counts[:, None, :] + np.eye(bc.size, dtype=int)  # one more ballot of class b
+    assert np.array_equal(bc.scores_with_one_more(counts), bc.scores(plus))
+
+
 def test_closest_ballot_per_class_needs_fewest_swaps():
     truthful = np.array([2, 0, 3, 1])
     plur = rules.ballot_classes("plurality", 4).closest(truthful)

@@ -12,6 +12,7 @@ from pathlib import Path
 import networkx as nx
 import numpy as np
 import pytest
+from scipy.stats import binom
 
 from wnv import graphs, profiles, rules, ties, tsang, welfare
 
@@ -71,6 +72,13 @@ def test_tie_probabilities_against_brute_force():
             T_bf[top[1], top[0]] += p
     T, _ = ties.tie_matrices(N, s)
     assert np.allclose(T, T_bf)
+
+
+def test_binomial_cdf_matches_scipy_stats_at_the_edges():
+    n = np.arange(0, 40)
+    for p in [0.0, 0.3, 1.0]:
+        for k in [np.full_like(n, -1), n // 2, n, n + 2]:
+            assert np.allclose(ties._binom_cdf(k, n, p), binom.cdf(k, n, p), rtol=0, atol=1e-13)
 
 
 @pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
@@ -258,6 +266,33 @@ def test_every_welfare_measure_uses_the_chosen_utilities(kind):
     assert r.pos == welfare.price_of_stability(U, r.winner_final)
     assert r.outcomes == welfare.compare(U, r.winner_truthful, r.winner_final)
     assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
+
+
+@pytest.mark.parametrize("voter", ["tl", "sampled"])
+def test_a_threshold_of_her_whole_utility_range_keeps_everyone_truthful(voter):
+    st = tsang.Settings(
+        n=40, voter=voter, samples=20, switch_threshold=1.0, graph_params={"pr": 0.2}
+    )
+    r = tsang.run_trial(st, np.random.default_rng(0))
+    assert (r.frac_strategic, r.updates) == (0.0, 0)
+
+
+@pytest.mark.parametrize("resample", ["per_turn", "per_information"])
+def test_the_sampled_voter_runs_with_either_resample(resample):
+    st = tsang.Settings(
+        n=30,
+        rule="borda",
+        voter="sampled",
+        samples=20,
+        resample=resample,
+        culture="ic",
+        graph_params={"pr": 0.2},
+    )
+    assert tsang.run_trial(st, np.random.default_rng(0)).rounds >= 1
+    with pytest.raises(ValueError, match="resample"):
+        tsang.run_trial(
+            tsang.Settings(n=30, voter="sampled", resample="x"), np.random.default_rng(0)
+        )
 
 
 def test_random_tie_breaking_needs_a_known_name():
