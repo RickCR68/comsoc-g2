@@ -32,9 +32,12 @@ class TestMakeGraph:
 
 class TestGeneralShapes:
     @pytest.mark.parametrize("topology", graphs.GENERAL)
-    def test_are_connected_with_both_arcs(self, topology):
+    def test_are_connected(self, topology):
+        assert nx.is_connected(build(topology).to_undirected())
+
+    @pytest.mark.parametrize("topology", graphs.GENERAL)
+    def test_have_both_arcs_of_every_link(self, topology):
         G = build(topology)
-        assert nx.is_connected(G.to_undirected())
         assert all(G.has_edge(j, i) for i, j in G.edges)
 
     @pytest.mark.parametrize("topology", ["er", "ws", "ba", "holme_kim", "sbm", "regular"])
@@ -42,9 +45,11 @@ class TestGeneralShapes:
         degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
         assert np.mean(degs) == pytest.approx(K, rel=0.1)
 
-    def test_have_exact_degrees_when_lattice_like(self):
+    def test_give_every_voter_the_target_degree_when_regular(self):
         assert set(dict(build("regular", rng=0).out_degree()).values()) == {K}
-        assert build("ws", rng=0).number_of_edges() == N * K  # both arcs of every edge
+
+    def test_keep_the_lattices_number_of_links_when_small_world(self):
+        assert build("ws", rng=0).number_of_edges() == N * K  # both arcs of every link
 
     def test_respect_the_sbm_mixing_parameter(self):
         mixing = 0.2
@@ -69,10 +74,12 @@ class TestPaperGraphs:
         expected = deg * 4 / 3 if topology == "tl_her" else deg
         assert graphs.describe(G)["mean_degree"] == pytest.approx(expected, rel=0.15)
 
-    def test_are_directed_for_er_and_undirected_for_ba(self):
+    def test_are_directed_for_er(self):
         A = nx.to_numpy_array(build("tl_er", 100, rng=0, pr=0.1))
-        B = nx.to_numpy_array(build("tl_ba", 100, rng=0, attach=4))
         assert not np.array_equal(A, A.T)
+
+    def test_are_undirected_for_ba(self):
+        B = nx.to_numpy_array(build("tl_ba", 100, rng=0, attach=4))
         assert np.array_equal(B, B.T)
 
     def test_link_similar_voters_more_often_under_homophily(self):
