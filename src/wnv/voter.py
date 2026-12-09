@@ -27,14 +27,15 @@ def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) ->
     return counts
 
 
-def choose(scores: npt.NDArray[np.float64], fallback: int, atol: float = 0.0) -> int:
-    """The ``fallback`` ballot unless another scores higher by more than ``atol``; then the
-    first best."""
-    best = fallback
-    for b in range(len(scores)):
-        if scores[b] > scores[best] + atol:
-            best = b
-    return best
+def choose(
+    scores: npt.NDArray[np.float64], fallback: int, threshold: float = 0.0, atol: float = 0.0
+) -> int:
+    """The ``fallback`` ballot unless another scores more than ``threshold`` higher; then the
+    first best. Scores within ``atol`` of each other count as equal."""
+    top = scores.max()
+    if top <= scores[fallback] + threshold + atol:
+        return fallback
+    return int(np.flatnonzero(scores >= top - atol)[0])
 
 
 # ------------------------------------------------------------------- our voter
@@ -97,6 +98,7 @@ def best_response(
     n: int,
     include_self: bool,
     smoothing: float,
+    switch_threshold: float,
     tie_break: str,
     scenarios: Scenarios,
 ) -> int:
@@ -104,7 +106,8 @@ def best_response(
     ``(c_b + kappa / B) / (|c| + kappa)``, ``kappa = smoothing * m`` (under plurality the
     paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
     casts the ballot class with the highest expected utility of the winner over the
-    ``scenarios`` for them, and keeps her current one if it is among the best."""
+    ``scenarios`` for them, and keeps her current one unless another beats it by more than
+    ``switch_threshold`` times her utility range."""
     B = classes.size
     counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
@@ -112,7 +115,7 @@ def best_response(
     p = (counts + kappa / B) / (counts.sum() + kappa)
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
     eu = weights @ winner_utility(classes.scores_with_one_more(observed + split), util, tie_break)
-    return choose(eu, own, atol=1e-12)  # expected utilities in [0, 1]: rounding is no gain
+    return choose(eu, own, switch_threshold * np.ptp(util), atol=1e-12)  # rounding is no gain
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter
@@ -153,11 +156,12 @@ def tl_vote(
     n: int,
     include_self: bool,
     smoothing: float,
+    switch_threshold: float,
     ties: str,
 ) -> int:
     """Tsang & Larson's plurality voter: the poll, smoothed into vote probabilities for the
     other n - 1 voters, scored by prospective ratings; she keeps her truthful vote unless
-    another candidate rates strictly higher."""
+    another candidate rates more than ``switch_threshold`` times her utility range higher."""
     counts = poll(seen, own, len(util), include_self)
     T, P = poll_ties(n - 1, tuple(int(c) for c in counts), smoothing, ties != "none")
-    return choose(ratings(T, P, util, ties), truthful)
+    return choose(ratings(T, P, util, ties), truthful, switch_threshold * np.ptp(util))

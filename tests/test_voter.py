@@ -17,6 +17,11 @@ def test_choose_keeps_the_fallback_unless_strictly_beaten():
     assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=0) == 1  # first best
 
 
+def test_choose_switches_only_for_a_gain_above_the_threshold():
+    assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.4) == 2
+    assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.5) == 1
+
+
 UTIL = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 1 > 2 > 3
 PLURALITY = rules.ballot_classes("plurality", 4)
 
@@ -28,6 +33,7 @@ def vote(
     scenarios=voter.exact,
     smoothing=1.0,
     include_self=True,
+    switch_threshold=0.0,
     util=UTIL,
     classes=PLURALITY,
 ):
@@ -39,6 +45,7 @@ def vote(
         n=n,
         include_self=include_self,
         smoothing=smoothing,
+        switch_threshold=switch_threshold,
         tie_break="lex",
         scenarios=scenarios,
     )
@@ -52,6 +59,12 @@ def sampled(samples, seed=0):
 def test_she_compromises_when_her_favourite_cannot_win(scenarios):
     # everyone else seen: three for 2, two for 1; voting 1 ties it 3-3 and 1 wins on index
     assert vote([2, 2, 2, 1, 1], own=0, n=6, scenarios=scenarios) == 1
+
+
+def test_a_threshold_above_her_gain_keeps_her_ballot():
+    # the compromise above gains her 1/3 of her utility range for certain
+    assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.3) == 1
+    assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.34) == 0
 
 
 @pytest.mark.parametrize("scenarios", [voter.exact, sampled(200)], ids=["exact", "sampled"])

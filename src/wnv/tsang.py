@@ -69,6 +69,9 @@ class Settings:
     smoothing: float = 1.0
     """Poll smoothing: +``smoothing`` per candidate (the paper); our voter spreads
     ``smoothing * m`` over the ballot classes."""
+    switch_threshold: float = 0.0
+    """A voter switches only for a gain above this share of her utility range (0: any gain,
+    the paper)."""
     span: int = 100
     stopping: str = "paper"
     """``"paper"``: stop at the first round without changes (at most ``max_rounds``).
@@ -225,6 +228,7 @@ def _vote_function(
             n=st.n,
             include_self=st.include_self,
             smoothing=st.smoothing,
+            switch_threshold=st.switch_threshold,
             ties=st.ties,
         )
     if st.voter in ("sampled", "exact"):
@@ -240,6 +244,7 @@ def _vote_function(
             n=st.n,
             include_self=st.include_self,
             smoothing=st.smoothing,
+            switch_threshold=st.switch_threshold,
             tie_break=st.tie_break,
             scenarios=scenarios,
         )
