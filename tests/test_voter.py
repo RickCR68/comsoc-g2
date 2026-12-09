@@ -41,6 +41,7 @@ def vote(
     smoothing=1.0,
     include_self=True,
     switch_threshold=0.0,
+    memo=None,
     util=UTIL,
     classes=PLURALITY,
 ):
@@ -55,6 +56,7 @@ def vote(
         switch_threshold=switch_threshold,
         tie_break="lex",
         scenarios=scenarios,
+        memo=memo,
     )
 
 
@@ -95,8 +97,26 @@ def test_she_keeps_her_ballot_when_nothing_she_does_matters(scenarios):
 
 def test_random_ties_are_averaged_exactly():
     scores = np.array([[2.0, 2.0, 1.0, 0.0]])
-    assert voter.winner_utility(scores, UTIL, "lex").tolist() == [1.0]
-    assert voter.winner_utility(scores, UTIL, "random").tolist() == [(1 + 2 / 3) / 2]
+    assert voter.win_shares(scores, "lex").tolist() == [[1.0, 0.0, 0.0, 0.0]]
+    assert voter.win_shares(scores, "random").tolist() == [[0.5, 0.5, 0.0, 0.0]]
+
+
+def test_outcome_matrix_gives_who_wins_for_each_of_her_ballots():
+    # nobody unseen, seen: three for 2, two for 1 (the compromise case)
+    Q = voter.outcome_matrix(
+        np.array([0, 2, 3, 0]), np.full(4, 0.25), PLURALITY, 0, "lex", voter.exact
+    )
+    assert Q.tolist() == [[0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0]]
+
+
+def test_a_memo_reuses_the_outcomes_of_the_same_view():
+    rng = np.random.default_rng(0)
+    memo = {}
+    first = vote([3] * 5 + [-1] * 4, own=0, n=10, scenarios=voter.sampled(50, rng), memo=memo)
+    state = rng.bit_generator.state
+    again = vote([3] * 5 + [-1] * 4, own=0, n=10, scenarios=voter.sampled(50, rng), memo=memo)
+    assert first == again and len(memo) == 1
+    assert rng.bit_generator.state == state  # no new samples drawn
 
 
 def test_her_own_ballot_in_the_poll_pulls_the_unseen_voter_towards_it():

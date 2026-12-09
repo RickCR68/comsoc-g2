@@ -46,14 +46,14 @@ such differences are floating-point rounding, not a preference."""
 # ------------------------------------------------------------------- our voter
 
 
-def winner_utility(scores: np.ndarray, util: np.ndarray, tie_break: str) -> np.ndarray:
-    """Utility of the winner for scores ``(..., m)``: lowest index wins ties (``"lex"``), or
-    the expected utility of a uniformly random winner among the tied (``"random"``)."""
+def win_shares(scores: np.ndarray, tie_break: str) -> np.ndarray:
+    """``(..., m)``: each alternative's chance to win for scores ``(..., m)``: the lowest index
+    wins ties (``"lex"``), or a uniformly random one among the tied (``"random"``)."""
+    best = scores == scores.max(axis=-1, keepdims=True)
     if tie_break == "lex":
-        return np.asarray(util[scores.argmax(axis=-1)], dtype=float)
+        return np.asarray(best & (best.cumsum(axis=-1) == 1), dtype=float)
     if tie_break == "random":
-        best = scores == scores.max(axis=-1, keepdims=True)
-        return np.asarray((best * util).sum(axis=-1) / best.sum(axis=-1), dtype=float)
+        return np.asarray(best / best.sum(axis=-1, keepdims=True), dtype=float)
     raise ValueError(f"unknown tie_break {tie_break!r}")
 
 
@@ -106,22 +106,44 @@ def best_response(
     switch_threshold: float,
     tie_break: str,
     scenarios: Scenarios,
+    memo: dict[tuple[bytes, bytes], np.ndarray] | None = None,
 ) -> int:
     """Our voter: the voters she has not seen vote independently by the smoothed poll
     ``(c_b + kappa / B) / (|c| + kappa)``, ``kappa = smoothing * m`` (under plurality the
     paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
     casts the ballot class with the highest expected utility of the winner over the
     ``scenarios`` for them, and keeps her current one unless another beats it by more than
-    ``switch_threshold`` times her utility range."""
+    ``switch_threshold`` times her utility range. With a ``memo``, the outcome matrix of each
+    view (what she saw, and her poll) is computed once and reused."""
     B = classes.size
     counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
     kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
-    split, weights = scenarios(n - 1 - int(observed.sum()), p)
-    eu = weights @ winner_utility(classes.scores_with_one_more(observed + split), util, tie_break)
+    key = (observed.tobytes(), p.tobytes())
+    if memo is not None and key in memo:
+        Q = memo[key]
+    else:
+        Q = outcome_matrix(observed, p, classes, n - 1 - int(observed.sum()), tie_break, scenarios)
+        if memo is not None:
+            memo[key] = Q
     span = np.ptp(util)
-    return choose(eu, own, switch_threshold * span, atol=ROUNDING * span)
+    return choose(Q @ util, own, switch_threshold * span, atol=ROUNDING * span)
+
+
+def outcome_matrix(
+    observed: np.ndarray,
+    p: np.ndarray,
+    classes: BallotClasses,
+    unseen: int,
+    tie_break: str,
+    scenarios: Scenarios,
+) -> np.ndarray:
+    """``(B, m)``: the chance each alternative wins if she casts ballot class b, when the
+    ``unseen`` voters vote by ``p`` (over the ``scenarios``) and the ``observed`` as seen."""
+    split, weights = scenarios(unseen, p)
+    shares = win_shares(classes.scores_with_one_more(observed + split), tie_break)
+    return np.asarray(np.tensordot(weights, shares, axes=1), dtype=float)
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter

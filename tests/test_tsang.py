@@ -256,6 +256,24 @@ def test_a_threshold_of_her_whole_utility_range_keeps_everyone_truthful(voter):
     assert (r.frac_strategic, r.updates) == (0.0, 0)
 
 
+@pytest.mark.parametrize("resample", ["per_turn", "per_information"])
+def test_the_sampled_voter_runs_with_either_resample(resample):
+    st = tsang.Settings(
+        n=30,
+        rule="borda",
+        voter="sampled",
+        samples=20,
+        resample=resample,
+        culture="ic",
+        graph_params={"pr": 0.2},
+    )
+    assert tsang.run_trial(st, np.random.default_rng(0)).rounds >= 1
+    with pytest.raises(ValueError, match="resample"):
+        tsang.run_trial(
+            tsang.Settings(n=30, voter="sampled", resample="x"), np.random.default_rng(0)
+        )
+
+
 def test_random_tie_breaking_needs_a_known_name():
     with pytest.raises(ValueError, match="tie_break"):
         tsang.run_trial(tsang.Settings(n=30, tie_break="coin"), np.random.default_rng(0))
