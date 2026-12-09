@@ -98,6 +98,22 @@ class Settings:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
 
 
+def draft(**changes: Any) -> Settings:
+    """The draft paper's setup, with ``changes`` to any field: 100 voters on a small-world graph
+    with 600 links, every weight 0.5, our sampled best response, a random turn order, and
+    adaptive stopping (the draft stops after "a specified number" of quiet rounds)."""
+    setup: dict[str, Any] = {
+        "n": 100,
+        "topology": "ws",
+        "degree": 6,
+        "weight_params": {"p": 0.5},
+        "voter": "sampled",
+        "order": "random",
+        "stopping": "adaptive",
+    }
+    return Settings(**(setup | changes))
+
+
 @dataclass
 class Trial:
     """Outcome of one trial: the paper's metrics, the winners and the outcome measures."""

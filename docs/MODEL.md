@@ -3,6 +3,7 @@
 Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`), not a fixed decision.
 Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_trial.py` checks this against the team's verified port).
 "Draft" is our draft paper; "ours" is a choice or finding of this project.
+`trial.Settings()` is the paper's setup; `trial.draft()` the draft's (100 voters, small-world graph with 600 links, weights 0.5, our sampled voter, random order, adaptive stopping), and both take changes to any field.
 A **factor** is varied across our experiments or the paper's replication; **fixed** has one value per study.
 
 This file describes the current code; it changes in the same pull request as the settings it lists.

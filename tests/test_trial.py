@@ -318,3 +318,23 @@ class TestSettings:
     def test_takes_the_rule_and_the_voter_in_either_order(self):
         st = dataclasses.replace(trial.Settings(rule="veto"), voter="sampled")
         assert (st.rule, st.voter) == ("veto", "sampled")
+
+
+class TestDraft:
+    def test_is_the_draft_setup(self):
+        st = trial.draft()
+        assert (st.n, st.degree, st.weight_params, st.voter, st.order) == (
+            100,
+            6,
+            {"p": 0.5},
+            "sampled",
+            "random",
+        )
+
+    def test_takes_changes_to_any_field(self):
+        assert trial.draft(rule="borda", n=40).rule == "borda"
+        assert trial.draft(n=40).n == 40
+
+    def test_runs(self):
+        st = trial.draft(n=30, samples=10, resample="per_information")
+        assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
