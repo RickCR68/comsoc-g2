@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from wnv import metrics, profiles
+from wnv import metrics, profiles, rules
 
 # Three voters, three alternatives; alternative 1 is best overall, 0 is voter 0's favourite.
 U = np.array([[1.0, 0.5, 0.0], [0.0, 1.0, 0.5], [0.5, 1.0, 0.0]])
@@ -50,6 +50,31 @@ class TestCompare:
         assert not c["truthful_is_cw"] and c["final_is_cw"] and c["final_is_weak_cw"]
         assert c["final_regret"] == 0.0 and c["truthful_worst_voter_regret"] == 1.0
         assert (c["share_worse"], c["share_better"], c["max_loss"]) == (1 / 3, 2 / 3, 0.5)
+
+
+class TestMargin:
+    def test_is_the_winners_lead_over_the_runner_up(self):
+        assert metrics.margin([3, 5, 1]) == 2.0
+
+
+class TestSfRatio:
+    def test_is_third_over_second(self):
+        assert metrics.sf_ratio([5, 2, 1]) == 0.5
+
+    def test_is_nan_without_a_third_or_a_supported_second(self):
+        assert np.isnan(metrics.sf_ratio([5, 2]))
+        assert np.isnan(metrics.sf_ratio([5, 0, 0]))
+
+
+class TestPaper:
+    def test_measures_the_final_ballots_against_the_truthful_ones(self):
+        # plurality on U: truthful 0, 0, 1 elects 0; voter 1 moves to 1, which elects 1
+        plurality = rules.ballot_classes("plurality", 3)
+        p = metrics.paper(U, plurality, truthful=[0, 0, 1], ballots=[0, 1, 1])
+        assert (p.winner_truthful, p.winner_final, p.winner_optimal) == (0, 1, 1)
+        assert p.frac_strategic == pytest.approx(1 / 3)
+        assert (p.poh, p.pos) == (2.5 / 1.5, 1.0)
+        assert (p.margin_truthful, p.margin_final, p.sf_ratio) == (1.0, 1.0, 0.0)
 
 
 class TestCvar:

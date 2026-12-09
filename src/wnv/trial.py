@@ -197,53 +197,6 @@ def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | No
     return rng.spawn(1)[0]
 
 
-@dataclass(frozen=True)
-class _Metrics:
-    """The paper's metrics of one election, with the winners and their margins."""
-
-    frac_strategic: float
-    poh: float
-    pos: float
-    sf_ratio: float
-    winner_truthful: int
-    winner_final: int
-    winner_optimal: int
-    margin_truthful: float
-    margin_final: float
-
-
-def _paper_metrics(
-    U: np.ndarray,
-    classes: rules.BallotClasses,
-    truthful: np.ndarray,
-    ballots: np.ndarray,
-    tie_rng: np.random.Generator | None,
-) -> _Metrics:
-    """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
-    w_opt = int(np.argmax(metrics.social_welfare(U)))
-    start = np.bincount(truthful, minlength=classes.size)
-    w_truth = classes.winner(start, tie_rng)
-    final = np.bincount(ballots, minlength=classes.size)
-    w_game = classes.winner(final, tie_rng)
-    srt = np.sort(classes.scores(final))[::-1]
-    return _Metrics(
-        frac_strategic=float((ballots != truthful).mean()),
-        poh=metrics.price_of_honesty(U, w_truth, w_game),
-        pos=metrics.price_of_stability(U, w_game),
-        sf_ratio=float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
-        winner_truthful=w_truth,
-        winner_final=w_game,
-        winner_optimal=w_opt,
-        margin_truthful=_margin(classes.scores(start)),
-        margin_final=_margin(srt),
-    )
-
-
-def _margin(scores: np.ndarray) -> float:
-    top = np.sort(scores)[::-1]
-    return float(top[0] - top[1])
-
-
 def _vote_function(setup: _Setup, rng: np.random.Generator) -> election.Vote:
     """The voter of ``setup.st``, as ``run_election`` calls it."""
     st, U, classes = setup.st, setup.U, setup.classes
@@ -329,7 +282,7 @@ def _sincere_at(vote: election.Vote, who: int, turn: int, ballot: int) -> electi
 
 def _play(
     setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
-) -> tuple[election.Election, _Metrics]:
+) -> tuple[election.Election, metrics.PaperMetrics]:
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
@@ -349,7 +302,7 @@ def _play(
         stop=stop,
     )
     tie_rng = _tie_rng(st, rng)
-    return run, _paper_metrics(setup.welfare_U, classes, truthful, run.ballots, tie_rng)
+    return run, metrics.paper(setup.welfare_U, classes, truthful, run.ballots, tie_rng)
 
 
 def _replays(

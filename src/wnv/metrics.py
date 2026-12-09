@@ -6,12 +6,14 @@ alternative a): the paper's ``-distance**2``, or ``profiles.borda_utilities`` of
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+from .rules import BallotClasses
 from .types import Utilities
 
 
@@ -93,6 +95,61 @@ def compare(U: Utilities, w_truthful: int, w_final: int) -> dict[str, Any]:
     out["share_better"] = float((delta > 0).mean())
     out["max_loss"] = float(max(0.0, -delta.min()))
     return out
+
+
+def margin(scores: npt.ArrayLike) -> float:
+    """The winner's score minus the runner-up's."""
+    top = np.sort(np.asarray(scores, dtype=float))[::-1]
+    return float(top[0] - top[1])
+
+
+def sf_ratio(scores: npt.ArrayLike) -> float:
+    """Third-placed over second-placed score (Duverger: 0 is a two-party outcome); nan for fewer
+    than three alternatives or a second with no support."""
+    top = np.sort(np.asarray(scores, dtype=float))[::-1]
+    return float(top[2] / top[1]) if len(top) >= 3 and top[1] > 0 else float("nan")
+
+
+@dataclass(frozen=True)
+class PaperMetrics:
+    """The measures Tsang & Larson report, with the winners and the draft's margins."""
+
+    frac_strategic: float
+    poh: float
+    pos: float
+    sf_ratio: float
+    winner_truthful: int
+    winner_final: int
+    winner_optimal: int
+    margin_truthful: float
+    margin_final: float
+
+
+def paper(
+    U: Utilities,
+    classes: BallotClasses,
+    truthful: npt.ArrayLike,
+    ballots: npt.ArrayLike,
+    tie_rng: np.random.Generator | None = None,
+) -> PaperMetrics:
+    """The paper's measures of the final ballot classes against the truthful ones; ties go to the
+    lowest index, or are drawn from ``tie_rng``."""
+    truthful, ballots = np.asarray(truthful), np.asarray(ballots)
+    start = np.bincount(truthful, minlength=classes.size)
+    final = np.bincount(ballots, minlength=classes.size)
+    w_truth = classes.winner(start, tie_rng)
+    w_final = classes.winner(final, tie_rng)
+    return PaperMetrics(
+        frac_strategic=float((ballots != truthful).mean()),
+        poh=price_of_honesty(U, w_truth, w_final),
+        pos=price_of_stability(U, w_final),
+        sf_ratio=sf_ratio(classes.scores(final)),
+        winner_truthful=w_truth,
+        winner_final=w_final,
+        winner_optimal=int(np.argmax(social_welfare(U))),
+        margin_truthful=margin(classes.scores(start)),
+        margin_final=margin(classes.scores(final)),
+    )
 
 
 def cvar(x: npt.ArrayLike, alpha: float = 0.95) -> float:
