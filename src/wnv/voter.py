@@ -27,11 +27,12 @@ def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) ->
     return counts
 
 
-def choose(scores: npt.NDArray[np.float64], fallback: int) -> int:
-    """The ``fallback`` ballot unless another scores strictly higher; then the first best."""
+def choose(scores: npt.NDArray[np.float64], fallback: int, atol: float = 0.0) -> int:
+    """The ``fallback`` ballot unless another scores higher by more than ``atol``; then the
+    first best."""
     best = fallback
     for b in range(len(scores)):
-        if scores[b] > scores[best]:
+        if scores[b] > scores[best] + atol:
             best = b
     return best
 
@@ -112,7 +113,7 @@ def best_response(
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
     with_mine = (observed + split)[:, None, :] + np.eye(B, dtype=int)  # (N, B, B): her b added
     eu = weights @ winner_utility(classes.scores(with_mine), util, tie_break)
-    return choose(eu, own)
+    return choose(eu, own, atol=1e-12)  # expected utilities in [0, 1]: rounding is no gain
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter

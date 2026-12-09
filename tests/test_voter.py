@@ -67,9 +67,15 @@ def test_random_ties_are_averaged_exactly():
 
 
 def test_her_own_ballot_in_the_poll_pulls_the_unseen_voter_towards_it():
-    # seen 1 and 2, she votes 1: counting her ballot, the unseen voter likely votes 1 too
-    assert vote([1, 2], own=1, n=4, include_self=True) == 1
-    assert vote([1, 2], own=1, n=4, include_self=False) == 0
+    # seen two votes for 3, she votes 1: counting her ballot makes the unseen voter likelier
+    # to vote 1, so 1 can beat 3; without it, her favourite is the better bet
+    assert vote([3, 3], own=1, n=4, include_self=True) == 1
+    assert vote([3, 3], own=1, n=4, include_self=False) == 0
+
+
+def test_she_keeps_her_ballot_on_a_tie_lost_to_rounding():
+    # ballots 0 and 1 both give 2/3, but 0 comes out one rounding step higher
+    assert vote([1, 2], own=1, n=4, include_self=False) == 1
 
 
 def test_unseen_voters_follow_the_poll():
