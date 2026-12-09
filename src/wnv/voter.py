@@ -38,6 +38,11 @@ def choose(
     return int(np.flatnonzero(scores >= top - atol)[0])
 
 
+ROUNDING = 1e-9
+"""Our voter treats expected utilities closer than this share of her utility range as equal:
+such differences are floating-point rounding, not a preference."""
+
+
 # ------------------------------------------------------------------- our voter
 
 
@@ -115,7 +120,8 @@ def best_response(
     p = (counts + kappa / B) / (counts.sum() + kappa)
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
     eu = weights @ winner_utility(classes.scores_with_one_more(observed + split), util, tie_break)
-    return choose(eu, own, switch_threshold * np.ptp(util), atol=1e-12)  # rounding is no gain
+    span = np.ptp(util)
+    return choose(eu, own, switch_threshold * span, atol=ROUNDING * span)
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter

@@ -17,6 +17,13 @@ def test_choose_keeps_the_fallback_unless_strictly_beaten():
     assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=0) == 1  # first best
 
 
+def test_choose_treats_scores_within_atol_as_equal():
+    scores = np.array([0.3, 0.1 + 0.2])  # 0.30000000000000004
+    assert voter.choose(scores, fallback=0) == 1
+    assert voter.choose(scores, fallback=0, atol=1e-12) == 0
+    assert voter.choose(np.array([0.1 + 0.2, 0.3, 1.0]), fallback=2, atol=1e-12) == 2
+
+
 def test_choose_switches_only_for_a_gain_above_the_threshold():
     assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.4) == 2
     assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.5) == 1
@@ -38,7 +45,7 @@ def vote(
     classes=PLURALITY,
 ):
     return voter.best_response(
-        np.array(seen),
+        np.array(seen, dtype=int),
         own,
         util,
         classes,
@@ -59,6 +66,19 @@ def sampled(samples, seed=0):
 def test_she_compromises_when_her_favourite_cannot_win(scenarios):
     # everyone else seen: three for 2, two for 1; voting 1 ties it 3-3 and 1 wins on index
     assert vote([2, 2, 2, 1, 1], own=0, n=6, scenarios=scenarios) == 1
+
+
+def test_rounding_does_not_make_a_tied_ballot_better():
+    # ballots 0 and 1 both elect her favourite with probability exactly 3/10, but in floating
+    # point 0.1 + 0.2 > 0.3
+    splits = np.array([[1, 0, 0, 2, 2, 0], [0, 2, 0, 0, 2, 1], [1, 2, 1, 2, 0, 2]])
+    borda = rules.ballot_classes("borda", 3)
+
+    def scenarios(unseen, p):
+        return splits, np.array([0.1, 0.2, 0.3])
+
+    favourite = np.array([1.0, 0.0, 0.0])
+    assert vote([], own=1, n=1, scenarios=scenarios, util=favourite, classes=borda) == 1
 
 
 def test_a_threshold_above_her_gain_keeps_her_ballot():
