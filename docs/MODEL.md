@@ -1,0 +1,69 @@
+# Modelling choices
+
+Every choice with more than one reasonable answer is a setting of a run (`tsang.Settings`), not a fixed decision.
+Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_tsang.py` checks this against the team's verified port).
+"Draft" is our draft paper; "ours" is a choice or finding of this project.
+
+Keep this file in step with `Settings`: a new setting, a changed default or a new finding gets a line here in the same commit.
+
+## Electorate
+
+| Setting | Options | Default | Source | Notes |
+|---|---|---|---|---|
+| `n`, `m` | voters, alternatives | 169, 4 | T&L | Draft: 100 voters. |
+| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | T&L | Voters and candidates at integer positions on `[0, span)`, utility −d². Ordinal cultures give Borda utilities. |
+| `culture_params` | e.g. `norm_phi` | | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
+| `span` | positive integer | 100 | T&L | |
+
+## Network and weights
+
+| Setting | Options | Default | Source | Notes |
+|---|---|---|---|---|
+| `topology` | `tl_er`, `tl_her`, `tl_ba`, `tl_hba`, `er`, `ws`, `ba`, `holme_kim`, `sbm`, `regular`, `complete` | `tl_er` | T&L | An arc i → j means i observes j; undirected shapes have both arcs. |
+| `degree`, `graph_params` | mean degree; exact generator parameters | 8, none | T&L | Without `graph_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
+| `weighting`, `weight_params` | `constant`, `beta`, `contact_rate`, `overlap`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. |
+
+## Election
+
+| Setting | Options | Default | Source | Notes |
+|---|---|---|---|---|
+| `rule` | `plurality`, `veto`, `borda`, `copeland` | `plurality` | T&L | Ballots are the rule's ballot classes (4, 4, 24, 24 for m = 4). |
+| `update` | `sequential`, `simultaneous` | `sequential` | T&L | |
+| `order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. |
+| `tie_break` | `lex`, `random` | `lex` | T&L | Known to the voters. |
+| memory | (fixed) | last ballot seen of each neighbour | ours | Identical to the paper at w = 1. Planned: forgetting. |
+
+## Voter
+
+| Setting | Options | Default | Source | Notes |
+|---|---|---|---|---|
+| `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft); `exact` only for few classes and small n. |
+| `ties` | `none`, `lex`, `prob`, `lex_d`, `prob_d` | `lex` | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default. |
+| `include_self` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
+| `smoothing` | ≥ 0 | 1 | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
+| `gamma` | > 0 | 1 | draft | Our voter's utility 1 − δ^γ (1: Borda; 2 on spatial voters: the paper's −d², rescaled). |
+| `samples` | positive integer | 100 | draft | Sampled profiles per vote. |
+| `resample` | `per_turn`, `per_information` | `per_turn` | ours | New samples at every vote, or once per view (the same information gives the same vote). With `per_turn`, near-indifferent voters flip on sampling noise: 0–50% of runs converged against 80–100% with `per_information` (10 seeds × 4 rules). Open for our experiments. |
+| `switch_threshold` | ≥ 0 | 0 | T&L (any strict gain) | Switch only for a gain above this share of her utility range. The `tl` voter compares with her truthful ballot (as the paper), ours with her current one. |
+| rounding | (fixed) | 1e-9 of her utility range | ours | Our voter treats smaller differences as ties: floating-point rounding (0.1 + 0.2 > 0.3) made tied ballots look better. The `tl` voter keeps strict comparisons, as the D code. |
+
+## Stopping and outcomes
+
+| Setting | Options | Default | Source | Notes |
+|---|---|---|---|---|
+| `stopping` | `paper`, `adaptive` | `paper` | T&L | `paper`: first round without changes (cap `max_rounds` = 25). `adaptive`: `patience` quiet rounds, doubled after a near false alarm (cap `adaptive_max_rounds` = 200); needed when w < 1. |
+| `outcome_utility` | `paper`, `borda`, `voter` | `paper` | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. `voter`: the utilities the voter acts on. |
+
+## Open decisions
+
+- `include_self` and `resample` for our voter in the experiments.
+- `outcome_utility` for the report (the draft measures normalised Borda welfare).
+- Raw or normalised φ for the draft's Mallows values.
+- A `switch_threshold` value, from a sweep.
+- Visibility (for asymmetric weights) and the parameters of the draft's five shapes.
+
+## Planned settings
+
+- `lie_cost`: a cost per swap between her ballot and her truthful ranking.
+- `anchor`: our voter compares with her `current` or her `truthful` ballot.
+- Memory that forgets, and explicit choice noise (team decision).
