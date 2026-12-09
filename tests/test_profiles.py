@@ -131,12 +131,16 @@ class TestFromUtilities:
 
 
 class TestTlSpatial:
+    def test_utilities_are_minus_the_squared_distance(self):
+        sp = profiles.Spatial(voters=np.array([0, 10]), candidates=np.array([5, 20]), span=100)
+        assert sp.utilities.tolist() == [[-25.0, -400.0], [-25.0, -100.0]]
+
     def test_draws_candidates_then_voters_like_the_paper(self):
         sp = profiles.tl_spatial(169, 4, np.random.default_rng(7))
         rng = np.random.default_rng(7)
         assert np.array_equal(sp.candidates, rng.integers(0, 100, size=4))
         assert np.array_equal(sp.voters, rng.integers(0, 100, size=169))
-        U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+        U = sp.utilities
         assert np.array_equal(sp.profile, profiles.from_utilities(U))
         assert np.array_equal(profiles.make_profile("tl_spatial", 169, 4, 7), sp.profile)
 
@@ -161,7 +165,7 @@ class TestUtilities:
 
     def test_with_gamma_two_are_the_papers_up_to_an_affine_map(self):
         sp = profiles.tl_spatial(50, 4, np.random.default_rng(3))
-        paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+        paper = sp.utilities
         assert np.allclose(profiles.utilities(sp.distances, gamma=2), 1 + paper / sp.span**2)
 
     def test_need_a_positive_gamma(self):

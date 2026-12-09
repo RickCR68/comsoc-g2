@@ -221,7 +221,7 @@ class TestRunTrial:
             )
             r = trial.run_trial(st, np.random.default_rng(0), keep=True)
             sp = r.extra["spatial"]
-            paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+            paper = sp.utilities
             U = {
                 "paper": paper,
                 "borda": profiles.borda_utilities(profiles.from_utilities(paper)),

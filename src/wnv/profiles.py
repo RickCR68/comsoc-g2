@@ -49,6 +49,11 @@ class Spatial:
         return np.abs(self.voters[:, None] - self.candidates[None, :]) / self.span
 
     @property
+    def utilities(self) -> Utilities:
+        """``(n, m)`` Tsang & Larson's utilities ``-distance**2``, in position units."""
+        return -((self.voters[:, None] - self.candidates[None, :]) ** 2).astype(float)
+
+    @property
     def profile(self) -> Profile:
         """Rankings, nearest first; equal distances go to the lower index first."""
         return np.argsort(self.distances, axis=1, kind="stable")
