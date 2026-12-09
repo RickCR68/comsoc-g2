@@ -14,83 +14,74 @@ def build(topology, n=N, k=K, rng=1, **params):
     return graphs.make_graph(topology, n, k, rng=rng, **params)
 
 
-@pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
-def test_every_topology_is_a_directed_graph_on_n_nodes(topology):
-    G = build(topology)
-    assert G.is_directed()
-    assert sorted(G.nodes) == list(range(N))
-    assert nx.number_of_selfloops(G) == 0
+class TestMakeGraph:
+    @pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
+    def test_gives_a_directed_graph_on_n_nodes_for_every_topology(self, topology):
+        G = build(topology)
+        assert G.is_directed()
+        assert sorted(G.nodes) == list(range(N))
+        assert nx.number_of_selfloops(G) == 0
+
+    def test_gives_the_same_graph_for_the_same_seed(self):
+        assert set(build("ba", rng=42).edges) == set(build("ba", rng=42).edges)
+
+    def test_rejects_an_unknown_topology(self):
+        with pytest.raises(ValueError, match="unknown topology"):
+            graphs.make_graph("nope", 10, 2)
 
 
-@pytest.mark.parametrize("topology", graphs.GENERAL)
-def test_general_shapes_are_connected_with_both_arcs(topology):
-    G = build(topology)
-    assert nx.is_connected(G.to_undirected())
-    assert all(G.has_edge(j, i) for i, j in G.edges)
+class TestGeneralShapes:
+    @pytest.mark.parametrize("topology", graphs.GENERAL)
+    def test_are_connected_with_both_arcs(self, topology):
+        G = build(topology)
+        assert nx.is_connected(G.to_undirected())
+        assert all(G.has_edge(j, i) for i, j in G.edges)
+
+    @pytest.mark.parametrize("topology", ["er", "ws", "ba", "holme_kim", "sbm", "regular"])
+    def test_hit_the_target_mean_degree(self, topology):
+        degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
+        assert np.mean(degs) == pytest.approx(K, rel=0.1)
+
+    def test_have_exact_degrees_when_lattice_like(self):
+        assert set(dict(build("regular", rng=0).out_degree()).values()) == {K}
+        assert build("ws", rng=0).number_of_edges() == N * K  # both arcs of every edge
+
+    def test_respect_the_sbm_mixing_parameter(self):
+        mixing = 0.2
+        G = build("sbm", 400, 10, rng=3, blocks=2, mixing=mixing)
+        block = nx.get_node_attributes(G, "block")
+        between = np.mean([block[i] != block[j] for i, j in G.edges])
+        assert between == pytest.approx(mixing, abs=0.04)
+
+    def test_make_ba_more_heterogeneous_than_er(self):
+        er = graphs.describe(build("er", 500, rng=0))
+        ba = graphs.describe(build("ba", 500, rng=0))
+        assert ba["degree_cv"] > 2 * er["degree_cv"]
 
 
-@pytest.mark.parametrize("topology", ["er", "ws", "ba", "holme_kim", "sbm", "regular"])
-def test_mean_degree_matches_target(topology):
-    degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
-    assert np.mean(degs) == pytest.approx(K, rel=0.1)
+class TestPaperGraphs:
+    @pytest.mark.parametrize("topology", graphs.PAPER)
+    def test_have_the_papers_mean_out_degree(self, topology):
+        n, deg = 169, 12
+        G = build(topology, n, deg, rng=0, **graphs.PAPER_PARAMS[topology][deg])
+        # The paper doubles the arc probability for hER to compensate for homophily, but the mean
+        # homophily factor is 2/3 for uniform positions, so hER ends up with 4/3 of the degree.
+        expected = deg * 4 / 3 if topology == "tl_her" else deg
+        assert graphs.describe(G)["mean_degree"] == pytest.approx(expected, rel=0.15)
 
+    def test_are_directed_for_er_and_undirected_for_ba(self):
+        A = nx.to_numpy_array(build("tl_er", 100, rng=0, pr=0.1))
+        B = nx.to_numpy_array(build("tl_ba", 100, rng=0, attach=4))
+        assert not np.array_equal(A, A.T)
+        assert np.array_equal(B, B.T)
 
-def test_exact_degrees_for_lattice_like_models():
-    assert set(dict(build("regular", rng=0).out_degree()).values()) == {K}
-    assert build("ws", rng=0).number_of_edges() == N * K  # both arcs of every edge
+    def test_link_similar_voters_more_often_under_homophily(self):
+        positions = np.random.default_rng(2).integers(0, 100, 300)
+        G = build("tl_her", 300, rng=0, pr=0.2, positions=positions)
+        linked = [abs(positions[i] - positions[j]) for i, j in G.edges]
+        all_pairs = np.abs(positions[:, None] - positions[None, :])[~np.eye(300, dtype=bool)]
+        assert np.mean(linked) < np.mean(all_pairs)
 
-
-def test_same_seed_same_graph():
-    assert set(build("ba", rng=42).edges) == set(build("ba", rng=42).edges)
-
-
-def test_sbm_mixing_parameter_is_respected():
-    mixing = 0.2
-    G = build("sbm", 400, 10, rng=3, blocks=2, mixing=mixing)
-    block = nx.get_node_attributes(G, "block")
-    between = np.mean([block[i] != block[j] for i, j in G.edges])
-    assert between == pytest.approx(mixing, abs=0.04)
-
-
-def test_ba_is_more_heterogeneous_than_er():
-    er = graphs.describe(build("er", 500, rng=0))
-    ba = graphs.describe(build("ba", 500, rng=0))
-    assert ba["degree_cv"] > 2 * er["degree_cv"]
-
-
-def test_unknown_topology_raises():
-    with pytest.raises(ValueError, match="unknown topology"):
-        graphs.make_graph("nope", 10, 2)
-
-
-# ------------------------------------------------- Tsang & Larson (2016) graphs
-
-
-@pytest.mark.parametrize("topology", graphs.PAPER)
-def test_paper_graphs_have_the_paper_mean_out_degree(topology):
-    n, deg = 169, 12
-    G = build(topology, n, deg, rng=0, **graphs.PAPER_PARAMS[topology][deg])
-    # The paper doubles the arc probability for hER to compensate for homophily, but the mean
-    # homophily factor is 2/3 for uniform positions, so hER ends up with 4/3 of the degree.
-    expected = deg * 4 / 3 if topology == "tl_her" else deg
-    assert graphs.describe(G)["mean_degree"] == pytest.approx(expected, rel=0.15)
-
-
-def test_paper_er_is_directed_and_ba_undirected():
-    A = nx.to_numpy_array(build("tl_er", 100, rng=0, pr=0.1))
-    B = nx.to_numpy_array(build("tl_ba", 100, rng=0, attach=4))
-    assert not np.array_equal(A, A.T)
-    assert np.array_equal(B, B.T)
-
-
-def test_paper_her_links_similar_voters_more_often():
-    positions = np.random.default_rng(2).integers(0, 100, 300)
-    G = build("tl_her", 300, rng=0, pr=0.2, positions=positions)
-    linked = [abs(positions[i] - positions[j]) for i, j in G.edges]
-    all_pairs = np.abs(positions[:, None] - positions[None, :])[~np.eye(300, dtype=bool)]
-    assert np.mean(linked) < np.mean(all_pairs)
-
-
-def test_paper_homophilous_graphs_need_positions():
-    with pytest.raises(TypeError, match="positions"):
-        graphs.make_graph("tl_hba", 50, 8, rng=0)
+    def test_need_positions_when_homophilous(self):
+        with pytest.raises(TypeError, match="positions"):
+            graphs.make_graph("tl_hba", 50, 8, rng=0)

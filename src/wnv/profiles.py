@@ -1,7 +1,8 @@
 """Voting profiles: the voters' true rankings, an (n, m) array, best alternative first.
 
-Cultures (:func:`make_profile`): impartial culture, Mallows (with mixtures and one centre per community), spatial
-(Euclidean, and Tsang & Larson's integer positions, :func:`tl_spatial`); real data from PrefLib.
+Cultures (:func:`make_profile`): impartial culture, Mallows (with mixtures and one centre per
+community), spatial (Euclidean, and Tsang & Larson's integer positions, :func:`tl_spatial`); real
+data from PrefLib.
 """
 
 from __future__ import annotations

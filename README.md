@@ -62,7 +62,10 @@ print(trial.frac_strategic, trial.outcomes["final_regret"])
 uv run jupyter lab
 ```
 
-In `notebooks/`: the network shapes, the edge weights on a shape, the paper reproduction (its Table 1 and Figures 5.1–5.4 take a few minutes; `WNV_REPS` sets the trials per cell), the preference profiles, the outcome measures (regret, Condorcet efficiency, rule benchmarks), and the sensitivity analysis.
+- `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
+- `notebooks/experiments/`: the runs behind the report. The paper reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800) and the sensitivity analysis.
+
+Check notebooks are committed with their outputs, so they can be read on GitHub; experiment notebooks without, since their results belong in `results/`.
 
 ## Sensitivity analysis
 
@@ -91,14 +94,16 @@ Run them before pushing changes to the model; to add one, drop a `test_*.py` fil
 
 ## Status
 
-Code is being moved from the prototypes:
-
 - [x] Setup and tests
 - [x] Networks and edge weights
 - [x] The Tsang & Larson model, with weights
 - [x] Preference profiles
-- [x] Voting rules and outcome measures
-- [ ] Sensitivity analysis and report
+- [x] Voting rules inside the election (plurality, veto, Borda, Copeland) and outcome measures
+- [x] Our best-response voter (sampled and exact)
+- [x] Sensitivity analysis (a baseline study)
+- [ ] The draft's network shapes and visibility weights
+- [ ] Convergence and replay measures
+- [ ] Experiments and report
 
 ## Odds and ends
 
