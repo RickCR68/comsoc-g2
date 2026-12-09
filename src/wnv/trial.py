@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import numpy as np
@@ -198,13 +198,28 @@ def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | No
     return rng.spawn(1)[0]
 
 
+@dataclass(frozen=True)
+class _Metrics:
+    """The paper's metrics of one election, with the winners and their margins."""
+
+    frac_strategic: float
+    poh: float
+    pos: float
+    sf_ratio: float
+    winner_truthful: int
+    winner_final: int
+    winner_optimal: int
+    margin_truthful: float
+    margin_final: float
+
+
 def _paper_metrics(
     U: np.ndarray,
     classes: rules.BallotClasses,
     truthful: np.ndarray,
     ballots: np.ndarray,
     tie_rng: np.random.Generator | None,
-) -> dict[str, Any]:
+) -> _Metrics:
     """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
     w_opt = int(np.argmax(welfare.social_welfare(U)))
     start = np.bincount(truthful, minlength=classes.size)
@@ -212,17 +227,17 @@ def _paper_metrics(
     final = np.bincount(ballots, minlength=classes.size)
     w_game = classes.winner(final, tie_rng)
     srt = np.sort(classes.scores(final))[::-1]
-    return {
-        "frac_strategic": float((ballots != truthful).mean()),
-        "poh": welfare.price_of_honesty(U, w_truth, w_game),
-        "pos": welfare.price_of_stability(U, w_game),
-        "sf_ratio": float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
-        "winner_truthful": w_truth,
-        "winner_final": w_game,
-        "winner_optimal": w_opt,
-        "margin_truthful": _margin(classes.scores(start)),
-        "margin_final": _margin(srt),
-    }
+    return _Metrics(
+        frac_strategic=float((ballots != truthful).mean()),
+        poh=welfare.price_of_honesty(U, w_truth, w_game),
+        pos=welfare.price_of_stability(U, w_game),
+        sf_ratio=float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
+        winner_truthful=w_truth,
+        winner_final=w_game,
+        winner_optimal=w_opt,
+        margin_truthful=_margin(classes.scores(start)),
+        margin_final=_margin(srt),
+    )
 
 
 def _margin(scores: np.ndarray) -> float:
@@ -352,7 +367,7 @@ def _sincere_at(vote: election.Vote, who: int, turn: int, ballot: int) -> electi
 
 def _play(
     setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
-) -> tuple[election.Election, dict[str, Any]]:
+) -> tuple[election.Election, _Metrics]:
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
@@ -384,8 +399,8 @@ def _replays(
     for t, i in np.argwhere(run.strategic):
         _, replay = _play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
         u = setup.U[i]
-        helped += int(u[winner] > u[replay["winner_final"]])
-        hurt += int(u[winner] < u[replay["winner_final"]])
+        helped += int(u[winner] > u[replay.winner_final])
+        hurt += int(u[winner] < u[replay.winner_final])
     return helped, hurt
 
 
@@ -411,8 +426,8 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     run, metrics = _play(setup, rng)
     outcomes = welfare.compare(
         welfare_U,
-        metrics["winner_truthful"],
-        metrics["winner_final"],
+        metrics.winner_truthful,
+        metrics.winner_final,
     )
     res = Trial(
         updates=run.updates,
@@ -421,7 +436,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         last_change=run.last_change,
         converged=run.converged,
         outcomes=outcomes,
-        **metrics,
+        **asdict(metrics),
     )
     if start is not None:
         res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
