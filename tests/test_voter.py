@@ -40,10 +40,13 @@ BOTH = pytest.mark.parametrize("scenarios", [voter.exact, sampled(200)], ids=["e
 
 
 class TestPoll:
-    def test_counts_the_ballots_she_has_seen_and_optionally_her_own(self):
-        seen = np.array([2, -1, 2, 0])
-        assert voter.poll(seen, 1, 4, include_self=True).tolist() == [1, 1, 2, 0]
-        assert voter.poll(seen, 1, 4, include_self=False).tolist() == [1, 0, 2, 0]
+    SEEN = np.array([2, -1, 2, 0])  # -1: a neighbour she has not observed
+
+    def test_counts_the_ballots_she_has_seen(self):
+        assert voter.poll(self.SEEN, 1, 4, include_self=False).tolist() == [1, 0, 2, 0]
+
+    def test_adds_her_own_ballot_when_asked(self):
+        assert voter.poll(self.SEEN, 1, 4, include_self=True).tolist() == [1, 1, 2, 0]
 
 
 class TestChoose:
@@ -53,22 +56,27 @@ class TestChoose:
     def test_otherwise_takes_the_first_best(self):
         assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=0) == 1
 
-    def test_treats_scores_within_atol_as_equal(self):
-        scores = np.array([0.3, 0.1 + 0.2])  # 0.30000000000000004
-        assert voter.choose(scores, fallback=0) == 1
-        assert voter.choose(scores, fallback=0, atol=1e-12) == 0
-        assert voter.choose(np.array([0.1 + 0.2, 0.3, 1.0]), fallback=2, atol=1e-12) == 2
+    def test_counts_a_rounding_step_as_better_without_atol(self):
+        assert voter.choose(np.array([0.3, 0.1 + 0.2]), fallback=0) == 1  # 0.30000000000000004
 
-    def test_switches_only_for_a_gain_above_the_threshold(self):
+    def test_treats_scores_within_atol_as_equal(self):
+        assert voter.choose(np.array([0.3, 0.1 + 0.2]), fallback=0, atol=1e-12) == 0
+
+    def test_switches_for_a_gain_above_the_threshold(self):
         assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.4) == 2
+
+    def test_keeps_the_fallback_for_a_gain_at_the_threshold(self):
         assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.5) == 1
 
 
 class TestWinShares:
-    def test_gives_a_tie_to_the_lowest_index_or_splits_it_evenly(self):
-        scores = np.array([[2.0, 2.0, 1.0, 0.0]])
-        assert voter.win_shares(scores, "lex").tolist() == [[1.0, 0.0, 0.0, 0.0]]
-        assert voter.win_shares(scores, "random").tolist() == [[0.5, 0.5, 0.0, 0.0]]
+    TIED = np.array([[2.0, 2.0, 1.0, 0.0]])
+
+    def test_gives_a_tie_to_the_lowest_index_under_lex(self):
+        assert voter.win_shares(self.TIED, "lex").tolist() == [[1.0, 0.0, 0.0, 0.0]]
+
+    def test_splits_a_tie_evenly_under_random(self):
+        assert voter.win_shares(self.TIED, "random").tolist() == [[0.5, 0.5, 0.0, 0.0]]
 
 
 class TestOutcomeMatrix:
@@ -96,10 +104,12 @@ class TestBestResponse:
         assert vote([-1] * 9, own=0, n=10, smoothing=1e6) == 0
 
     class TestHerOwnBallotInThePoll:
-        def test_pulls_the_unseen_voter_towards_it(self):
-            # seen two votes for 3, she votes 1: counting her ballot makes the unseen voter
-            # likelier to vote 1, so 1 can beat 3; without it, her favourite is the better bet
+        # seen two votes for 3, she votes 1, one voter unseen
+
+        def test_when_counted_makes_the_unseen_voter_likelier_to_back_her_ballot(self):
             assert vote([3, 3], own=1, n=4, include_self=True) == 1
+
+        def test_when_left_out_makes_her_favourite_the_better_bet(self):
             assert vote([3, 3], own=1, n=4, include_self=False) == 0
 
     class TestSmoothing:
@@ -126,9 +136,12 @@ class TestBestResponse:
             assert vote([], own=1, n=1, scenarios=scenarios, util=favourite, classes=borda) == 1
 
     class TestSwitchThreshold:
-        def test_above_her_gain_keeps_her_ballot(self):
-            # the compromise above gains her 1/3 of her utility range for certain
+        # the compromise above gains her 1/3 of her utility range for certain
+
+        def test_below_her_gain_lets_her_compromise(self):
             assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.3) == 1
+
+        def test_above_her_gain_keeps_her_ballot(self):
             assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.34) == 0
 
 

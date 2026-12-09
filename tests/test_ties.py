@@ -30,9 +30,12 @@ class TestTies:
             for k in [np.full_like(n, -1), n // 2, n, n + 2]:
                 assert np.allclose(ties._binom_cdf(k, n, p), binom.cdf(k, n, p), rtol=0, atol=1e-13)
 
-    def test_are_memoised_per_poll(self):
+    def test_of_a_poll_are_cached(self):
+        T, _ = ties.poll_ties(59, (3, 1, 0, 2))
+        assert ties.poll_ties(59, (3, 1, 0, 2))[0] is T
+
+    def test_of_a_poll_are_those_of_its_smoothed_shares(self):
         T, P = ties.poll_ties(59, (3, 1, 0, 2))
-        assert ties.poll_ties(59, (3, 1, 0, 2))[0] is T  # second call is a cache hit
         s = np.array([3, 1, 0, 2]) + 1.0
         T0, P0 = ties.tie_matrices(59, s / s.sum())
         assert np.array_equal(T, T0) and np.array_equal(P, P0)

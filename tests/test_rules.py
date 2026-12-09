@@ -7,10 +7,13 @@ BALLOTS = np.array([[0, 1, 2], [0, 2, 1], [1, 2, 0], [2, 1, 0], [1, 2, 0]])
 
 
 class TestScores:
-    def test_of_plurality_borda_and_veto(self):
-        assert rules.scores(BALLOTS, "plurality").tolist() == [2, 2, 1]
-        assert rules.scores(BALLOTS, "borda").tolist() == [4, 6, 5]
-        assert rules.scores(BALLOTS, "veto").tolist() == [2, 4, 4]
+    @pytest.mark.parametrize(
+        "rule, expected",
+        [("plurality", [2, 2, 1]), ("borda", [4, 6, 5]), ("veto", [2, 4, 4])],
+        ids=["plurality", "borda", "veto"],
+    )
+    def test_of_a_positional_rule(self, rule, expected):
+        assert rules.scores(BALLOTS, rule).tolist() == expected
 
     def test_of_copeland_count_pairwise_wins_and_half_ties(self):
         # 1 beats 0 and 2, and 2 beats 0, each 3 to 2
@@ -18,10 +21,11 @@ class TestScores:
 
 
 class TestWinner:
-    def test_breaks_ties_by_lowest_index_or_at_random(self):
-        assert rules.winner(BALLOTS, "plurality") == 0
-        picks = {rules.winner(BALLOTS, "plurality", rng=s) for s in range(30)}
-        assert picks == {0, 1}
+    def test_breaks_a_tie_by_the_lowest_index(self):
+        assert rules.winner(BALLOTS, "plurality") == 0  # 0 and 1 tie on two votes
+
+    def test_breaks_a_tie_at_random_with_an_rng(self):
+        assert {rules.winner(BALLOTS, "plurality", rng=s) for s in range(30)} == {0, 1}
 
     def test_rejects_an_unknown_rule(self):
         with pytest.raises(ValueError, match="rule"):
@@ -56,15 +60,34 @@ class TestBallotClasses:
         plus = counts[:, None, :] + np.eye(bc.size, dtype=int)  # one more ballot of class b
         assert np.array_equal(bc.scores_with_one_more(counts), bc.scores(plus))
 
-    def test_keep_the_closest_ranking_with_the_fewest_swaps(self):
-        truthful = np.array([2, 0, 3, 1])
-        plur = rules.ballot_classes("plurality", 4).closest(truthful)
-        # move the new top (or bottom) to the front (or end), keep the rest in truthful order
-        assert {tuple(r) for r in plur} == {(2, 0, 3, 1), (0, 2, 3, 1), (3, 2, 0, 1), (1, 2, 0, 3)}
-        veto = rules.ballot_classes("veto", 4).closest(truthful)
-        assert {tuple(r) for r in veto} == {(0, 3, 1, 2), (2, 3, 1, 0), (2, 0, 1, 3), (2, 0, 3, 1)}
-        borda = rules.ballot_classes("borda", 4)  # one ranking per class
-        assert sorted(map(tuple, borda.closest(truthful))) == sorted(map(tuple, borda.rankings))
+    class TestClosest:
+        # truthful 2 > 0 > 3 > 1; move the new top (or bottom) to the front (or end), keep the
+        # rest in truthful order
+        TRUTHFUL = np.array([2, 0, 3, 1])
+
+        def test_under_plurality_moves_one_candidate_to_the_top(self):
+            closest = rules.ballot_classes("plurality", 4).closest(self.TRUTHFUL)
+            assert {tuple(r) for r in closest} == {
+                (2, 0, 3, 1),
+                (0, 2, 3, 1),
+                (3, 2, 0, 1),
+                (1, 2, 0, 3),
+            }
+
+        def test_under_veto_moves_one_candidate_to_the_bottom(self):
+            closest = rules.ballot_classes("veto", 4).closest(self.TRUTHFUL)
+            assert {tuple(r) for r in closest} == {
+                (0, 3, 1, 2),
+                (2, 3, 1, 0),
+                (2, 0, 1, 3),
+                (2, 0, 3, 1),
+            }
+
+        def test_under_borda_is_each_classs_own_ranking(self):
+            borda = rules.ballot_classes("borda", 4)  # one ranking per class
+            assert sorted(map(tuple, borda.closest(self.TRUTHFUL))) == sorted(
+                map(tuple, borda.rankings)
+            )
 
     def test_under_plurality_are_the_candidates(self):
         bc = rules.ballot_classes("plurality", 4)
