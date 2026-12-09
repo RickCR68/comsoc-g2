@@ -72,6 +72,10 @@ uv run python -m wnv.sensitivity configs/sa_baseline.toml --workers 8
 
 A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
 
+## Modelling choices
+
+`docs/MODEL.md` lists every modelling choice: its setting, the options, the default and where it comes from, and the open decisions.
+
 ## Tests
 
 ```bash

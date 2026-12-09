@@ -60,6 +60,9 @@ class Settings:
     the paper's quadratic utilities, rescaled)."""
     samples: int = 100
     """Sampled profiles per vote of the sampled voter."""
+    resample: str = "per_turn"
+    """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
+    so the same information always gives the same vote (``"per_information"``)."""
     tie_break: str = "lex"
     """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
     ties: str = "lex"
@@ -69,6 +72,9 @@ class Settings:
     smoothing: float = 1.0
     """Poll smoothing: +``smoothing`` per candidate (the paper); our voter spreads
     ``smoothing * m`` over the ballot classes."""
+    switch_threshold: float = 0.0
+    """A voter switches only for a gain above this share of her utility range (0: any gain,
+    the paper)."""
     span: int = 100
     stopping: str = "paper"
     """``"paper"``: stop at the first round without changes (at most ``max_rounds``).
@@ -225,13 +231,19 @@ def _vote_function(
             n=st.n,
             include_self=st.include_self,
             smoothing=st.smoothing,
+            switch_threshold=st.switch_threshold,
             ties=st.ties,
         )
     if st.voter in ("sampled", "exact"):
+        if st.resample not in ("per_turn", "per_information"):
+            raise ValueError(f"unknown resample {st.resample!r}")
         # the sampled voter draws from a child stream: the observation draws stay voter-independent
         scenarios = (
             voter.exact if st.voter == "exact" else voter.sampled(st.samples, rng.spawn(1)[0])
         )
+        # the exact voter's outcomes depend only on the view, so they are always reused
+        reuse = st.voter == "exact" or st.resample == "per_information"
+        memo: dict[tuple[bytes, bytes], np.ndarray] | None = {} if reuse else None
         return lambda i, seen, own: voter.best_response(
             seen,
             own,
@@ -240,8 +252,10 @@ def _vote_function(
             n=st.n,
             include_self=st.include_self,
             smoothing=st.smoothing,
+            switch_threshold=st.switch_threshold,
             tie_break=st.tie_break,
             scenarios=scenarios,
+            memo=memo,
         )
     raise ValueError(f"unknown voter {st.voter!r}")
 

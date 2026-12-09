@@ -125,6 +125,11 @@ class BallotClasses:
         """Score of every alternative when class b holds ``counts[..., b]`` ballots."""
         return _rule(self.rule).finish(np.asarray(counts, dtype=float) @ self.contributions)
 
+    def scores_with_one_more(self, counts: npt.ArrayLike) -> Scores:
+        """``(..., B, m)``: the scores when one more ballot of class b is added to ``counts``."""
+        totals = np.asarray(counts, dtype=float) @ self.contributions
+        return _rule(self.rule).finish(totals[..., None, :] + self.contributions)
+
     def winner(self, counts: npt.ArrayLike, rng: RNGLike = None) -> int:
         """Winner when class b holds ``counts[b]`` ballots."""
         return _pick(self.scores(counts), rng)
