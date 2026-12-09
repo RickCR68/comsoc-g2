@@ -77,8 +77,16 @@ class TestMallows:
         with pytest.raises(ValueError):
             profiles.mallows(5, 3, phi=0.5, norm_phi=0.5)
 
+    def test_rejects_a_phi_outside_zero_and_one(self):
+        with pytest.raises(ValueError, match="phi must be"):
+            profiles.mallows(5, 3, phi=1.5)
+
 
 class TestPhiFromNormPhi:
+    def test_rejects_a_norm_phi_outside_zero_and_one(self):
+        with pytest.raises(ValueError, match="norm_phi"):
+            profiles.phi_from_norm_phi(1.5, 5)
+
     def test_keeps_the_endpoints(self):
         assert (profiles.phi_from_norm_phi(0.0, 5), profiles.phi_from_norm_phi(1.0, 5)) == (0, 1)
 
@@ -99,6 +107,10 @@ class TestMallowsMixture:
 
 
 class TestMallowsByBlock:
+    def test_draws_one_centre_per_block_when_none_is_given(self):
+        Q = profiles.mallows_by_block(np.repeat([0, 1], 50), M, rng=0, norm_phi=0.0)
+        assert len({tuple(r) for r in Q[:50]}) == 1 and len({tuple(r) for r in Q[50:]}) == 1
+
     def test_draws_each_block_around_its_centre(self):
         blocks = np.repeat([0, 1], 50)
         Q = profiles.mallows_by_block(blocks, M, rng=0, norm_phi=0.0, centers=CENTRES)
@@ -118,6 +130,17 @@ def toy_soc(tmp_path):
 
 
 class TestPreflib:
+    def test_skips_blank_lines(self, tmp_path):
+        f = tmp_path / "blank.soc"
+        f.write_text("# NUMBER ALTERNATIVES: 2\n\n4: 1,2\n\n1: 2,1\n")
+        assert profiles.load_preflib(f)[1].tolist() == [4, 1]
+
+    def test_rejects_orders_of_different_lengths(self, tmp_path):
+        f = tmp_path / "short.soc"
+        f.write_text("# NUMBER ALTERNATIVES: 3\n5: 1,2,3\n3: 1,2\n")
+        with pytest.raises(ValueError, match="complete"):
+            profiles.load_preflib(f)
+
     def test_reads_the_names_orders_and_counts(self, toy_soc):
         orders, counts, names = profiles.load_preflib(toy_soc)
         assert names == ["Apple", "Banana", "Cherry"]
@@ -203,3 +226,8 @@ class TestUtilities:
     def test_need_a_positive_gamma(self):
         with pytest.raises(ValueError, match="gamma"):
             profiles.utilities(np.zeros((1, 2)), gamma=0)
+
+
+class TestExpectedSwapDistance:
+    def test_is_a_quarter_of_m_times_m_minus_one_for_phi_one(self):
+        assert profiles.expected_swap_distance(1.0, 5) == 5 * 4 / 4  # uniform rankings

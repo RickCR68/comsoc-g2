@@ -26,6 +26,9 @@ D = -np.array([[1.0, 4.0], [9.0, 1.0], [4.0, 0.0]])
 
 
 class TestPriceOfHonesty:
+    def test_is_undefined_when_welfare_changes_sign(self):
+        assert np.isnan(metrics.price_of_honesty(np.array([[1.0, -2.0]]), 0, 1))
+
     def test_is_above_one_when_strategy_helped_with_the_papers_utilities(self):
         assert metrics.price_of_honesty(D, 0, 1) == -14 / -5
 
