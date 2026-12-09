@@ -169,8 +169,8 @@ def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.nda
     """Prospective rating of every candidate (Myerson & Weber 1993), ``util[x] = u_x``.
 
     ``ties``: ``"none"`` (D default, ties only), ``"prob"`` / ``"lex"`` (thesis formulas for
-    random / lexicographic tie-breaking, with near-ties), ``"prob_d"`` / ``"lex_d"`` (the D
-    code's index conventions).
+    random / lexicographic tie-breaking, with near-ties), ``"prob_d"`` (random tie-breaking with
+    the D code's index convention).
     """
     m = len(util)
     du = util[:, None] - util[None, :]
@@ -181,9 +181,8 @@ def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.nda
         W = 0.5 * (T + P)
     elif ties == "lex":
         W = np.where(lower, P, T)
-    elif ties in ("prob_d", "lex_d"):
-        Pd = np.where(lower, P, P.T)
-        W = 0.5 * (T + Pd) if ties == "prob_d" else np.where(lower, T, Pd)
+    elif ties == "prob_d":
+        W = 0.5 * (T + np.where(lower, P, P.T))
     else:
         raise ValueError(ties)
     W = W.copy()

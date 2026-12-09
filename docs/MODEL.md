@@ -41,7 +41,7 @@ This file describes the current code; it changes in the same pull request as the
 |---|---|---|---|---|
 | `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft); `exact` only for few classes and small n. Registered in `trial.VOTERS`. |
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
-| `ties` | `none`, `lex`, `prob`, `lex_d`, `prob_d` | `lex` | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default. |
+| `ties` | `none`, `lex`, `prob`, `prob_d` | `lex` | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default, `prob_d` its index convention for random tie-breaking. |
 | `include_self` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
 | `smoothing` | ≥ 0 | 1 | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
 | `gamma` | > 0 | 1 | draft | Our voter's utility 1 − δ^γ (1: Borda; 2 on spatial voters: the paper's −d², rescaled). |
@@ -62,7 +62,7 @@ This file describes the current code; it changes in the same pull request as the
 | margins | (fixed) | winner's score minus the runner-up's, truthful and final | draft | In score units: votes under plurality and veto, points under Borda and Copeland, so the draft's "at most two votes" carries over directly only to plurality and veto. |
 | `replay` | `True`, `False` | `False` | draft | Replay every strategic change with that voter sincere at that turn and the same random draws; it helped (hurt) if she prefers the actual (replay's) final winner by her own utilities. One more election per change: about a minute per trial for veto at n = 60, where runs cycle. |
 | averages | (fixed) | mean of per-trial ratios | ours | The paper does not say whether PoH and PoS average per-trial ratios or take the ratio of mean welfare; `notebooks/experiments/01_paper_reproduction` averages per-trial ratios. |
-| `outcome_utility` | `paper`, `borda`, `voter` | `paper` | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. `voter`: the utilities the voter acts on. |
+| `outcome_utility` | `paper`, `borda` | `paper` | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. |
 
 ## Open decisions
 

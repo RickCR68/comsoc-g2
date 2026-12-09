@@ -89,8 +89,8 @@ class Settings:
     burn_in: int = 5
     outcome_utility: str = "paper"
     """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
-    electorate's: -distance**2, or Borda for ordinal cultures), ``"borda"`` (Borda utilities of
-    the true rankings) or ``"voter"`` (the utilities the voter acts on)."""
+    electorate's: -distance**2, or Borda for ordinal cultures) or ``"borda"`` (Borda utilities
+    of the true rankings)."""
     replay: bool = False
     """Replay every strategic change with that voter sincere at that turn (one more election
     per change)."""
@@ -184,13 +184,11 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     return _Electorate(welfare.borda_utilities(profile), profiles.rank_distances(profile))
 
 
-def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndarray:
+def _welfare_utilities(kind: str, voters: _Electorate) -> np.ndarray:
     """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
     if kind == "paper":
         return voters.paper_utilities
-    if kind == "borda":
-        return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
-    return U
+    return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -317,9 +315,9 @@ OPTIONS: dict[str, Collection[str]] = {
     "voter": VOTERS,
     "resample": ("per_turn", "per_information"),
     "tie_break": ("lex", "random"),
-    "ties": ("none", "lex", "prob", "lex_d", "prob_d"),
+    "ties": ("none", "lex", "prob", "prob_d"),
     "stopping": ("paper", "adaptive"),
-    "outcome_utility": ("paper", "borda", "voter"),
+    "outcome_utility": ("paper", "borda"),
 }
 """The values each named option of :class:`Settings` accepts."""
 
@@ -406,7 +404,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
-    welfare_U = _welfare_utilities(st.outcome_utility, voters, U)
+    welfare_U = _welfare_utilities(st.outcome_utility, voters)
     setup = _Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None

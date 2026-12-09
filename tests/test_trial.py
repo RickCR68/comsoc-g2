@@ -209,7 +209,7 @@ class TestRunTrial:
             assert borda.winner_final == paper.winner_final  # the run itself is unchanged
             assert 0 <= borda.outcomes["final_regret"] <= 1
 
-        @pytest.mark.parametrize("kind", ["paper", "borda", "voter"])
+        @pytest.mark.parametrize("kind", ["paper", "borda"])
         def test_all_use_the_chosen_utilities(self, kind):
             st = trial.Settings(
                 n=40,
@@ -225,7 +225,6 @@ class TestRunTrial:
             U = {
                 "paper": paper,
                 "borda": welfare.borda_utilities(profiles.from_utilities(paper)),
-                "voter": r.extra["U"],
             }[kind]
             assert np.array_equal(r.extra["welfare_U"], U)
             assert r.winner_optimal == int(np.argmax(welfare.social_welfare(U)))
