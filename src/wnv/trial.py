@@ -180,14 +180,14 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
         U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
         return _Electorate(U, sp.distances, sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(metrics.borda_utilities(profile), profiles.rank_distances(profile))
+    return _Electorate(profiles.borda_utilities(profile), profiles.rank_distances(profile))
 
 
 def _welfare_utilities(kind: str, voters: _Electorate) -> np.ndarray:
     """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
     if kind == "paper":
         return voters.paper_utilities
-    return metrics.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+    return profiles.borda_utilities(profiles.from_utilities(voters.paper_utilities))
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -373,7 +373,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     U = (
         voters.paper_utilities
         if st.voter == "tl"
-        else metrics.utilities(voters.distances, st.gamma)
+        else profiles.utilities(voters.distances, st.gamma)
     )
     by_position = (
         {"positions": voters.positions_for(st.topology), "span": st.span}

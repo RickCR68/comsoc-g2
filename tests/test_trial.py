@@ -224,7 +224,7 @@ class TestRunTrial:
             paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
             U = {
                 "paper": paper,
-                "borda": metrics.borda_utilities(profiles.from_utilities(paper)),
+                "borda": profiles.borda_utilities(profiles.from_utilities(paper)),
             }[kind]
             assert np.array_equal(r.extra["welfare_U"], U)
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))

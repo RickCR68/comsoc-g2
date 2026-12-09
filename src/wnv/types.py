@@ -12,6 +12,9 @@ import numpy.typing as npt
 Profile = npt.NDArray[np.int_]
 """``(n, m)`` integer array of rankings, best alternative first."""
 
+Utilities = npt.NDArray[np.float64]
+"""``(n, m)``: ``U[i, a]`` is the utility of voter i for alternative a."""
+
 WeightMatrix = npt.NDArray[np.float64]
 """``(n, n)`` matrix of per-round observation probabilities."""
 

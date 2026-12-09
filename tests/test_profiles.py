@@ -145,3 +145,25 @@ class TestRankDistances:
     def test_give_each_place_as_a_share_of_the_last(self):
         d = profiles.rank_distances(np.array([[2, 0, 1]]))
         assert d.tolist() == [[0.5, 1.0, 0.0]]
+
+
+class TestBordaUtilities:
+    def test_give_one_to_the_top_and_zero_to_the_bottom(self):
+        P = np.array([[0, 1, 2], [2, 1, 0]])
+        assert profiles.borda_utilities(P).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
+
+
+class TestUtilities:
+    def test_with_gamma_one_are_borda(self):
+        prof = np.array([[2, 0, 1, 3], [0, 1, 2, 3]])
+        U = profiles.utilities(profiles.rank_distances(prof), gamma=1)
+        assert np.allclose(U, profiles.borda_utilities(prof))
+
+    def test_with_gamma_two_are_the_papers_up_to_an_affine_map(self):
+        sp = profiles.tl_spatial(50, 4, np.random.default_rng(3))
+        paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
+        assert np.allclose(profiles.utilities(sp.distances, gamma=2), 1 + paper / sp.span**2)
+
+    def test_need_a_positive_gamma(self):
+        with pytest.raises(ValueError, match="gamma"):
+            profiles.utilities(np.zeros((1, 2)), gamma=0)

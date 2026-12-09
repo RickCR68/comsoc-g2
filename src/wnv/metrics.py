@@ -1,7 +1,7 @@
 """Outcome measures: welfare, regret and Condorcet efficiency of a winner.
 
 Everything starts from ``U``, an ``(n, m)`` utility matrix (``U[i, a]`` = utility of voter i for
-alternative a): the paper's ``-distance**2``, or :func:`borda_utilities` of a profile.
+alternative a): the paper's ``-distance**2``, or ``profiles.borda_utilities`` of a profile.
 """
 
 from __future__ import annotations
@@ -12,27 +12,7 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
-from .profiles import positions
-from .types import Profile
-
-Utilities = npt.NDArray[np.float64]
-
-# ------------------------------------------------------------------- utilities
-
-
-def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
-    """``u = 1 - distance ** gamma`` for distances in ``[0, 1]``: from
-    ``profiles.rank_distances`` (``gamma = 1`` is Borda) or ``profiles.Spatial.distances``
-    (``gamma = 2`` is Tsang & Larson's quadratic utility)."""
-    if gamma <= 0:
-        raise ValueError("gamma must be positive")
-    return np.asarray(1.0 - distances**gamma, dtype=float)
-
-
-def borda_utilities(profile: Profile) -> Utilities:
-    """Normalised Borda utilities ``(m - 1 - position) / (m - 1)``: favourite 1, last 0."""
-    m = profile.shape[1]
-    return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
+from .types import Utilities
 
 
 def social_welfare(U: Utilities) -> npt.NDArray[np.float64]:
