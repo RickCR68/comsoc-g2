@@ -59,6 +59,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | strategic changes | (fixed) | changes to a ballot other than her truthful one | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |
 | last change | (fixed) | the last round with a ballot change, 0 if none | draft | The draft's "ballot stabilisation". |
 | margins | (fixed) | winner's score minus the runner-up's, truthful and final | draft | In score units: votes under plurality and veto, points under Borda and Copeland, so the draft's "at most two votes" carries over directly only to plurality and veto. |
+| `replay` | `True`, `False` | `False` | draft | Replay every strategic change with that voter sincere at that turn and the same random draws; it helped (hurt) if she prefers the actual (replay's) final winner by her own utilities. One more election per change: about a minute per trial for veto at n = 60, where runs cycle. |
 | averages | (fixed) | mean of per-trial ratios | ours | The paper does not say whether PoH and PoS average per-trial ratios or take the ratio of mean welfare; notebook 03 averages per-trial ratios. |
 | `outcome_utility` | `paper`, `borda`, `voter` | `paper` | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. `voter`: the utilities the voter acts on. |
 
