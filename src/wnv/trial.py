@@ -323,7 +323,6 @@ def _replays(
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     paper_U, distances, spatial = _electorate(st, rng)
-    # the T&L voter acts on the paper's utilities, ours on 1 - delta**gamma
     U = paper_U if st.voter == "tl" else profiles.utilities(distances, st.gamma)
     by_position = {}
     if st.topology in graphs.NEEDS_POSITIONS:
