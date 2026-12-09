@@ -18,6 +18,10 @@ def frame(rows):
 
 
 class TestRunCells:
+    def test_reports_progress_when_asked(self, capsys):
+        batch.run_cells(CELLS, reps=1, progress=True)
+        assert "2/2 trials" in capsys.readouterr().err
+
     @pytest.fixture(scope="class")
     @classmethod
     def rows(cls):
@@ -57,6 +61,10 @@ class TestRunCellsWithACheckpoint:
 
 
 class TestJobKey:
+    def test_rejects_settings_it_cannot_store(self):
+        with pytest.raises(TypeError, match="cannot store"):
+            batch.job_key("ER", {"rng": object()}, 0)
+
     def test_tells_apart_one_label_with_other_settings(self):
         st = CELLS[0][1]
         other = trial.Settings(n=40, graph_params={"pr": 0.2})

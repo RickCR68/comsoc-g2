@@ -62,8 +62,8 @@ class Progress:
     """A one-line progress report with an estimate of the time left, updated at most every
     second."""
 
-    def __init__(self, total: int, stream: TextIO = sys.stderr) -> None:
-        self.total, self.stream = total, stream
+    def __init__(self, total: int, stream: TextIO | None = None) -> None:
+        self.total, self.stream = total, stream or sys.stderr  # stderr at creation, not import
         self.count = 0
         self.start = self.last = time.perf_counter()
 
