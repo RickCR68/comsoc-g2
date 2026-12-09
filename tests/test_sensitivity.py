@@ -62,3 +62,36 @@ class TestRun:
     def test_runs_a_study_with_a_single_output(self):
         study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
         assert len(sensitivity.run(study).indices) == len(FACTORS)
+
+
+TINY_TOML = """
+name = "tiny"
+n_base = 4
+replicates = 1
+outputs = ["frac_strategic"]
+
+[settings]
+n = 20
+weighting = "beta"
+stopping = "adaptive"
+
+[factors]
+mean_degree = [4, 8]
+mean_weight = [0.2, 0.8]
+"""
+
+
+@pytest.mark.filterwarnings("ignore")  # bootstrap intervals from 4 base points
+class TestMain:
+    def test_writes_the_indices_variance_split_timing_and_every_trial(self, tmp_path, capsys):
+        config = tmp_path / "tiny.toml"
+        config.write_text(TINY_TOML)
+        sensitivity.main([str(config), "--out", str(tmp_path / "results")])
+        written = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.csv"))
+        assert written == [
+            "results/raw/sa/tiny_runs.csv",
+            "results/sa/tiny_indices.csv",
+            "results/sa/tiny_timing.csv",
+            "results/sa/tiny_variance_split.csv",
+        ]
+        assert "16 trials" in capsys.readouterr().out  # 4 * (2 + 2) points, 1 replicate
