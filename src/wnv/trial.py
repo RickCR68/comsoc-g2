@@ -156,37 +156,24 @@ def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
     return rng.spawn(1)[0].permutation(st.n)
 
 
-@dataclass
-class _Electorate:
-    """The voters' preferences and, for the spatial culture, everyone's position."""
-
-    paper_utilities: np.ndarray
-    """``-distance**2``, or Borda utilities for other cultures: the T&L voter's utilities, and
-    the ones every welfare measure uses."""
-    distances: np.ndarray
-    """``delta`` in ``[0, 1]`` of every voter to every alternative, for ``1 - delta**gamma``."""
-    spatial: profiles.Spatial | None = None
-
-    def positions_for(self, topology: str) -> np.ndarray:
-        if self.spatial is None:
-            raise ValueError(f"topology {topology!r} needs the spatial culture's positions")
-        return self.spatial.voters
-
-
-def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
-    """Draw the voters before the graph, as in the D code."""
+def _electorate(
+    st: Settings, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray, profiles.Spatial | None]:
+    """The voters, drawn before the graph as in the D code: the paper's utilities (``-d**2``, or
+    Borda utilities for other cultures), the distances ``delta`` in ``[0, 1]`` for
+    ``1 - delta**gamma``, and the spatial positions (spatial culture only)."""
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
-        return _Electorate(sp.utilities, sp.distances, sp)
+        return sp.utilities, sp.distances, sp
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(profiles.borda_utilities(profile), profiles.rank_distances(profile))
+    return profiles.borda_utilities(profile), profiles.rank_distances(profile), None
 
 
-def _welfare_utilities(kind: str, voters: _Electorate) -> np.ndarray:
+def _welfare_utilities(kind: str, paper_U: np.ndarray) -> np.ndarray:
     """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
     if kind == "paper":
-        return voters.paper_utilities
-    return profiles.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+        return paper_U
+    return profiles.borda_utilities(profiles.from_utilities(paper_U))
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -320,25 +307,21 @@ def _replays(
 
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    voters = _electorate(st, rng)
+    paper_U, distances, spatial = _electorate(st, rng)
     # the T&L voter acts on the paper's utilities, ours on 1 - delta**gamma
-    U = (
-        voters.paper_utilities
-        if st.voter == "tl"
-        else profiles.utilities(voters.distances, st.gamma)
-    )
-    by_position = (
-        {"positions": voters.positions_for(st.topology), "span": st.span}
-        if st.topology in graphs.NEEDS_POSITIONS
-        else {}
-    )
+    U = paper_U if st.voter == "tl" else profiles.utilities(distances, st.gamma)
+    by_position = {}
+    if st.topology in graphs.NEEDS_POSITIONS:
+        if spatial is None:
+            raise ValueError(f"topology {st.topology!r} needs the spatial culture's positions")
+        by_position = {"positions": spatial.voters, "span": st.span}
     G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     truthful_rankings = profiles.from_utilities(U)
     by_profile = {"profile": truthful_rankings} if st.weighting in weights.NEEDS_PROFILE else {}
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
-    welfare_U = _welfare_utilities(st.outcome_utility, voters)
+    welfare_U = _welfare_utilities(st.outcome_utility, paper_U)
     setup = _Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None
@@ -363,7 +346,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         res.extra = {
             "graph": G,
             "W": W,
-            "spatial": voters.spatial,
+            "spatial": spatial,
             "U": U,
             "welfare_U": welfare_U,
             "truthful": truthful,
