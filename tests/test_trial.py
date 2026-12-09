@@ -234,6 +234,11 @@ class TestRunTrial:
             assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
     class TestVoters:
+        @pytest.mark.parametrize("ties", sorted(trial.OPTIONS["ties"]))
+        def test_tl_runs_with_every_tie_formula(self, ties):
+            st = trial.Settings(n=30, ties=ties, graph_params={"pr": 0.2})
+            assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+
         def test_tl_needs_plurality(self):
             with pytest.raises(ValueError, match="plurality"):
                 trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))

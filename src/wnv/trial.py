@@ -331,7 +331,7 @@ OPTIONS: dict[str, Collection[str]] = {
     "voter": VOTERS,
     "resample": ("per_turn", "per_information"),
     "tie_break": ("lex", "random"),
-    "ties": ("none", "lex", "prob", "prob_d"),
+    "ties": ("none", "lex", "prob", "prob_d", "lex_d"),
     "stopping": ("paper", "adaptive"),
     "outcome_utility": ("paper", "borda"),
 }
