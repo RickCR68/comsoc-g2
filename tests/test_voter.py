@@ -21,9 +21,26 @@ UTIL = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 
 PLURALITY = rules.ballot_classes("plurality", 4)
 
 
-def vote(seen, own, n, scenarios=voter.exact, kappa=4.0):
+def vote(
+    seen,
+    own,
+    n,
+    scenarios=voter.exact,
+    smoothing=1.0,
+    include_self=True,
+    util=UTIL,
+    classes=PLURALITY,
+):
     return voter.best_response(
-        np.array(seen), own, UTIL, PLURALITY, n=n, kappa=kappa, tie_break="lex", scenarios=scenarios
+        np.array(seen),
+        own,
+        util,
+        classes,
+        n=n,
+        include_self=include_self,
+        smoothing=smoothing,
+        tie_break="lex",
+        scenarios=scenarios,
     )
 
 
@@ -49,10 +66,28 @@ def test_random_ties_are_averaged_exactly():
     assert voter.winner_utility(scores, UTIL, "random").tolist() == [(1 + 2 / 3) / 2]
 
 
+def test_her_own_ballot_in_the_poll_pulls_the_unseen_voter_towards_it():
+    # seen two votes for 3, she votes 1: counting her ballot makes the unseen voter likelier
+    # to vote 1, so 1 can beat 3; without it, her favourite is the better bet
+    assert vote([3, 3], own=1, n=4, include_self=True) == 1
+    assert vote([3, 3], own=1, n=4, include_self=False) == 0
+
+
+def test_she_keeps_her_ballot_on_a_tie_lost_to_rounding():
+    # ballots 0 and 1 both give 2/3, but 0 comes out one rounding step higher
+    assert vote([1, 2], own=1, n=4, include_self=False) == 1
+
+
 def test_unseen_voters_follow_the_poll():
-    # nobody seen, huge kappa: the others vote almost uniformly at random, so voting for
+    # nobody seen, huge smoothing: the others vote almost uniformly at random, so voting for
     # her favourite is best
-    assert vote([-1] * 9, own=0, n=10, kappa=1e6) == 0
+    assert vote([-1] * 9, own=0, n=10, smoothing=1e6) == 0
+
+
+def test_plurality_smoothing_is_the_papers_one_per_candidate_for_any_m():
+    # m = 3: the poll adds 1 per candidate (kappa = 3, not 4), and that decides her vote
+    util, plurality = np.array([1.0, 0.5, 0.0]), rules.ballot_classes("plurality", 3)
+    assert vote([1, 2], own=2, n=7, util=util, classes=plurality) == 1
 
 
 def test_exact_splits_are_the_individual_votes_grouped():

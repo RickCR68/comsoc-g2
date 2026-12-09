@@ -1,8 +1,8 @@
 """Voters: best responses to a poll of the ballots a voter has seen.
 
-Every voter takes the same three steps: count the ballots she has seen, plus her own, into a
-poll; score every ballot she could cast; and pick the best, falling back to a preferred ballot
-when it is among the best. Voters differ only in how they score.
+Every voter takes the same three steps: count the ballots she has seen, optionally plus her
+own, into a poll; score every ballot she could cast; and pick the best, falling back to a
+preferred ballot when it is among the best. Voters differ only in how they score.
 """
 
 from __future__ import annotations
@@ -27,11 +27,12 @@ def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) ->
     return counts
 
 
-def choose(scores: npt.NDArray[np.float64], fallback: int) -> int:
-    """The ``fallback`` ballot unless another scores strictly higher; then the first best."""
+def choose(scores: npt.NDArray[np.float64], fallback: int, atol: float = 0.0) -> int:
+    """The ``fallback`` ballot unless another scores higher by more than ``atol``; then the
+    first best."""
     best = fallback
     for b in range(len(scores)):
-        if scores[b] > scores[best]:
+        if scores[b] > scores[best] + atol:
             best = b
     return best
 
@@ -94,22 +95,25 @@ def best_response(
     classes: BallotClasses,
     *,
     n: int,
-    kappa: float,
+    include_self: bool,
+    smoothing: float,
     tie_break: str,
     scenarios: Scenarios,
 ) -> int:
     """Our voter: the voters she has not seen vote independently by the smoothed poll
-    ``(c_b + kappa / B) / (|c| + kappa)`` (her own ballot included in ``c``); she casts the
-    ballot class with the highest expected utility of the winner over the ``scenarios`` for
-    them, and keeps her current one if it is among the best."""
+    ``(c_b + kappa / B) / (|c| + kappa)``, ``kappa = smoothing * m`` (under plurality the
+    paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
+    casts the ballot class with the highest expected utility of the winner over the
+    ``scenarios`` for them, and keeps her current one if it is among the best."""
     B = classes.size
-    counts = poll(seen, own, B, include_self=True)
+    counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
+    kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
     split, weights = scenarios(n - 1 - int(observed.sum()), p)
     with_mine = (observed + split)[:, None, :] + np.eye(B, dtype=int)  # (N, B, B): her b added
     eu = weights @ winner_utility(classes.scores(with_mine), util, tie_break)
-    return choose(eu, own)
+    return choose(eu, own, atol=1e-12)  # expected utilities in [0, 1]: rounding is no gain
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter

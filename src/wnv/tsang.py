@@ -58,8 +58,6 @@ class Settings:
     gamma: float = 1.0
     """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
     the paper's quadratic utilities, rescaled)."""
-    kappa: float = 4.0
-    """Poll smoothing; ``kappa = m`` under plurality is the paper's +1 per candidate."""
     samples: int = 100
     """Sampled profiles per vote of the sampled voter."""
     tie_break: str = "lex"
@@ -67,7 +65,10 @@ class Settings:
     ties: str = "lex"
     """The T&L voter's tie formula (see :func:`voter.ratings`)."""
     include_self: bool = True
+    """Count the voter's own current ballot in her poll (both voters; the paper does)."""
     smoothing: float = 1.0
+    """Poll smoothing: +``smoothing`` per candidate (the paper); our voter spreads
+    ``smoothing * m`` over the ballot classes."""
     span: int = 100
     stopping: str = "paper"
     """``"paper"``: stop at the first round without changes (at most ``max_rounds``).
@@ -78,7 +79,9 @@ class Settings:
     max_patience: int = 100
     burn_in: int = 5
     outcome_utility: str = "paper"
-    """Utilities for the outcome measures: ``"paper"`` (-distance**2) or ``"borda"``."""
+    """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
+    electorate's: -distance**2, or Borda for ordinal cultures), ``"borda"`` (Borda utilities of
+    the true rankings) or ``"voter"`` (the utilities the voter acts on)."""
 
 
 @dataclass
@@ -125,21 +128,13 @@ def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
     raise ValueError(f"unknown order {st.order!r}")
 
 
-def _outcome_utilities(U: np.ndarray, kind: str) -> np.ndarray:
-    """The paper's utilities, or Borda utilities of the rankings they induce."""
-    if kind == "paper":
-        return U
-    if kind == "borda":
-        return welfare.borda_utilities(profiles.from_utilities(U))
-    raise ValueError(f"unknown outcome utility {kind!r}")
-
-
 @dataclass
 class _Electorate:
     """The voters' preferences and, for the spatial culture, everyone's position."""
 
     paper_utilities: np.ndarray
-    """The T&L voter's utilities: ``-distance**2``, or Borda utilities for other cultures."""
+    """``-distance**2``, or Borda utilities for other cultures: the T&L voter's utilities, and
+    the ones every welfare measure uses."""
     distances: np.ndarray
     """``delta`` in ``[0, 1]`` of every voter to every alternative, for ``1 - delta**gamma``."""
     spatial: profiles.Spatial | None = None
@@ -165,6 +160,17 @@ def _utilities(st: Settings, voters: _Electorate) -> np.ndarray:
     if st.voter == "tl":
         return voters.paper_utilities
     return welfare.utilities(voters.distances, st.gamma)
+
+
+def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndarray:
+    """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
+    if kind == "paper":
+        return voters.paper_utilities
+    if kind == "borda":
+        return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+    if kind == "voter":
+        return U
+    raise ValueError(f"unknown outcome utility {kind!r}")
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -232,7 +238,8 @@ def _vote_function(
             U[i],
             classes,
             n=st.n,
-            kappa=st.kappa,
+            include_self=st.include_self,
+            smoothing=st.smoothing,
             tie_break=st.tie_break,
             scenarios=scenarios,
         )
@@ -267,9 +274,10 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         max_rounds=max_rounds,
         stop=stop,
     )
-    metrics = _paper_metrics(U, classes, truthful, run.ballots, _tie_rng(st, rng))
+    welfare_U = _welfare_utilities(st.outcome_utility, voters, U)
+    metrics = _paper_metrics(welfare_U, classes, truthful, run.ballots, _tie_rng(st, rng))
     outcomes = welfare.compare(
-        _outcome_utilities(U, st.outcome_utility),
+        welfare_U,
         metrics["winner_truthful"],
         metrics["winner_final"],
     )
@@ -286,6 +294,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
             "W": W,
             "spatial": voters.spatial,
             "U": U,
+            "welfare_U": welfare_U,
             "truthful": truthful,
             "history": run.history,
         }
