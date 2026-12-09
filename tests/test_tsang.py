@@ -36,6 +36,21 @@ def test_identical_to_tl_repro(d):
     assert (r.winner_truthful, r.winner_final, r.winner_optimal) == (d["wt"], d["wg"], d["wo"])
 
 
+@pytest.mark.parametrize("rule", ["plurality", "veto"])
+def test_strategic_changes_last_change_and_margins(rule):
+    st = tsang.Settings(n=40, rule=rule, voter="sampled", samples=20, graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(3), keep=True)
+    history, truthful = r.extra["history"], r.extra["truthful"]
+    moved = history[1:] != history[:-1]
+    assert r.strategic_changes == (moved & (history[1:] != truthful)).sum() <= r.updates
+    # the paper's rule stops after one quiet round
+    assert r.last_change == (r.rounds - 1 if r.converged else r.rounds) and r.updates > 0
+    classes = rules.ballot_classes(rule, 4)
+    for ballots, margin in [(truthful, r.margin_truthful), (history[-1], r.margin_final)]:
+        top = np.sort(classes.scores(np.bincount(ballots, minlength=classes.size)))
+        assert margin == top[-1] - top[-2]
+
+
 def test_tie_probabilities_against_brute_force():
     """Exact tie probabilities vs enumerating all outcomes of N = 6 voters, m = 3."""
     s = np.array([0.5, 0.3, 0.2])

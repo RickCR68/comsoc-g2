@@ -90,7 +90,11 @@ class Trial:
 
     frac_strategic: float
     updates: int
+    strategic_changes: int
+    """Ballot changes to a ballot other than the voter's truthful one."""
     rounds: int
+    last_change: int
+    """The last round with a ballot change (0: nobody changed)."""
     converged: bool
     poh: float
     pos: float
@@ -98,6 +102,10 @@ class Trial:
     winner_truthful: int
     winner_final: int
     winner_optimal: int
+    margin_truthful: float
+    """Winner's score minus the runner-up's, on the truthful ballots (plurality: votes)."""
+    margin_final: float
+    """The same on the final ballots."""
     outcomes: dict[str, Any] = field(default_factory=dict)
     """:func:`welfare.compare` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
@@ -189,9 +197,10 @@ def _paper_metrics(
     ballots: np.ndarray,
     tie_rng: np.random.Generator | None,
 ) -> dict[str, Any]:
-    """Share strategic, PoH, PoS, SF ratio and the winners."""
+    """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
     w_opt = int(np.argmax(welfare.social_welfare(U)))
-    w_truth = classes.winner(np.bincount(truthful, minlength=classes.size), tie_rng)
+    start = np.bincount(truthful, minlength=classes.size)
+    w_truth = classes.winner(start, tie_rng)
     final = np.bincount(ballots, minlength=classes.size)
     w_game = classes.winner(final, tie_rng)
     srt = np.sort(classes.scores(final))[::-1]
@@ -203,7 +212,14 @@ def _paper_metrics(
         "winner_truthful": w_truth,
         "winner_final": w_game,
         "winner_optimal": w_opt,
+        "margin_truthful": _margin(classes.scores(start)),
+        "margin_final": _margin(srt),
     }
+
+
+def _margin(scores: np.ndarray) -> float:
+    top = np.sort(scores)[::-1]
+    return float(top[0] - top[1])
 
 
 def _vote_function(
@@ -283,7 +299,9 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     )
     res = Trial(
         updates=run.updates,
+        strategic_changes=run.strategic_changes,
         rounds=run.rounds,
+        last_change=run.last_change,
         converged=run.converged,
         outcomes=outcomes,
         **metrics,
