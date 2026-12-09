@@ -53,8 +53,13 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
-| `stopping` | `paper`, `adaptive` | `paper` | T&L | `paper`: first round without changes (cap `max_rounds` = 25). `adaptive`: `patience` quiet rounds, doubled after a near false alarm (cap `adaptive_max_rounds` = 200); needed when w < 1. |
-| rounds | (fixed) | include the final quiet round | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
+| `stopping` | `paper`, `adaptive` | `paper` | T&L | `paper`: `quiet_rounds` rounds in a row without changes (cap `max_rounds` = 25). `adaptive`: `patience` quiet rounds, doubled after a near false alarm (cap `adaptive_max_rounds` = 200); needed when w < 1. |
+| `quiet_rounds` | positive integer | 1 | T&L, draft | The paper stops after one quiet round; the draft after "a specified number". The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
+| rounds | (fixed) | include the final quiet rounds | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
+| strategic changes | (fixed) | changes to a ballot other than her truthful one | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |
+| last change | (fixed) | the last round with a ballot change, 0 if none | draft | The draft's "ballot stabilisation". |
+| margins | (fixed) | winner's score minus the runner-up's, truthful and final | draft | In score units: votes under plurality and veto, points under Borda and Copeland, so the draft's "at most two votes" carries over directly only to plurality and veto. |
+| `replay` | `True`, `False` | `False` | draft | Replay every strategic change with that voter sincere at that turn and the same random draws; it helped (hurt) if she prefers the actual (replay's) final winner by her own utilities. One more election per change: about a minute per trial for veto at n = 60, where runs cycle. |
 | averages | (fixed) | mean of per-trial ratios | ours | The paper does not say whether PoH and PoS average per-trial ratios or take the ratio of mean welfare; notebook 03 averages per-trial ratios. |
 | `outcome_utility` | `paper`, `borda`, `voter` | `paper` | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. `voter`: the utilities the voter acts on. |
 

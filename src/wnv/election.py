@@ -31,7 +31,6 @@ class Election:
 
     history: Ballots
     """``(rounds + 1, n)``: the starting ballots, then the ballots after each round."""
-    updates: int
     converged: bool
 
     @property
@@ -42,6 +41,44 @@ class Election:
     def ballots(self) -> Ballots:
         last: Ballots = self.history[-1]
         return last
+
+    @property
+    def changed(self) -> npt.NDArray[np.bool_]:
+        """``(rounds, n)``: whether voter i changed her ballot in round t + 1."""
+        return np.asarray(self.history[1:] != self.history[:-1])
+
+    @property
+    def updates(self) -> int:
+        """Ballot changes in all rounds."""
+        return int(self.changed.sum())
+
+    @property
+    def strategic(self) -> npt.NDArray[np.bool_]:
+        """``(rounds, n)``: whether voter i changed to a ballot other than her starting one in
+        round t + 1."""
+        return np.asarray(self.changed & (self.history[1:] != self.history[0]))
+
+    @property
+    def strategic_changes(self) -> int:
+        return int(self.strategic.sum())
+
+    @property
+    def last_change(self) -> int:
+        """The last round with a ballot change; 0 if nobody ever changed."""
+        rounds = np.flatnonzero(self.changed.any(axis=1))
+        return int(rounds[-1]) + 1 if len(rounds) else 0
+
+
+@dataclass
+class Quiet:
+    """Stop after ``needed`` rounds in a row without a ballot change."""
+
+    needed: int
+    quiet: int = 0
+
+    def __call__(self, changes: int, rounds: int) -> bool:
+        self.quiet = self.quiet + 1 if changes == 0 else 0
+        return self.quiet >= self.needed
 
 
 @dataclass
@@ -87,7 +124,7 @@ def run_election(
     out = [np.flatnonzero(W[i] > 0) for i in range(n)]
     ballots = start.copy()
     known = np.full((n, n), -1)  # known[i, j]: the last ballot of j that i observed
-    history, updates = [ballots.copy()], 0
+    history = [ballots.copy()]
     for t in range(max_rounds):
         if update == "simultaneous":
             known = np.where(rng.random((n, n)) < W, ballots[None, :], known)
@@ -101,8 +138,7 @@ def run_election(
                 b = vote(i, known[i, out[i]], int(ballots[i]))
                 changes += int(b != ballots[i])
                 ballots[i] = b
-        updates += changes
         history.append(ballots.copy())
         if stop(changes, t + 1):
-            return Election(np.array(history), updates, converged=True)
-    return Election(np.array(history), updates, converged=False)
+            return Election(np.array(history), converged=True)
+    return Election(np.array(history), converged=False)

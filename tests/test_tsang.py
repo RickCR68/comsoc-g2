@@ -5,6 +5,8 @@
 the paper's Table 1, so equality here carries the replication over to wnv.
 """
 
+import copy
+import dataclasses
 import itertools
 import json
 from pathlib import Path
@@ -35,6 +37,59 @@ def test_identical_to_tl_repro(d):
     assert (r.updates, r.rounds, r.converged) == (d["updates"], d["rounds"], d["converged"])
     assert r.poh == pytest.approx(d["poh"]) and r.pos == pytest.approx(d["pos"])
     assert (r.winner_truthful, r.winner_final, r.winner_optimal) == (d["wt"], d["wg"], d["wo"])
+
+
+@pytest.mark.parametrize("rule", ["plurality", "veto"])
+def test_strategic_changes_last_change_and_margins(rule):
+    st = tsang.Settings(n=40, rule=rule, voter="sampled", samples=20, graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(3), keep=True)
+    history, truthful = r.extra["history"], r.extra["truthful"]
+    moved = history[1:] != history[:-1]
+    assert r.strategic_changes == (moved & (history[1:] != truthful)).sum() <= r.updates
+    # the paper's rule stops after one quiet round
+    assert r.last_change == (r.rounds - 1 if r.converged else r.rounds) and r.updates > 0
+    classes = rules.ballot_classes(rule, 4)
+    for ballots, margin in [(truthful, r.margin_truthful), (history[-1], r.margin_final)]:
+        top = np.sort(classes.scores(np.bincount(ballots, minlength=classes.size)))
+        assert margin == top[-1] - top[-2]
+
+
+def test_the_election_stops_after_the_set_number_of_quiet_rounds():
+    st = tsang.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2})
+    r = tsang.run_trial(st, np.random.default_rng(0))
+    assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
+
+
+def replay_setup(**kw):
+    st = tsang.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2}, **kw)
+    x = tsang.run_trial(st, np.random.default_rng(0), keep=True).extra
+    classes = rules.ballot_classes(st.rule, st.m)
+    return tsang._Setup(st, x["W"], x["U"], x["truthful"], classes, x["welfare_U"])
+
+
+def test_a_sincere_replay_changes_only_what_follows_from_her_ballot():
+    setup = replay_setup()
+    start = np.random.default_rng(5)
+    run, _ = tsang._play(setup, copy.deepcopy(start))
+    t, i = np.argwhere(run.strategic)[0]
+    # forced sincere where she was sincere anyway: the same election, draw for draw
+    stayed = np.flatnonzero(~run.strategic[t])[0]
+    same, _ = tsang._play(setup, copy.deepcopy(start), sincere=(int(stayed), int(t) + 1))
+    assert np.array_equal(same.history, run.history)
+    # forced sincere at her strategic change: everything up to that turn is the same
+    replay, _ = tsang._play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
+    assert np.array_equal(replay.history[: t + 1], run.history[: t + 1])
+    assert replay.history[t + 1, i] == setup.truthful[i] != run.history[t + 1, i]
+
+
+def test_replays_count_the_strategic_changes_that_helped_or_hurt():
+    st = tsang.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2})
+    off = tsang.run_trial(st, np.random.default_rng(1))
+    assert off.replays_helped is off.replays_hurt is None
+    on = tsang.run_trial(dataclasses.replace(st, replay=True), np.random.default_rng(1))
+    assert on.winner_final == off.winner_final  # replays do not change the actual election
+    assert on.strategic_changes > 0
+    assert on.replays_helped + on.replays_hurt <= on.strategic_changes
 
 
 def test_tie_probabilities_against_brute_force():
