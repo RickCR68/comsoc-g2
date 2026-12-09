@@ -11,7 +11,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
 | `n`, `m` | voters, alternatives | 169, 4 | T&L | Draft: 100 voters. |
-| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | T&L | Voters and candidates at integer positions on `[0, span)`, utility −d². Ordinal cultures give Borda utilities. |
+| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | T&L | Voters and candidates at integer positions on `[0, span)`, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
 | `culture_params` | e.g. `norm_phi` | | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
 | `span` | positive integer | 100 | T&L | |
 
@@ -21,6 +21,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 |---|---|---|---|---|
 | `topology` | `tl_er`, `tl_her`, `tl_ba`, `tl_hba`, `er`, `ws`, `ba`, `holme_kim`, `sbm`, `regular`, `complete` | `tl_er` | T&L | An arc i → j means i observes j; undirected shapes have both arcs. |
 | `degree`, `graph_params` | mean degree; exact generator parameters | 8, none | T&L | Without `graph_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
+| connectivity | (fixed) | resample until connected | T&L thesis | Every graph has all n voters in one component (thesis §2.5.1); the D code does not check. |
 | `weighting`, `weight_params` | `constant`, `beta`, `contact_rate`, `overlap`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. |
 
 ## Election
@@ -38,6 +39,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
 | `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft); `exact` only for few classes and small n. |
+| no neighbours | (fixed) | votes from her own ballot plus smoothing | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
 | `ties` | `none`, `lex`, `prob`, `lex_d`, `prob_d` | `lex` | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default. |
 | `include_self` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
 | `smoothing` | ≥ 0 | 1 | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
@@ -52,6 +54,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
 | `stopping` | `paper`, `adaptive` | `paper` | T&L | `paper`: first round without changes (cap `max_rounds` = 25). `adaptive`: `patience` quiet rounds, doubled after a near false alarm (cap `adaptive_max_rounds` = 200); needed when w < 1. |
+| averages | (fixed) | mean of per-trial ratios | ours | The paper does not say whether PoH and PoS average per-trial ratios or take the ratio of mean welfare; notebook 03 averages per-trial ratios. |
 | `outcome_utility` | `paper`, `borda`, `voter` | `paper` | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. `voter`: the utilities the voter acts on. |
 
 ## Open decisions
