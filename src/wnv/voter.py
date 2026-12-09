@@ -100,35 +100,24 @@ def best_response(
     util: np.ndarray,
     classes: BallotClasses,
     *,
-    n: int,
     include_self: bool,
     smoothing: float,
     switch_threshold: float,
-    tie_break: str,
-    scenarios: Scenarios,
-    memo: dict[tuple[bytes, bytes], np.ndarray] | None = None,
+    outcomes: Outcomes,
 ) -> int:
     """Our voter: the voters she has not seen vote independently by the smoothed poll
     ``(c_b + kappa / B) / (|c| + kappa)``, ``kappa = smoothing * m`` (under plurality the
     paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
-    casts the ballot class with the highest expected utility of the winner over the
-    ``scenarios`` for them, and keeps her current one unless another beats it by more than
-    ``switch_threshold`` times her utility range. With a ``memo``, the outcome matrix of each
-    view (what she saw, and her poll) is computed once and reused."""
+    casts the ballot class with the highest expected utility of the winner (by ``outcomes``),
+    and keeps her current one unless another beats it by more than ``switch_threshold`` times
+    her utility range."""
     B = classes.size
     counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
     kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
-    key = (observed.tobytes(), p.tobytes())
-    if memo is not None and key in memo:
-        Q = memo[key]
-    else:
-        Q = outcome_matrix(observed, p, classes, n - 1 - int(observed.sum()), tie_break, scenarios)
-        if memo is not None:
-            memo[key] = Q
     span = np.ptp(util)
-    return choose(Q @ util, own, switch_threshold * span, atol=ROUNDING * span)
+    return choose(outcomes(observed, p) @ util, own, switch_threshold * span, atol=ROUNDING * span)
 
 
 def outcome_matrix(
@@ -144,6 +133,33 @@ def outcome_matrix(
     split, weights = scenarios(unseen, p)
     shares = win_shares(classes.scores_with_one_more(observed + split), tie_break)
     return np.asarray(np.tensordot(weights, shares, axes=1), dtype=float)
+
+
+Outcomes = Callable[[np.ndarray, np.ndarray], np.ndarray]
+"""``(observed, p) -> Q``: the outcome matrix of a view (the ballots she saw, and her poll)."""
+
+
+def outcomes(classes: BallotClasses, n: int, tie_break: str, scenarios: Scenarios) -> Outcomes:
+    """The outcome matrix of each view among ``n`` voters, computed afresh every time."""
+
+    def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:
+        unseen = n - 1 - int(observed.sum())
+        return outcome_matrix(observed, p, classes, unseen, tie_break, scenarios)
+
+    return view
+
+
+def memoised(outcomes: Outcomes) -> Outcomes:
+    """``outcomes``, computed once per view and then reused."""
+    memo: dict[tuple[bytes, bytes], np.ndarray] = {}
+
+    def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:
+        key = (observed.tobytes(), p.tobytes())
+        if key not in memo:
+            memo[key] = outcomes(observed, p)
+        return memo[key]
+
+    return view
 
 
 # ------------------------------------------------------------ Tsang & Larson's voter

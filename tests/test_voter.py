@@ -17,7 +17,6 @@ def vote(
     smoothing=1.0,
     include_self=True,
     switch_threshold=0.0,
-    memo=None,
     util=UTIL,
     classes=PLURALITY,
 ):
@@ -26,13 +25,10 @@ def vote(
         own,
         util,
         classes,
-        n=n,
         include_self=include_self,
         smoothing=smoothing,
         switch_threshold=switch_threshold,
-        tie_break="lex",
-        scenarios=scenarios,
-        memo=memo,
+        outcomes=voter.outcomes(classes, n, "lex", scenarios),
     )
 
 
@@ -135,16 +131,21 @@ class TestBestResponse:
             assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.3) == 1
             assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.34) == 0
 
-    class TestMemo:
-        def test_reuses_the_outcomes_of_the_same_view_without_new_samples(self):
-            rng = np.random.default_rng(0)
-            memo = {}
-            seen = [3] * 5 + [-1] * 4
-            first = vote(seen, own=0, n=10, scenarios=voter.sampled(50, rng), memo=memo)
-            state = rng.bit_generator.state
-            again = vote(seen, own=0, n=10, scenarios=voter.sampled(50, rng), memo=memo)
-            assert first == again and len(memo) == 1
-            assert rng.bit_generator.state == state
+
+class TestMemoised:
+    def test_reuses_the_outcomes_of_the_same_view_without_new_samples(self):
+        rng = np.random.default_rng(0)
+        outcomes = voter.memoised(voter.outcomes(PLURALITY, 10, "lex", voter.sampled(50, rng)))
+        observed, p = np.array([0, 0, 0, 5]), np.full(4, 0.25)
+        first = outcomes(observed, p)
+        state = rng.bit_generator.state
+        assert outcomes(observed, p) is first
+        assert rng.bit_generator.state == state
+
+    def test_computes_a_new_view_afresh(self):
+        outcomes = voter.memoised(voter.outcomes(PLURALITY, 10, "lex", voter.exact))
+        p = np.full(4, 0.25)
+        assert outcomes(np.array([0, 0, 0, 5]), p) is not outcomes(np.array([5, 0, 0, 0]), p)
 
 
 class TestScenarios:

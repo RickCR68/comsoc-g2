@@ -269,21 +269,19 @@ def _vote_function(
         scenarios = (
             voter.exact if st.voter == "exact" else voter.sampled(st.samples, rng.spawn(1)[0])
         )
+        outcomes = voter.outcomes(classes, st.n, st.tie_break, scenarios)
         # the exact voter's outcomes depend only on the view, so they are always reused
-        reuse = st.voter == "exact" or st.resample == "per_information"
-        memo: dict[tuple[bytes, bytes], np.ndarray] | None = {} if reuse else None
+        if st.voter == "exact" or st.resample == "per_information":
+            outcomes = voter.memoised(outcomes)
         return lambda i, seen, own: voter.best_response(
             seen,
             own,
             U[i],
             classes,
-            n=st.n,
             include_self=st.include_self,
             smoothing=st.smoothing,
             switch_threshold=st.switch_threshold,
-            tie_break=st.tie_break,
-            scenarios=scenarios,
-            memo=memo,
+            outcomes=outcomes,
         )
     raise ValueError(f"unknown voter {st.voter!r}")
 
