@@ -195,6 +195,11 @@ class TestScenarios:
         splits = dict(zip(map(tuple, counts.tolist()), weights.tolist(), strict=True))
         assert splits == pytest.approx(brute)
 
+    def test_exact_gives_a_class_nobody_votes_no_splits_but_keeps_the_rest(self):
+        counts, weights = voter.exact(3, np.array([0.5, 0.5, 0.0, 0.0]))
+        assert weights.sum() == pytest.approx(1.0)
+        assert weights[counts[:, 2:].sum(axis=1) > 0].max() == 0.0
+
     def test_sampled_splits_average_to_the_exact_mean(self):
         p = np.array([0.4, 0.3, 0.2, 0.1])
         counts, weights = voter.exact(6, p)

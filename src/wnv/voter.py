@@ -24,7 +24,7 @@ from typing import Literal, assert_never
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import gammaln
+from scipy.stats import multinomial
 
 from .rules import BallotClasses
 from .ties import poll_ties
@@ -113,8 +113,7 @@ def exact(unseen: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     bars_at = np.fromiter(bars, dtype=int, count=splits * (B - 1)).reshape(splits, B - 1)
     edges = np.column_stack([np.full(splits, -1), bars_at, np.full(splits, slots)])
     counts = np.diff(edges, axis=1) - 1
-    log_pmf = gammaln(unseen + 1) - gammaln(counts + 1).sum(axis=1) + counts @ np.log(p)
-    return counts, np.exp(log_pmf)
+    return counts, np.asarray(multinomial.pmf(counts, unseen, p), dtype=float)
 
 
 def best_response(
