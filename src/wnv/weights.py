@@ -5,8 +5,8 @@
     - `W[i, j] > 0` exactly when `G` has the arc i -> j.
 
 Two schemes:
-    - `constant`: p = 1 is Tsang & Larson's unweighted model;
-    - `beta`: drives the sensitivity study.
+    - `constant`: the same probability `p` on every arc; `p = 1` is Tsang & Larson's unweighted model;
+    - `beta`: weights drawn from a Beta distribution; the sensitivity study uses it.
 
 Adding a scheme:
     - write `name(G, [rng,] its parameters) -> WeightMatrix`;
@@ -31,7 +31,7 @@ def make_weights(scheme: Scheme, G: nx.Graph, rng: RNGLike = None, **params: Any
     """Build a weight matrix by scheme name.
 
     - `params`: the scheme's own parameters;
-        - any other raises a TypeError.
+        - any other parameter raises a TypeError.
     """
     match scheme:
         case "constant":
@@ -59,10 +59,10 @@ def beta(
 ) -> WeightMatrix:
     """Beta weights with mean `mean`.
 
-    - higher `concentration` means more equal weights;
+    - higher `concentration` means weights closer to the mean;
     - one draw per arc;
-        - with `symmetric`, reciprocal arcs both take the draw of the i < j arc;
-    - a draw below `W_MIN` is raised to it, so no arc is lost.
+        - with `symmetric`, reciprocal arcs both take the draw of the arc from the lower-numbered voter;
+    - a draw below `W_MIN` is raised to it, so every arc of `G` keeps a positive weight.
     """
     if not G.is_directed():
         raise ValueError("beta needs a directed graph, as graphs.make_graph returns")

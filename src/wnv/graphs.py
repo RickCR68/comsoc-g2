@@ -2,12 +2,12 @@
 
 Every graph is directed:
     - an arc i -> j means "i observes j";
-    - undirected shapes have both arcs.
+    - an undirected link becomes the two arcs i -> j and j -> i.
 
 Two families:
     - the general shapes: networkx generators at a given mean degree, redrawn until connected;
-    - `tl_*`: Tsang & Larson's (2016) graphs, ported from Tsang's D code with the same random-number order;
-        - may be disconnected.
+    - `tl_*`: Tsang & Larson's (2016) graphs, ported from Tsang's D code, drawing random numbers in the same order as the D code;
+        - drawn once, not redrawn until connected, so they may be disconnected.
 
 Adding a general shape:
     - write `name(n, avg_degree, rng, *, its parameters) -> nx.Graph`;
@@ -56,10 +56,10 @@ def make_graph(
 
     - `params`: the topology's own parameters;
         - see `tl_er`, `tl_ba`, `ws`, `sbm`, `regular`;
-        - any other raises a TypeError;
+        - any other parameter raises a TypeError;
     - `positions`, `span`: the voters' 1-D positions on `0..span-1`;
-        - only the homophilous paper graphs use them;
-        - a trial can always pass them.
+        - `tl_her` and `tl_hba` need them;
+        - the other topologies ignore them, so a trial can always pass them.
     """
     rng = np.random.default_rng(rng)
     match topology:
@@ -104,7 +104,7 @@ def draw_shape(
 def ws(n: int, avg_degree: float, rng: np.random.Generator, *, rewire: float = 0.1) -> nx.Graph:
     """Watts-Strogatz ring.
 
-    - `avg_degree` is rounded to an even number;
+    - each voter's degree is `avg_degree` rounded to an even number, at least 2;
     - each link is rewired with probability `rewire`.
     """
     return nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
@@ -113,10 +113,10 @@ def ws(n: int, avg_degree: float, rng: np.random.Generator, *, rewire: float = 0
 def sbm(
     n: int, avg_degree: float, rng: np.random.Generator, *, blocks: int = 2, mixing: float = 0.1
 ) -> nx.Graph:
-    """Stochastic block model with `blocks` equal communities.
+    """Stochastic block model with `blocks` communities of equal size (differing by at most one).
 
     - each node's community is in its "block" attribute;
-    - a share `mixing` of the links runs between communities.
+    - an expected share `mixing` of the links runs between communities.
     """
     size = n / blocks
     p_in = min(1.0, avg_degree * (1 - mixing) / (size - 1))
@@ -142,8 +142,8 @@ def tl_er(
 
     - without `positions` (ER): probability `pr`, by default `avg_degree / (n - 1)`;
     - with `positions` (hER): probability `pr * h_ij`;
-        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor;
-        - `pr` defaults to twice the above, as in the paper.
+        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor, where `p_i` is voter i's position;
+        - `pr` defaults to `2 * avg_degree / (n - 1)`, as in the paper.
     """
     if pr is None:
         pr = (1 if positions is None else 2) * avg_degree / (n - 1)
@@ -165,11 +165,11 @@ def tl_ba(
     positions: npt.ArrayLike | None = None,
     span: int = 100,
 ) -> nx.Graph:
-    """Undirected BA from one seed edge, as in the D code.
+    """Undirected BA starting from the single link 0 - 1, as in the D code.
 
-    - each new voter links to `attach` others (default `avg_degree / 2`):
-        - without `positions` (BA): chosen by degree;
-        - with `positions` (hBA): chosen by degree times the homophily factor.
+    - each new voter links to `attach` earlier voters (default `avg_degree / 2` rounded, at least 1):
+        - without `positions` (BA): chosen with probability proportional to degree;
+        - with `positions` (hBA): chosen with probability proportional to degree times the homophily factor (as in `tl_er`).
     """
     attach = max(1, round(avg_degree / 2)) if attach is None else attach
     G = nx.Graph()
@@ -181,7 +181,7 @@ def tl_ba(
     for x in range(2, n):
         if p is None:
             targets = roulette_int(deg[:x], attach, rng)
-        else:  # same arithmetic order as the D port, so the draws are identical
+        else:  # same arithmetic order as the D code, so the draws are identical
             targets = roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
         for t in targets:
             G.add_edge(x, t)
@@ -193,7 +193,7 @@ def tl_ba(
 # The two roulettes, and the homophily factor written two ways in tl_er and tl_ba, look alike,
 # but each follows the D code's arithmetic, so the draws are identical to it.
 def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """D's `Roulette!int`: `k` distinct indices, drawn proportional to weight."""
+    """D's `Roulette!int`: `k` distinct indices, drawn without replacement with probability proportional to weight; fewer if the weight runs out."""
     w = np.asarray(weights, float).copy()
     picks = []
     for _ in range(k):
@@ -207,7 +207,7 @@ def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[
 
 
 def roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """D's `Roulette!double`: as `roulette_int`, but stops early once the drawn weight exceeds what is left."""
+    """D's `Roulette!double`: as `roulette_int`, but stops once the weight already picked is at least the weight still left."""
     w = np.asarray(weights, float).copy()
     picks: list[int] = []
     tally = 0.0
