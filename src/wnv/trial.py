@@ -35,7 +35,7 @@ class Settings:
 
     n: int = 169
     m: int = 4
-    culture: str = "tl_spatial"
+    culture: profiles.Culture = "tl_spatial"
     """``"tl_spatial"`` (the paper's voters and candidates on ``0..99``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
@@ -228,7 +228,7 @@ def _vote_function(setup: Setup, rng: np.random.Generator) -> election.Vote:
 
 
 OPTIONS: dict[str, Collection[str]] = {
-    "culture": profiles.CULTURES,
+    "culture": get_args(profiles.Culture),
     "rule": rules.RULES,
     "topology": get_args(graphs.Topology),
     "weighting": get_args(weights.Scheme),

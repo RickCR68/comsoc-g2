@@ -37,9 +37,9 @@ class TestMakeProfile:
     def test_builds_a_registered_culture(self):
         _is_profile(profiles.make_profile("mallows", 20, 4, rng=0, norm_phi=0.5), 20, 4)
 
-    def test_rejects_an_unknown_culture(self):
-        with pytest.raises(ValueError, match="culture"):
-            profiles.make_profile("nope", 20, 4)
+    def test_rejects_a_parameter_of_another_culture(self):
+        with pytest.raises(TypeError, match="norm_phi"):
+            profiles.make_profile("ic", 20, 4, norm_phi=0.5)
 
 
 class TestMallows:

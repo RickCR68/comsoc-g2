@@ -6,11 +6,11 @@ Tsang & Larson's spatial integer positions (:func:`tl_spatial`); real data from 
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -208,13 +208,6 @@ def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
     return np.asarray(positions(profile) / (profile.shape[1] - 1), dtype=float)
 
 
-CULTURES: dict[str, Callable[..., Profile]] = {
-    "ic": impartial_culture,
-    "mallows": mallows,
-    "tl_spatial": lambda n, m, rng=None, span=100: tl_spatial(n, m, rng, span).profile,
-}
-
-
 def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
     """``u = 1 - distance ** gamma`` for distances in ``[0, 1]``: from
     ``profiles.rank_distances`` (``gamma = 1`` is Borda) or ``profiles.Spatial.distances``
@@ -230,8 +223,18 @@ def borda_utilities(profile: Profile) -> Utilities:
     return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
 
 
-def make_profile(culture: str, n: int, m: int, rng: RNGLike = None, **params: Any) -> Profile:
-    """Draw a profile by culture name."""
-    if culture not in CULTURES:
-        raise ValueError(f"unknown culture {culture!r}; choose from {sorted(CULTURES)}")
-    return CULTURES[culture](n, m, rng, **params)
+Culture = Literal["tl_spatial", "ic", "mallows"]
+
+
+def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params: Any) -> Profile:
+    """Draw a profile by culture name; `params` are the culture's own (any other raises a
+    TypeError)."""
+    match culture:
+        case "tl_spatial":
+            return tl_spatial(n, m, rng, **params).profile
+        case "ic":
+            return impartial_culture(n, m, rng, **params)
+        case "mallows":
+            return mallows(n, m, rng, **params)
+        case _:
+            assert_never(culture)

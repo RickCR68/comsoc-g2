@@ -62,7 +62,7 @@ class TestRunTrial:
     def test_runs_every_topology_with_default_parameters(self, topology):
         assert run(trial.Settings(n=40, topology=topology, degree=6)).rounds >= 1
 
-    @pytest.mark.parametrize("culture", sorted(profiles.CULTURES))
+    @pytest.mark.parametrize("culture", get_args(profiles.Culture))
     def test_runs_every_culture(self, culture):
         st = trial.Settings(
             n=40,
