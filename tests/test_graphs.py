@@ -33,7 +33,7 @@ class TestMakeGraph:
 
 
 class TestGeneralShapes:
-    @pytest.mark.parametrize("topology", graphs.GENERAL)
+    @pytest.mark.parametrize("topology", get_args(graphs.Shape))
     def test_are_connected(self, topology):
         assert nx.is_connected(build(topology).to_undirected())
 
@@ -41,12 +41,12 @@ class TestGeneralShapes:
         with pytest.raises(RuntimeError, match="no connected sbm graph"):
             build("sbm", 40, 0.3)
 
-    @pytest.mark.parametrize("topology", graphs.GENERAL)
+    @pytest.mark.parametrize("topology", get_args(graphs.Shape))
     def test_have_both_arcs_of_every_link(self, topology):
         G = build(topology)
         assert all(G.has_edge(j, i) for i, j in G.edges)
 
-    @pytest.mark.parametrize("topology", graphs.GENERAL)
+    @pytest.mark.parametrize("topology", get_args(graphs.Shape))
     def test_hit_the_target_mean_degree(self, topology):
         degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
         assert np.mean(degs) == pytest.approx(K, rel=0.1)
