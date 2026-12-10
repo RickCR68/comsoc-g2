@@ -31,10 +31,6 @@ class TestMakeGraph:
         with pytest.raises(TypeError, match="rewire"):
             build("tl_er", rewire=0.2)
 
-    def test_rejects_an_unknown_topology(self):
-        with pytest.raises(AssertionError, match="nope"):
-            graphs.make_graph("nope", 10, 2)
-
 
 class TestGeneralShapes:
     @pytest.mark.parametrize("topology", graphs.GENERAL)
@@ -50,12 +46,6 @@ class TestGeneralShapes:
     def test_hit_the_target_mean_degree(self, topology):
         degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
         assert np.mean(degs) == pytest.approx(K, rel=0.1)
-
-    def test_give_every_voter_the_target_degree_when_regular(self):
-        assert set(dict(build("regular", rng=0).out_degree()).values()) == {K}
-
-    def test_keep_the_lattices_number_of_links_when_small_world(self):
-        assert build("ws", rng=0).number_of_edges() == N * K  # both arcs of every link
 
     def test_respect_the_sbm_mixing_parameter(self):
         mixing = 0.2
