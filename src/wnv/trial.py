@@ -16,6 +16,7 @@ from typing import Any, get_args
 import numpy as np
 
 from . import election, graphs, metrics, profiles, rules, voter, weights
+from .voter import TieBreak, Ties  # the field `Settings.voter` hides the module there
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -61,9 +62,9 @@ class Settings:
     resample: str = "per_turn"
     """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
     so the same information always gives the same vote (``"per_information"``)."""
-    tie_break: str = "lex"
+    tie_break: TieBreak = "lex"
     """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
-    ties: str = "lex"
+    ties: Ties = "lex"
     """The T&L voter's tie formula (see :func:`voter.ratings`)."""
     include_self: bool = True
     """Count the voter's own current ballot in her poll (both voters; the paper does)."""
@@ -233,8 +234,8 @@ OPTIONS: dict[str, Collection[str]] = {
     "order": ("index", "random"),
     "voter": ("tl", "sampled", "exact"),
     "resample": ("per_turn", "per_information"),
-    "tie_break": ("lex", "random"),
-    "ties": ("none", "lex", "prob", "prob_d", "lex_d"),
+    "tie_break": get_args(TieBreak),
+    "ties": get_args(Ties),
     "stopping": ("paper", "adaptive"),
     "outcome_utility": ("paper", "borda"),
 }

@@ -20,6 +20,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Callable
+from typing import Literal, assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -27,6 +28,9 @@ from scipy.special import gammaln
 
 from .rules import BallotClasses
 from .ties import poll_ties
+
+TieBreak = Literal["lex", "random"]  # how the election breaks ties; the voters know it
+Ties = Literal["none", "lex", "prob", "prob_d", "lex_d"]  # the T&L voter's tie formula (`ratings`)
 
 
 def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) -> np.ndarray:
@@ -56,18 +60,20 @@ def choose(
 ROUNDING = 1e-9
 
 
-def win_shares(scores: np.ndarray, tie_break: str) -> np.ndarray:
+def win_shares(scores: np.ndarray, tie_break: TieBreak) -> np.ndarray:
     """Each alternative's chance to win, for scores of shape `(..., m)`.
 
     - `"lex"`: the lowest index wins a tie;
     - `"random"`: each tied alternative wins with equal chance.
     """
     best = scores == scores.max(axis=-1, keepdims=True)
-    if tie_break == "lex":
-        return np.asarray(best & (best.cumsum(axis=-1) == 1), dtype=float)
-    if tie_break == "random":
-        return np.asarray(best / best.sum(axis=-1, keepdims=True), dtype=float)
-    raise ValueError(f"unknown tie_break {tie_break!r}")
+    match tie_break:
+        case "lex":
+            return np.asarray(best & (best.cumsum(axis=-1) == 1), dtype=float)
+        case "random":
+            return np.asarray(best / best.sum(axis=-1, keepdims=True), dtype=float)
+        case _:
+            assert_never(tie_break)
 
 
 # `(unseen, p) -> (counts (N, B), weights (N,))`: N ways the `unseen` voters may split over the
@@ -143,7 +149,7 @@ def outcome_matrix(
     p: np.ndarray,
     classes: BallotClasses,
     unseen: int,
-    tie_break: str,
+    tie_break: TieBreak,
     scenarios: Scenarios,
 ) -> np.ndarray:
     """`(B, m)`: the chance each alternative wins if she casts ballot class b.
@@ -160,7 +166,7 @@ def outcome_matrix(
 Outcomes = Callable[[np.ndarray, np.ndarray], np.ndarray]
 
 
-def outcomes(classes: BallotClasses, n: int, tie_break: str, scenarios: Scenarios) -> Outcomes:
+def outcomes(classes: BallotClasses, n: int, tie_break: TieBreak, scenarios: Scenarios) -> Outcomes:
     """The outcome matrix of each view among `n` voters, computed afresh every time."""
 
     def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:
@@ -183,7 +189,7 @@ def memoised(outcomes: Outcomes) -> Outcomes:
     return view
 
 
-def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.ndarray:
+def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: Ties) -> np.ndarray:
     """Prospective rating of every candidate (Myerson & Weber 1993).
 
     - `T` and `P`: tie and near-tie probabilities, from `ties.poll_ties`;
@@ -197,17 +203,19 @@ def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.nda
     m = len(util)
     du = util[:, None] - util[None, :]
     lower = np.arange(m)[:, None] < np.arange(m)[None, :]
-    if ties == "none":
-        W = T
-    elif ties == "prob":
-        W = 0.5 * (T + P)
-    elif ties == "lex":
-        W = np.where(lower, P, T)
-    elif ties in ("prob_d", "lex_d"):
-        Pd = np.where(lower, P, P.T)
-        W = 0.5 * (T + Pd) if ties == "prob_d" else np.where(lower, T, Pd)
-    else:
-        raise ValueError(ties)
+    match ties:
+        case "none":
+            W = T
+        case "prob":
+            W = 0.5 * (T + P)
+        case "lex":
+            W = np.where(lower, P, T)
+        case "prob_d":
+            W = 0.5 * (T + np.where(lower, P, P.T))
+        case "lex_d":
+            W = np.where(lower, T, P.T)
+        case _:
+            assert_never(ties)
     return np.asarray((W * du).sum(1), dtype=float)
 
 
@@ -221,7 +229,7 @@ def tl_vote(
     include_self: bool,
     smoothing: float,
     switch_threshold: float,
-    ties: str,
+    ties: Ties,
 ) -> int:
     """Tsang & Larson's plurality voter: the candidate with the highest prospective rating.
 
