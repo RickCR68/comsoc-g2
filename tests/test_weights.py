@@ -1,3 +1,5 @@
+from typing import get_args
+
 import networkx as nx
 import numpy as np
 import pytest
@@ -18,13 +20,13 @@ def _support_ok(G, W):
 
 
 class TestMakeWeights:
-    def test_rejects_an_unknown_scheme(self, G):
-        with pytest.raises(ValueError, match="unknown weight scheme"):
-            weights.make_weights("gravity", G)
-
-    @pytest.mark.parametrize("scheme", sorted(weights.SCHEMES))
+    @pytest.mark.parametrize("scheme", get_args(weights.Scheme))
     def test_stays_on_the_arcs_and_in_range_for_every_scheme(self, G, scheme):
         _support_ok(G, weights.make_weights(scheme, G, rng=1))
+
+    def test_rejects_a_parameter_of_another_scheme(self, G):
+        with pytest.raises(TypeError, match="mean"):
+            weights.make_weights("constant", G, mean=0.5)
 
     def test_rejects_a_weight_of_zero(self, G):
         with pytest.raises(ValueError):

@@ -46,7 +46,7 @@ class Settings:
     graph_params: dict[str, Any] = field(default_factory=dict)
     """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
     without them the generator derives its parameters from ``degree``."""
-    weighting: str = "constant"
+    weighting: weights.Scheme = "constant"
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: str = "sequential"
@@ -231,7 +231,7 @@ OPTIONS: dict[str, Collection[str]] = {
     "culture": profiles.CULTURES,
     "rule": rules.RULES,
     "topology": get_args(graphs.Topology),
-    "weighting": weights.SCHEMES,
+    "weighting": get_args(weights.Scheme),
     "update": ("sequential", "simultaneous"),
     "order": ("index", "random"),
     "voter": ("tl", "sampled", "exact"),

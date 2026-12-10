@@ -6,14 +6,15 @@ Schemes (:func:`make_weights`): constant, beta.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal, assert_never
 
 import networkx as nx
 import numpy as np
 import numpy.typing as npt
 
 from .types import RNGLike, WeightMatrix
+
+Scheme = Literal["constant", "beta"]
 
 W_MIN = 1e-3
 """Floor for a weight on an arc, so every arc stays observable and ``W > 0`` is the graph."""
@@ -41,11 +42,12 @@ def _on_arcs(G: nx.Graph, values: npt.ArrayLike, symmetric: bool = False) -> Wei
 # ---------------------------------------------------------------------- schemes
 
 
-def constant(G: nx.Graph, rng: RNGLike = None, p: float = 1.0) -> WeightMatrix:
+def constant(G: nx.Graph, p: float = 1.0) -> WeightMatrix:
     """Same probability ``p`` on every arc; ``p = 1`` is the unweighted model."""
     if not 0 < p <= 1:
         raise ValueError("p must be in (0, 1]")
-    return _on_arcs(G, np.full(len(arcs(G)), p))
+    A: WeightMatrix = nx.to_numpy_array(G, nodelist=range(G.number_of_nodes()))
+    return p * A
 
 
 def beta(
@@ -63,14 +65,13 @@ def beta(
     return _on_arcs(G, values, symmetric)
 
 
-SCHEMES: dict[str, Callable[..., WeightMatrix]] = {
-    "constant": constant,
-    "beta": beta,
-}
-
-
-def make_weights(scheme: str, G: nx.Graph, rng: RNGLike = None, **params: Any) -> WeightMatrix:
-    """Build a weight matrix by scheme name."""
-    if scheme not in SCHEMES:
-        raise ValueError(f"unknown weight scheme {scheme!r}; choose from {sorted(SCHEMES)}")
-    return SCHEMES[scheme](G, rng, **params)
+def make_weights(scheme: Scheme, G: nx.Graph, rng: RNGLike = None, **params: Any) -> WeightMatrix:
+    """Build a weight matrix by scheme name; ``params`` are the scheme's own (any other raises a
+    TypeError)."""
+    match scheme:
+        case "constant":
+            return constant(G, **params)
+        case "beta":
+            return beta(G, rng, **params)
+        case _:
+            assert_never(scheme)
