@@ -27,6 +27,10 @@ class TestMakeGraph:
     def test_gives_the_same_graph_for_the_same_seed(self):
         assert set(build("ws", rng=42).edges) == set(build("ws", rng=42).edges)
 
+    def test_rejects_shape_parameters_for_a_paper_graph(self):
+        with pytest.raises(TypeError, match="rewire"):
+            build("tl_er", rewire=0.2)
+
     def test_rejects_an_unknown_topology(self):
         with pytest.raises(AssertionError, match="nope"):
             graphs.make_graph("nope", 10, 2)
