@@ -33,6 +33,10 @@ class TestConstant:
         with pytest.raises(ValueError, match="p must"):
             weights.constant(G, p=0.0)
 
+    def test_ignores_weights_stored_on_the_edges(self):
+        G = nx.DiGraph([(0, 1, {"weight": 5}), (1, 0)])
+        assert weights.constant(G, p=0.5).tolist() == [[0.0, 0.5], [0.5, 0.0]]
+
     def test_with_weight_one_is_the_unweighted_model(self, G):
         assert np.array_equal(weights.constant(G, p=1.0), nx.to_numpy_array(G))
 

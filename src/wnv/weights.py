@@ -47,7 +47,7 @@ def constant(G: nx.Graph, p: float = 1.0) -> WeightMatrix:
     """Same probability `p` on every arc; `p = 1` is the unweighted model."""
     if not 0 < p <= 1:
         raise ValueError("p must be in (0, 1]")
-    A: WeightMatrix = nx.to_numpy_array(G, nodelist=range(G.number_of_nodes()))
+    A: WeightMatrix = nx.to_numpy_array(G, nodelist=range(G.number_of_nodes()), weight=None)
     return p * A
 
 
