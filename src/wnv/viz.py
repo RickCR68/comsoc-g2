@@ -188,6 +188,7 @@ def weight_matrix(
     ax = _ax(ax, (4.5, 4))
     idx = np.arange(len(W)) if order is None else np.asarray(order)
     im = ax.imshow(W[np.ix_(idx, idx)], cmap=BLUES, vmin=0, vmax=1, interpolation="nearest")
+    ax.grid(False)
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     cb.set_label("w_ij = P(i observes j)", color=TEXT_2, fontsize=8)
     cb.ax.tick_params(labelsize=7, colors=TEXT_2)
@@ -235,6 +236,7 @@ def position_heatmap(profile: Profile, ax: Axes | None = None, annotate: bool = 
     pos = profiles.positions(profile)
     share = np.stack([np.bincount(pos[:, a], minlength=m) for a in range(m)]) / len(profile)
     ax.imshow(share, cmap=BLUES, vmin=0, vmax=1)
+    ax.grid(False)
     if annotate and m <= 8:
         for a in range(m):
             for k in range(m):
