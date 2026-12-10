@@ -136,7 +136,7 @@ def topology_gallery(
     seed: int = 0,
 ) -> Figure:
     """Draw every topology at the same size and mean degree."""
-    names = list(topologies or [t for t in graphs.GENERAL if t != "complete"])
+    names = list(topologies or graphs.GENERAL)
     cols = 3
     rows = int(np.ceil(len(names) / cols))
     fig, axes = plt.subplots(rows, cols, figsize=(3.4 * cols, 3.5 * rows))

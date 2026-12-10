@@ -31,15 +31,11 @@ Topology = Literal[
     "tl_her",
     "tl_ba",
     "tl_hba",
-    "er",
     "ws",
-    "ba",
-    "holme_kim",
     "sbm",
     "regular",
-    "complete",
 ]
-GENERAL: tuple[Topology, ...] = ("er", "ws", "ba", "holme_kim", "sbm", "regular", "complete")
+GENERAL: tuple[Topology, ...] = ("ws", "sbm", "regular")
 PAPER: tuple[Topology, ...] = ("tl_er", "tl_her", "tl_ba", "tl_hba")
 MAX_TRIES = 100  # attempts at a connected graph
 
@@ -65,7 +61,6 @@ def make_graph(
     pr: float | None = None,
     attach: int | None = None,
     rewire: float = 0.1,
-    triad_prob: float = 0.5,
     blocks: int = 2,
     mixing: float = 0.1,
 ) -> nx.DiGraph:
@@ -76,7 +71,6 @@ def make_graph(
     - ``pr``: arc probability, by default from ``avg_degree`` (tl_er, tl_her);
     - ``attach``: links of each new voter, by default ``avg_degree / 2`` (tl_ba, tl_hba);
     - ``rewire``: chance that a link is rewired (ws);
-    - ``triad_prob``: chance that a link closes a triangle (holme_kim);
     - ``blocks``, ``mixing``: number of communities, share of links between them (sbm).
     """
     rng = np.random.default_rng(rng)
@@ -95,31 +89,20 @@ def make_graph(
             case "tl_her" | "tl_hba":
                 raise ValueError(f"topology {topology!r} needs the voters' positions")
             # the general shapes: redrawn until every voter is in one component (thesis §2.5.1)
-            case "er":  # Erdős–Rényi G(n, p) with p = avg_degree / (n - 1)
-                G = nx.gnp_random_graph(n, avg_degree / (n - 1), seed=rng)
             case "ws":  # Watts–Strogatz ring with avg_degree rounded to even
                 G = nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
-            case "ba":  # Barabási–Albert: each new voter links to avg_degree / 2 others
-                G = nx.barabasi_albert_graph(n, max(1, round(avg_degree / 2)), seed=rng)
-            case "holme_kim":  # Barabási–Albert where links close triangles
-                G = nx.powerlaw_cluster_graph(
-                    n, max(1, round(avg_degree / 2)), triad_prob, seed=rng
-                )
             case "sbm":  # stochastic block model with equal communities
                 sizes, P = sbm_blocks(n, avg_degree, blocks, mixing)
                 # nx.Graph(...) drops the partition attribute but keeps the node attribute "block"
                 G = nx.Graph(nx.stochastic_block_model(sizes, P, seed=rng))
             case "regular":  # random graph where every voter has degree round(avg_degree)
                 G = nx.random_regular_graph(round(avg_degree), n, seed=rng)
-            case "complete":  # avg_degree is ignored
-                G = nx.complete_graph(n)
             case _:
                 assert_never(topology)
         if nx.is_connected(G):
             return G.to_directed()
     raise RuntimeError(
-        f"no connected {topology} graph after {MAX_TRIES} tries; increase avg_degree "
-        "(ER needs roughly avg_degree > ln n)"
+        f"no connected {topology} graph after {MAX_TRIES} tries; increase avg_degree"
     )
 
 

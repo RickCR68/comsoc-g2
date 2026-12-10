@@ -37,7 +37,7 @@ class TestMakeWeights:
 
 @pytest.fixture
 def hubs():
-    return graphs.make_graph("ba", 300, 6, rng=0)
+    return graphs.make_graph("tl_ba", 300, 6, rng=0)
 
 
 class TestSymmetry:
@@ -115,7 +115,7 @@ class TestOverlap:
 
 class TestHomophily:
     def test_gives_identical_voters_the_base_weight(self):
-        G = graphs.make_graph("er", 100, 6, rng=0)
+        G = graphs.make_graph("regular", 100, 6, rng=0)
         W = weights.homophily(G, profile=np.tile(np.arange(4), (100, 1)), base=0.7)
         assert np.allclose(W[W > 0], 0.7)  # identical rankings: similarity 1
 

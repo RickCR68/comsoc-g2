@@ -25,7 +25,7 @@ class TestMakeGraph:
         assert nx.number_of_selfloops(G) == 0
 
     def test_gives_the_same_graph_for_the_same_seed(self):
-        assert set(build("ba", rng=42).edges) == set(build("ba", rng=42).edges)
+        assert set(build("ws", rng=42).edges) == set(build("ws", rng=42).edges)
 
     def test_rejects_an_unknown_topology(self):
         with pytest.raises(AssertionError, match="nope"):
@@ -42,7 +42,7 @@ class TestGeneralShapes:
         G = build(topology)
         assert all(G.has_edge(j, i) for i, j in G.edges)
 
-    @pytest.mark.parametrize("topology", ["er", "ws", "ba", "holme_kim", "sbm", "regular"])
+    @pytest.mark.parametrize("topology", graphs.GENERAL)
     def test_hit_the_target_mean_degree(self, topology):
         degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
         assert np.mean(degs) == pytest.approx(K, rel=0.1)
@@ -59,11 +59,6 @@ class TestGeneralShapes:
         block = nx.get_node_attributes(G, "block")
         between = np.mean([block[i] != block[j] for i, j in G.edges])
         assert between == pytest.approx(mixing, abs=0.04)
-
-    def test_make_ba_more_heterogeneous_than_er(self):
-        er = graphs.describe(build("er", 500, rng=0))
-        ba = graphs.describe(build("ba", 500, rng=0))
-        assert ba["degree_cv"] > 2 * er["degree_cv"]
 
 
 class TestSbmBlocks:
