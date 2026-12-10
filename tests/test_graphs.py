@@ -62,7 +62,7 @@ class TestGeneralShapes:
 
 
 class TestPaperGraphs:
-    @pytest.mark.parametrize("topology", graphs.PAPER)
+    @pytest.mark.parametrize("topology", graphs.PAPER_PARAMS)
     def test_have_the_papers_mean_out_degree(self, topology):
         n, deg = 169, 12
         G = build(topology, n, deg, rng=0, **graphs.PAPER_PARAMS[topology][deg])

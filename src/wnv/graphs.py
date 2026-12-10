@@ -36,13 +36,12 @@ Topology = Literal[
     "regular",
 ]
 GENERAL: tuple[Topology, ...] = ("ws", "sbm", "regular")
-PAPER: tuple[Topology, ...] = ("tl_er", "tl_her", "tl_ba", "tl_hba")
 MAX_TRIES = 100  # attempts at a connected graph
 
 PAPER_DEGREES = [8, 12, 16, 20, 24, 28]  # the paper's mean out-degrees (thesis fn. 3)
 # the paper's exact generator parameters:
 # make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])
-PAPER_PARAMS: dict[str, dict[int, dict[str, float]]] = {
+PAPER_PARAMS: dict[Topology, dict[int, dict[str, float]]] = {
     "tl_er": {d: {"pr": p} for d, p in zip(PAPER_DEGREES, [0.045, 0.07, 0.095, 0.12, 0.145, 0.17])},
     "tl_her": {d: {"pr": p} for d, p in zip(PAPER_DEGREES, [0.09, 0.14, 0.19, 0.24, 0.29, 0.34])},
     "tl_ba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
