@@ -5,7 +5,8 @@
     - `W[i, j] > 0` exactly when `G` has the arc i -> j.
 
 Two schemes:
-    - `constant`: the same probability `p` on every arc; `p = 1` is Tsang & Larson's unweighted model;
+    - `constant`: the same probability `p` on every arc;
+        - `p = 1` is Tsang & Larson's unweighted model;
     - `beta`: weights drawn from a Beta distribution; the sensitivity study uses it.
 
 Adding a scheme:
@@ -61,7 +62,8 @@ def beta(
 
     - higher `concentration` means weights closer to the mean;
     - one draw per arc;
-        - with `symmetric`, reciprocal arcs both take the draw of the arc from the lower-numbered voter;
+        - with `symmetric`, reciprocal arcs share one draw;
+        - it is the draw of the arc from the lower-numbered voter;
     - a draw below `W_MIN` is raised to it, so every arc of `G` keeps a positive weight.
     """
     if not G.is_directed():

@@ -6,7 +6,8 @@ Every graph is directed:
 
 Two families:
     - the general shapes: networkx generators at a given mean degree, redrawn until connected;
-    - `tl_*`: Tsang & Larson's (2016) graphs, ported from Tsang's D code, drawing random numbers in the same order as the D code;
+    - `tl_*`: Tsang & Larson's (2016) graphs, ported from Tsang's D code;
+        - they draw random numbers in the same order as the D code;
         - drawn once, not redrawn until connected, so they may be disconnected.
 
 Adding a general shape:
@@ -142,7 +143,8 @@ def tl_er(
 
     - without `positions` (ER): probability `pr`, by default `avg_degree / (n - 1)`;
     - with `positions` (hER): probability `pr * h_ij`;
-        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor, where `p_i` is voter i's position;
+        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor;
+        - `p_i` is voter i's position;
         - `pr` defaults to `2 * avg_degree / (n - 1)`, as in the paper.
     """
     if pr is None:
@@ -167,9 +169,11 @@ def tl_ba(
 ) -> nx.Graph:
     """Undirected BA starting from the single link 0 - 1, as in the D code.
 
-    - each new voter links to `attach` earlier voters (default `avg_degree / 2` rounded, at least 1):
-        - without `positions` (BA): chosen with probability proportional to degree;
-        - with `positions` (hBA): chosen with probability proportional to degree times the homophily factor (as in `tl_er`).
+    - each new voter links to `attach` earlier voters;
+        - `attach` defaults to `avg_degree / 2`, rounded, at least 1;
+    - each earlier voter is chosen with probability proportional to a weight:
+        - without `positions` (BA): its degree;
+        - with `positions` (hBA): its degree times the homophily factor of `tl_er`.
     """
     attach = max(1, round(avg_degree / 2)) if attach is None else attach
     G = nx.Graph()
@@ -193,7 +197,11 @@ def tl_ba(
 # The two roulettes, and the homophily factor written two ways in tl_er and tl_ba, look alike,
 # but each follows the D code's arithmetic, so the draws are identical to it.
 def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """D's `Roulette!int`: `k` distinct indices, drawn without replacement with probability proportional to weight; fewer if the weight runs out."""
+    """D's `Roulette!int`: `k` distinct indices, drawn without replacement.
+
+    - each with probability proportional to its weight;
+    - fewer than `k` if the weight runs out.
+    """
     w = np.asarray(weights, float).copy()
     picks = []
     for _ in range(k):
@@ -207,7 +215,10 @@ def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[
 
 
 def roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """D's `Roulette!double`: as `roulette_int`, but stops once the weight already picked is at least the weight still left."""
+    """D's `Roulette!double`: as `roulette_int`, but it can stop early.
+
+    - it stops once the weight already picked is at least the weight still left.
+    """
     w = np.asarray(weights, float).copy()
     picks: list[int] = []
     tally = 0.0
