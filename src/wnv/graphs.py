@@ -119,8 +119,11 @@ def sbm(
     """Stochastic block model with `blocks` communities of equal size (differing by at most one).
 
     - each node's community is in its "block" attribute;
-    - an expected share `mixing` of the links runs between communities.
+    - an expected share `mixing` of the links runs between communities;
+    - `blocks` must be between 2 and n - 1.
     """
+    if not 2 <= blocks < n:
+        raise ValueError(f"blocks must be between 2 and n - 1, not {blocks}")
     size = n / blocks
     p_in = min(1.0, avg_degree * (1 - mixing) / (size - 1))
     p_out = min(1.0, avg_degree * mixing / (n - size))

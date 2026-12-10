@@ -67,6 +67,11 @@ class TestGeneralShapes:
         degs = [mean_out_degree(build(topology, rng=s)) for s in range(5)]
         assert np.mean(degs) == pytest.approx(K, rel=0.1)
 
+    @pytest.mark.parametrize("blocks", [1, N])
+    def test_reject_an_sbm_with_one_community_or_one_voter_per_community(self, blocks):
+        with pytest.raises(ValueError, match="blocks"):
+            build("sbm", blocks=blocks)
+
     def test_respect_the_sbm_mixing_parameter(self):
         mixing = 0.2
         G = build("sbm", 400, 10, rng=3, blocks=2, mixing=mixing)
