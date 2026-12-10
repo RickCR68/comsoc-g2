@@ -10,8 +10,7 @@ Three cultures:
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
 Also here:
-    - Borda utilities, and rankings from utilities, for the voters and the welfare measures;
-    - real profiles from PrefLib files.
+    - Borda utilities, and rankings from utilities, for the voters and the welfare measures.
 
 Adding a culture:
     - write `name(n, m, rng, its parameters) -> Profile`;
@@ -21,10 +20,8 @@ Adding a culture:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 from typing import Any, Literal, assert_never
 
 import numpy as np
@@ -186,63 +183,3 @@ def borda_utilities(profile: Profile) -> Utilities:
     """
     m = profile.shape[1]
     return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
-
-
-def load_preflib(path: str | Path) -> tuple[Profile, npt.NDArray[np.int_], list[str]]:
-    """Read a PrefLib `.soc` file (strict, complete orders).
-
-    - returns the distinct rankings, how many voters cast each, and the alternatives' names;
-    - alternatives are renumbered from 0;
-    - a file with ties or incomplete orders raises a ValueError.
-    """
-    names: dict[int, str] = {}
-    orders: list[list[int]] = []
-    counts: list[int] = []
-    for raw in Path(path).read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("#"):
-            key, _, value = line[1:].partition(":")
-            key = key.strip().upper()
-            if key.startswith("ALTERNATIVE NAME"):
-                names[int(key.split()[-1])] = value.strip()
-            continue
-        count, _, ranking = line.partition(":")
-        if "{" in ranking:
-            raise ValueError("ties/incomplete orders are not supported; use a .soc file")
-        orders.append([int(a) - 1 for a in ranking.split(",")])
-        counts.append(int(count))
-    m = len(orders[0])
-    if any(len(o) != m for o in orders):
-        raise ValueError("not all orders are complete")
-    return (
-        np.array(orders, dtype=int),
-        np.array(counts, dtype=int),
-        [names.get(a + 1, str(a)) for a in range(m)],
-    )
-
-
-def resample(orders: Profile, counts: npt.ArrayLike, n: int, rng: RNGLike = None) -> Profile:
-    """Draw `n` voters with replacement from an empirical profile (a bootstrap).
-
-    - `orders`: the distinct rankings;
-    - `counts`: how many voters cast each.
-    """
-    rng = np.random.default_rng(rng)
-    p = np.asarray(counts, dtype=float)
-    idx = rng.choice(len(orders), size=n, p=p / p.sum())
-    return orders[idx]
-
-
-def restrict(profile: Profile, alternatives: Sequence[int]) -> Profile:
-    """Keep only `alternatives` in each voter's ranking, in her order.
-
-    - the kept alternatives are renumbered `0..k-1`, in the order `alternatives` lists them.
-    """
-    alts = np.asarray(alternatives)
-    keep = np.isin(profile, alts)
-    kept = profile[keep].reshape(profile.shape[0], len(alts))
-    relabel = np.full(profile.max() + 1, -1)
-    relabel[alts] = np.arange(len(alts))
-    return relabel[kept]

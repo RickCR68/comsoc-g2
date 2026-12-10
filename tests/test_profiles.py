@@ -80,57 +80,6 @@ class TestPhiFromNormPhi:
         assert (profiles.phi_from_norm_phi(0.0, 5), profiles.phi_from_norm_phi(1.0, 5)) == (0, 1)
 
 
-@pytest.fixture
-def toy_soc(tmp_path):
-    f = tmp_path / "toy.soc"
-    f.write_text(
-        "# FILE NAME: toy.soc\n# DATA TYPE: soc\n# NUMBER ALTERNATIVES: 3\n"
-        "# ALTERNATIVE NAME 1: Apple\n# ALTERNATIVE NAME 2: Banana\n"
-        "# ALTERNATIVE NAME 3: Cherry\n"
-        "5: 1,2,3\n3: 3,1,2\n"
-    )
-    return f
-
-
-class TestPreflib:
-    def test_skips_blank_lines(self, tmp_path):
-        f = tmp_path / "blank.soc"
-        f.write_text("# NUMBER ALTERNATIVES: 2\n\n4: 1,2\n\n1: 2,1\n")
-        assert profiles.load_preflib(f)[1].tolist() == [4, 1]
-
-    def test_rejects_orders_of_different_lengths(self, tmp_path):
-        f = tmp_path / "short.soc"
-        f.write_text("# NUMBER ALTERNATIVES: 3\n5: 1,2,3\n3: 1,2\n")
-        with pytest.raises(ValueError, match="complete"):
-            profiles.load_preflib(f)
-
-    def test_reads_the_names_orders_and_counts(self, toy_soc):
-        orders, counts, names = profiles.load_preflib(toy_soc)
-        assert names == ["Apple", "Banana", "Cherry"]
-        assert orders.tolist() == [[0, 1, 2], [2, 0, 1]]
-        assert counts.tolist() == [5, 3]
-
-    def test_rejects_ties(self, tmp_path):
-        f = tmp_path / "ties.soi"
-        f.write_text("# NUMBER ALTERNATIVES: 3\n2: 1,{2,3}\n")
-        with pytest.raises(ValueError):
-            profiles.load_preflib(f)
-
-
-class TestResample:
-    def test_draws_rankings_in_proportion_to_their_counts(self, toy_soc):
-        orders, counts, _ = profiles.load_preflib(toy_soc)
-        P = profiles.resample(orders, counts, 1000, rng=0)
-        _is_profile(P, 1000, 3)
-        assert (P[:, 0] == 0).mean() == pytest.approx(5 / 8, abs=0.05)
-
-
-class TestRestrict:
-    def test_keeps_the_order_of_the_chosen_alternatives(self):
-        P = np.array([[3, 0, 2, 1], [1, 2, 3, 0]])
-        assert profiles.restrict(P, [1, 3]).tolist() == [[1, 0], [0, 1]]
-
-
 class TestFromUtilities:
     def test_breaks_ties_by_index(self):
         U = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])
