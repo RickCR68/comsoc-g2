@@ -257,7 +257,6 @@ class TestRunTrial:
                 n=40,
                 voter="sampled",
                 samples=20,
-                gamma=2.0,
                 graph_params={"pr": 0.2},
                 outcome_utility=kind,
             )
@@ -310,12 +309,10 @@ class TestRunTrial:
                 final = np.bincount(r.extra["history"][-1], minlength=classes.size)
                 assert r.winner_final == classes.winner(final)
 
-            def test_acts_on_gamma_utilities(self):
-                st = trial.Settings(
-                    n=30, voter="sampled", samples=10, gamma=2.0, graph_params={"pr": 0.2}
-                )
+            def test_acts_on_the_electorates_utilities(self):
+                st = trial.Settings(n=30, voter="sampled", samples=10, graph_params={"pr": 0.2})
                 r = run(st)
-                assert np.allclose(r.extra["U"], 1 - r.extra["spatial"].distances ** 2)
+                assert np.array_equal(r.extra["U"], r.extra["spatial"].utilities)
 
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_exact_runs_under_rules_with_few_classes(self, rule):

@@ -56,9 +56,6 @@ class Settings:
     voter: str = "tl"
     """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
     or ``"exact"`` (the fields below up to ``tie_break``)."""
-    gamma: float = 1.0
-    """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
-    the paper's quadratic utilities, rescaled)."""
     samples: int = 100
     """Sampled profiles per vote of the sampled voter."""
     resample: str = "per_turn"
@@ -164,15 +161,15 @@ def turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
 
 def _electorate(
     st: Settings, rng: np.random.Generator
-) -> tuple[np.ndarray, np.ndarray, profiles.Spatial | None]:
-    """The voters, drawn before the graph as in the D code: the paper's utilities (``-d**2``, or
-    Borda utilities for other cultures), the distances ``delta`` in ``[0, 1]`` for
-    ``1 - delta**gamma``, and the spatial positions (spatial culture only)."""
+) -> tuple[np.ndarray, profiles.Spatial | None]:
+    """The voters, drawn before the graph as in the D code: their utilities (the paper's
+    ``-d**2``, or Borda utilities for other cultures) and the spatial positions (spatial culture
+    only)."""
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng)
-        return sp.utilities, sp.distances, sp
+        return sp.utilities, sp
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return profiles.borda_utilities(profile), profiles.rank_distances(profile), None
+    return profiles.borda_utilities(profile), None
 
 
 def _welfare_utilities(kind: str, paper_U: np.ndarray) -> np.ndarray:
@@ -313,8 +310,7 @@ def _replays(
 
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    paper_U, distances, spatial = _electorate(st, rng)
-    U = paper_U if st.voter == "tl" else profiles.utilities(distances, st.gamma)
+    U, spatial = _electorate(st, rng)  # every voter acts on the electorate's utilities
     by_position: dict[str, Any] = (
         {} if spatial is None else {"positions": spatial.voters, "span": spatial.span}
     )
@@ -323,7 +319,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     W = weights.make_weights(st.weighting, G, rng, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
-    welfare_U = _welfare_utilities(st.outcome_utility, paper_U)
+    welfare_U = _welfare_utilities(st.outcome_utility, U)
     setup = Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None

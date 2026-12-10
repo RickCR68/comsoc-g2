@@ -10,7 +10,7 @@ Three cultures:
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
 Also here:
-    - utilities from rankings or positions, for the voters and the welfare measures;
+    - Borda utilities, and rankings from utilities, for the voters and the welfare measures;
     - real profiles from PrefLib files.
 
 Adding a culture:
@@ -186,23 +186,6 @@ def borda_utilities(profile: Profile) -> Utilities:
     """
     m = profile.shape[1]
     return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
-
-
-def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
-    """(n, m) position of every alternative in each voter's ranking, divided by `m - 1`."""
-    return np.asarray(positions(profile) / (profile.shape[1] - 1), dtype=float)
-
-
-def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
-    """Utilities `1 - distance ** gamma`, for distances in [0, 1].
-
-    - with `rank_distances`, `gamma = 1` gives Borda utilities;
-    - with `Spatial.distances`, `gamma = 2` gives Tsang & Larson's utilities, rescaled to [0, 1];
-    - `gamma` must be positive.
-    """
-    if gamma <= 0:
-        raise ValueError("gamma must be positive")
-    return np.asarray(1.0 - distances**gamma, dtype=float)
 
 
 def load_preflib(path: str | Path) -> tuple[Profile, npt.NDArray[np.int_], list[str]]:
