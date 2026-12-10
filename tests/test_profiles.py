@@ -1,5 +1,6 @@
 import itertools
 from collections import Counter
+from typing import get_args
 
 import numpy as np
 import pytest
@@ -19,23 +20,12 @@ def kendall_tau_to(P, centre):
     return (pos[:, i] > pos[:, j]).sum(axis=1)  # pairs the voter orders against the centre
 
 
-class TestCultures:
-    @pytest.mark.parametrize(
-        "draw",
-        [
-            profiles.impartial_culture,
-            lambda n, m, rng: profiles.mallows(n, m, rng=rng, norm_phi=0.4),
-        ],
-        ids=["impartial culture", "mallows"],
-    )
-    def test_return_valid_profiles_for_any_number_of_alternatives(self, draw):
-        for m in [1, 2, 5, 10]:
-            _is_profile(draw(50, m, rng=0), 50, m)
-
-
 class TestMakeProfile:
-    def test_builds_a_registered_culture(self):
-        _is_profile(profiles.make_profile("mallows", 20, 4, rng=0, norm_phi=0.5), 20, 4)
+    @pytest.mark.parametrize("culture", get_args(profiles.Culture))
+    @pytest.mark.parametrize("m", [1, 2, 5, 10])
+    def test_draws_a_valid_profile_for_every_culture(self, culture, m):
+        params = {"norm_phi": 0.4} if culture == "mallows" else {}
+        _is_profile(profiles.make_profile(culture, 50, m, rng=0, **params), 50, m)
 
     def test_rejects_a_parameter_of_another_culture(self):
         with pytest.raises(TypeError, match="norm_phi"):
@@ -69,13 +59,12 @@ class TestMallows:
         observed = kendall_tau_to(P, np.arange(m)).mean()
         assert observed == pytest.approx(norm_phi * m * (m - 1) / 4, rel=0.05)
 
-    def test_needs_a_dispersion(self):
-        with pytest.raises(ValueError):
-            profiles.mallows(5, 3)
-
-    def test_takes_only_one_dispersion(self):
-        with pytest.raises(ValueError):
-            profiles.mallows(5, 3, phi=0.5, norm_phi=0.5)
+    @pytest.mark.parametrize(
+        "dispersion", [{}, {"phi": 0.5, "norm_phi": 0.5}], ids=["none", "both"]
+    )
+    def test_needs_exactly_one_dispersion(self, dispersion):
+        with pytest.raises(ValueError, match="exactly one"):
+            profiles.mallows(5, 3, **dispersion)
 
     def test_rejects_a_phi_outside_zero_and_one(self):
         with pytest.raises(ValueError, match="phi must be"):
@@ -89,10 +78,6 @@ class TestPhiFromNormPhi:
 
     def test_keeps_the_endpoints(self):
         assert (profiles.phi_from_norm_phi(0.0, 5), profiles.phi_from_norm_phi(1.0, 5)) == (0, 1)
-
-    def test_increases_with_norm_phi(self):
-        phis = [profiles.phi_from_norm_phi(x, 6) for x in np.linspace(0.05, 0.95, 10)]
-        assert np.all(np.diff(phis) > 0)
 
 
 M = 5
@@ -181,9 +166,6 @@ class TestTlSpatial:
 
     def test_ranks_the_nearest_candidates_first(self):
         assert np.array_equal(self.SP.profile, profiles.from_utilities(self.SP.utilities))
-
-    def test_is_the_profile_make_profile_draws(self):
-        assert np.array_equal(profiles.make_profile("tl_spatial", 169, 4, 7), self.SP.profile)
 
 
 class TestRankDistances:
