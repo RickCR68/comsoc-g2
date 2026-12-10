@@ -29,6 +29,7 @@ from scipy.special import gammaln
 from .rules import BallotClasses
 from .ties import poll_ties
 
+Voter = Literal["tl", "sampled", "exact"]  # T&L's voter, or our best response, sampled or exact
 TieBreak = Literal["lex", "random"]  # how the election breaks ties; the voters know it
 Ties = Literal["none", "lex", "prob", "prob_d", "lex_d"]  # the T&L voter's tie formula (`ratings`)
 
@@ -81,13 +82,14 @@ def win_shares(scores: np.ndarray, tie_break: TieBreak) -> np.ndarray:
 Scenarios = Callable[[int, np.ndarray], tuple[np.ndarray, np.ndarray]]
 
 
-def sampled(samples: int, rng: np.random.Generator) -> Scenarios:
-    """`samples` random splits, equally weighted (the sampled best response)."""
+def sampled(
+    unseen: int, p: np.ndarray, *, samples: int, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
+    """`samples` random splits of the `unseen` voters, equally weighted.
 
-    def scenarios(unseen: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        return rng.multinomial(unseen, p, size=samples), np.full(samples, 1 / samples)
-
-    return scenarios
+    - the sampled best response; bind `samples` and `rng` to use it as `Scenarios`.
+    """
+    return rng.multinomial(unseen, p, size=samples), np.full(samples, 1 / samples)
 
 
 MAX_SPLITS = 2_000_000  # the exact best response refuses to enumerate more splits than this
@@ -121,17 +123,21 @@ def best_response(
     util: np.ndarray,
     classes: BallotClasses,
     *,
+    n: int,
+    tie_break: TieBreak,
+    scenarios: Scenarios,
+    memo: dict[tuple[bytes, bytes], np.ndarray] | None,
     include_self: bool,
     smoothing: float,
     switch_threshold: float,
-    outcomes: Outcomes,
 ) -> int:
     """Our voter: the ballot class with the highest expected utility of the winner.
 
     - the voters she has not seen vote independently by her smoothed poll `c`;
         - class b with probability `(c_b + kappa / B) / (|c| + kappa)`, `kappa = smoothing * m`;
         - under plurality this is the paper's +`smoothing` per candidate;
-    - `outcomes` gives the chance of each winner for each ballot class she could cast;
+    - `outcome_matrix` gives the chance of each winner for each ballot class she could cast;
+        - `memo`, if given, keeps it per view, so the same view gives the same vote;
     - she keeps her current ballot unless another beats it;
         - by more than `switch_threshold` times her utility range.
     """
@@ -140,8 +146,16 @@ def best_response(
     observed = poll(seen, own, B, include_self=False)
     kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
+    unseen = n - 1 - int(observed.sum())
+    if memo is None:
+        Q = outcome_matrix(observed, p, classes, unseen, tie_break, scenarios)
+    else:
+        key = (observed.tobytes(), p.tobytes())
+        if key not in memo:
+            memo[key] = outcome_matrix(observed, p, classes, unseen, tie_break, scenarios)
+        Q = memo[key]
     span = np.ptp(util)
-    return choose(outcomes(observed, p) @ util, own, switch_threshold * span, atol=ROUNDING * span)
+    return choose(Q @ util, own, switch_threshold * span, atol=ROUNDING * span)
 
 
 def outcome_matrix(
@@ -160,33 +174,6 @@ def outcome_matrix(
     split, weights = scenarios(unseen, p)
     shares = win_shares(classes.scores_with_one_more(observed + split), tie_break)
     return np.asarray(np.tensordot(weights, shares, axes=1), dtype=float)
-
-
-# `(observed, p) -> Q`: the outcome matrix of her view
-Outcomes = Callable[[np.ndarray, np.ndarray], np.ndarray]
-
-
-def outcomes(classes: BallotClasses, n: int, tie_break: TieBreak, scenarios: Scenarios) -> Outcomes:
-    """The outcome matrix of each view among `n` voters, computed afresh every time."""
-
-    def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:
-        unseen = n - 1 - int(observed.sum())
-        return outcome_matrix(observed, p, classes, unseen, tie_break, scenarios)
-
-    return view
-
-
-def memoised(outcomes: Outcomes) -> Outcomes:
-    """``outcomes``, computed once per view and then reused."""
-    memo: dict[tuple[bytes, bytes], np.ndarray] = {}
-
-    def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:
-        key = (observed.tobytes(), p.tobytes())
-        if key not in memo:
-            memo[key] = outcomes(observed, p)
-        return memo[key]
-
-    return view
 
 
 def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: Ties) -> np.ndarray:

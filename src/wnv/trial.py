@@ -11,12 +11,13 @@ from __future__ import annotations
 import copy
 from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
-from typing import Any, get_args
+from functools import partial
+from typing import Any, assert_never, get_args
 
 import numpy as np
 
 from . import election, graphs, metrics, profiles, rules, voter, weights
-from .voter import TieBreak, Ties  # the field `Settings.voter` hides the module there
+from .voter import TieBreak, Ties, Voter  # the field `Settings.voter` hides the module there
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -54,7 +55,7 @@ class Settings:
     """``"sequential"`` (one voter at a time) or ``"simultaneous"``."""
     order: str = "index"
     """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
-    voter: str = "tl"
+    voter: Voter = "tl"
     """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
     or ``"exact"`` (the fields below up to ``tie_break``)."""
     samples: int = 100
@@ -190,38 +191,44 @@ def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | No
 def _vote_function(setup: Setup, rng: np.random.Generator) -> election.Vote:
     """The voter of ``setup.st``, as ``run_election`` calls it."""
     st, U, classes = setup.st, setup.U, setup.classes
-    if st.voter == "tl":
-        if st.rule != "plurality":
-            raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
-        return lambda i, seen, own: voter.tl_vote(
-            seen,
-            own,
-            U[i],
-            int(setup.truthful[i]),
-            n=st.n,
-            include_self=st.include_self,
-            smoothing=st.smoothing,
-            switch_threshold=st.switch_threshold,
-            ties=st.ties,
-        )
-    if st.voter == "sampled":
-        # a child stream: the observation draws stay the same whichever voter runs
-        scenarios = voter.sampled(st.samples, rng.spawn(1)[0])
-        outcomes = voter.outcomes(classes, st.n, st.tie_break, scenarios)
-        if st.resample == "per_information":
-            outcomes = voter.memoised(outcomes)
-    else:
-        # the exact voter's outcomes depend only on the view, so they are always reused
-        outcomes = voter.memoised(voter.outcomes(classes, st.n, st.tie_break, voter.exact))
+    scenarios: voter.Scenarios
+    memo: dict[tuple[bytes, bytes], np.ndarray] | None
+    match st.voter:
+        case "tl":
+            if st.rule != "plurality":
+                raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
+            return lambda i, seen, own: voter.tl_vote(
+                seen,
+                own,
+                U[i],
+                int(setup.truthful[i]),
+                n=st.n,
+                include_self=st.include_self,
+                smoothing=st.smoothing,
+                switch_threshold=st.switch_threshold,
+                ties=st.ties,
+            )
+        case "sampled":
+            # a child stream: the observation draws stay the same whichever voter runs
+            scenarios = partial(voter.sampled, samples=st.samples, rng=rng.spawn(1)[0])
+            memo = {} if st.resample == "per_information" else None
+        case "exact":
+            # the exact voter's outcomes depend only on the view, so they are always reused
+            scenarios, memo = voter.exact, {}
+        case _:
+            assert_never(st.voter)
     return lambda i, seen, own: voter.best_response(
         seen,
         own,
         U[i],
         classes,
+        n=st.n,
+        tie_break=st.tie_break,
+        scenarios=scenarios,
+        memo=memo,
         include_self=st.include_self,
         smoothing=st.smoothing,
         switch_threshold=st.switch_threshold,
-        outcomes=outcomes,
     )
 
 
@@ -232,7 +239,7 @@ OPTIONS: dict[str, Collection[str]] = {
     "weighting": get_args(weights.Scheme),
     "update": ("sequential", "simultaneous"),
     "order": ("index", "random"),
-    "voter": ("tl", "sampled", "exact"),
+    "voter": get_args(Voter),
     "resample": ("per_turn", "per_information"),
     "tie_break": get_args(TieBreak),
     "ties": get_args(Ties),

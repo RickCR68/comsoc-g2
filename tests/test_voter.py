@@ -1,4 +1,5 @@
 import itertools
+from functools import partial
 
 import numpy as np
 import pytest
@@ -19,21 +20,25 @@ def vote(
     switch_threshold=0.0,
     util=UTIL,
     classes=PLURALITY,
+    memo=None,
 ):
     return voter.best_response(
         np.array(seen, dtype=int),
         own,
         util,
         classes,
+        n=n,
+        tie_break="lex",
+        scenarios=scenarios,
+        memo=memo,
         include_self=include_self,
         smoothing=smoothing,
         switch_threshold=switch_threshold,
-        outcomes=voter.outcomes(classes, n, "lex", scenarios),
     )
 
 
 def sampled(samples, seed=0):
-    return voter.sampled(samples, np.random.default_rng(seed))
+    return partial(voter.sampled, samples=samples, rng=np.random.default_rng(seed))
 
 
 BOTH = pytest.mark.parametrize("scenarios", [voter.exact, sampled(200)], ids=["exact", "sampled"])
@@ -144,21 +149,20 @@ class TestBestResponse:
         def test_above_her_gain_keeps_her_ballot(self):
             assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.34) == 0
 
+    class TestMemo:
+        def test_reuses_the_outcomes_of_the_same_view_without_new_samples(self):
+            rng, memo = np.random.default_rng(0), {}
+            scenarios = partial(voter.sampled, samples=50, rng=rng)
+            vote([3] * 5, own=0, n=10, scenarios=scenarios, memo=memo)
+            state = rng.bit_generator.state
+            vote([3] * 5, own=0, n=10, scenarios=scenarios, memo=memo)
+            assert rng.bit_generator.state == state and len(memo) == 1
 
-class TestMemoised:
-    def test_reuses_the_outcomes_of_the_same_view_without_new_samples(self):
-        rng = np.random.default_rng(0)
-        outcomes = voter.memoised(voter.outcomes(PLURALITY, 10, "lex", voter.sampled(50, rng)))
-        observed, p = np.array([0, 0, 0, 5]), np.full(4, 0.25)
-        first = outcomes(observed, p)
-        state = rng.bit_generator.state
-        assert outcomes(observed, p) is first
-        assert rng.bit_generator.state == state
-
-    def test_computes_a_new_view_afresh(self):
-        outcomes = voter.memoised(voter.outcomes(PLURALITY, 10, "lex", voter.exact))
-        p = np.full(4, 0.25)
-        assert outcomes(np.array([0, 0, 0, 5]), p) is not outcomes(np.array([5, 0, 0, 0]), p)
+        def test_computes_a_new_view_afresh(self):
+            memo = {}
+            vote([3] * 5, own=0, n=10, memo=memo)
+            vote([0] * 5, own=0, n=10, memo=memo)
+            assert len(memo) == 2
 
 
 class TestScenarios:
