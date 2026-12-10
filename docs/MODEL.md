@@ -69,6 +69,7 @@ This file describes the current code; it changes in the same pull request as the
 
 - `include_self` and `resample` for our voter in the experiments (#19).
 - `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
+- Our voter's utility: without `gamma`, spatial voters act on −d² (the draft's γ = 2), no longer 1 − d (γ = 1, the old default, so `draft()` runs changed); findings in #20.
 - Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22).
 - Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).
