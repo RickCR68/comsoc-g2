@@ -1,18 +1,18 @@
-"""Network topologies, built by name with :func:`make_graph`.
+"""Network topologies, built by name with `make_graph`.
 
 Every graph is directed:
     - an arc i -> j means "i observes j";
     - undirected shapes have both arcs.
 
 Two families:
-    - ``tl_*``: Tsang & Larson's (2016) graphs, ported from Tsang's D code with the same
-      random-number order; drawn once, as there, so they may be disconnected;
-    - the general shapes: networkx generators at a given mean degree, redrawn until connected.
+    - the general shapes: networkx generators at a given mean degree, redrawn until connected;
+    - `tl_*`: Tsang & Larson's (2016) graphs, ported from Tsang's D code with the same random-number order;
+        - may be disconnected.
 
 Adding a general shape:
-    - write ``name(n, avg_degree, rng, *, its parameters) -> nx.Graph``;
-    - add its name to ``Shape`` and a case to ``draw_shape``;
-    - put group or role labels on the nodes, as ``sbm`` does with "block";
+    - write `name(n, avg_degree, rng, *, its parameters) -> nx.Graph`;
+    - add its name to `Shape` and a case to `draw_shape`;
+    - put group or role labels on the nodes, as `sbm` does with "block";
     - add it to docs/MODEL.md.
 """
 
@@ -54,10 +54,12 @@ def make_graph(
 ) -> nx.DiGraph:
     """Build a topology by name, as a directed graph (arc i -> j: i observes j).
 
-    - ``params``: the topology's own parameters (see ``tl_er``, ``tl_ba``, ``ws``, ``sbm``,
-      ``regular``); any other raises a TypeError.
-    - ``positions``, ``span``: the voters' 1-D positions on ``0..span-1``. Only the homophilous
-      paper graphs use them; the others ignore them, so a trial can always pass them.
+    - `params`: the topology's own parameters;
+        - see `tl_er`, `tl_ba`, `ws`, `sbm`, `regular`;
+        - any other raises a TypeError;
+    - `positions`, `span`: the voters' 1-D positions on `0..span-1`;
+        - only the homophilous paper graphs use them;
+        - a trial can always pass them.
     """
     rng = np.random.default_rng(rng)
     match topology:
@@ -87,7 +89,7 @@ def make_graph(
 def draw_shape(
     shape: Shape, n: int, avg_degree: float, rng: np.random.Generator, **params: Any
 ) -> nx.Graph:
-    """One undirected draw of a general shape, with its own ``params``."""
+    """One undirected draw of a general shape, with its own `params`."""
     match shape:
         case "ws":
             return ws(n, avg_degree, rng, **params)
@@ -100,16 +102,22 @@ def draw_shape(
 
 
 def ws(n: int, avg_degree: float, rng: np.random.Generator, *, rewire: float = 0.1) -> nx.Graph:
-    """Watts–Strogatz ring with ``avg_degree`` rounded to even; each link is rewired with
-    probability ``rewire``."""
+    """Watts-Strogatz ring.
+
+    - `avg_degree` is rounded to an even number;
+    - each link is rewired with probability `rewire`.
+    """
     return nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
 
 
 def sbm(
     n: int, avg_degree: float, rng: np.random.Generator, *, blocks: int = 2, mixing: float = 0.1
 ) -> nx.Graph:
-    """Stochastic block model: ``blocks`` equal communities, labelled in the node attribute
-    "block", with a share ``mixing`` of the links between them."""
+    """Stochastic block model with `blocks` equal communities.
+
+    - each node's community is in its "block" attribute;
+    - a share `mixing` of the links runs between communities.
+    """
     size = n / blocks
     p_in = min(1.0, avg_degree * (1 - mixing) / (size - 1))
     p_out = min(1.0, avg_degree * mixing / (n - size))
@@ -118,7 +126,7 @@ def sbm(
 
 
 def regular(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Random graph in which every voter has degree ``round(avg_degree)``."""
+    """Random graph in which every voter has degree `round(avg_degree)`."""
     return nx.random_regular_graph(round(avg_degree), n, seed=rng)
 
 
@@ -130,11 +138,12 @@ def tl_er(
     positions: npt.ArrayLike | None = None,
     span: int = 100,
 ) -> nx.DiGraph:
-    """Directed ER, as in the D code: each arc i -> j independently with probability ``pr``.
+    """Directed ER, as in the D code: each arc i -> j drawn independently.
 
-    - Without ``positions`` (ER): ``pr`` defaults to ``avg_degree / (n - 1)``.
-    - With ``positions`` (hER): with probability ``pr * h_ij``, where the homophily factor is
-      ``h_ij = (span - |p_i - p_j|) / span``; ``pr`` defaults to twice the above, as in the paper.
+    - without `positions` (ER): probability `pr`, by default `avg_degree / (n - 1)`;
+    - with `positions` (hER): probability `pr * h_ij`;
+        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor;
+        - `pr` defaults to twice the above, as in the paper.
     """
     if pr is None:
         pr = (1 if positions is None else 2) * avg_degree / (n - 1)
@@ -156,11 +165,11 @@ def tl_ba(
     positions: npt.ArrayLike | None = None,
     span: int = 100,
 ) -> nx.Graph:
-    """Undirected BA from one seed edge, as in the D code: each new voter links to ``attach``
-    others (default ``avg_degree / 2``).
+    """Undirected BA from one seed edge, as in the D code.
 
-    - Without ``positions`` (BA): chosen by degree.
-    - With ``positions`` (hBA): chosen by degree times the homophily factor.
+    - each new voter links to `attach` others (default `avg_degree / 2`):
+        - without `positions` (BA): chosen by degree;
+        - with `positions` (hBA): chosen by degree times the homophily factor.
     """
     attach = max(1, round(avg_degree / 2)) if attach is None else attach
     G = nx.Graph()
@@ -184,7 +193,7 @@ def tl_ba(
 # The two roulettes, and the homophily factor written two ways in tl_er and tl_ba, look alike,
 # but each follows the D code's arithmetic, so the draws are identical to it.
 def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """Draw ``k`` distinct indices proportional to weight (D ``Roulette!int``)."""
+    """D's `Roulette!int`: `k` distinct indices, drawn proportional to weight."""
     w = np.asarray(weights, float).copy()
     picks = []
     for _ in range(k):
@@ -198,7 +207,7 @@ def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[
 
 
 def roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """D ``Roulette!double``: stops early once the drawn weight exceeds what's left."""
+    """D's `Roulette!double`: as `roulette_int`, but stops early once the drawn weight exceeds what is left."""
     w = np.asarray(weights, float).copy()
     picks: list[int] = []
     tally = 0.0

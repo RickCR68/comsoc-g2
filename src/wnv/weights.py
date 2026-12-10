@@ -1,14 +1,16 @@
-"""Edge weights, built by name with :func:`make_weights`.
+"""Edge weights, built by name with `make_weights`.
 
-``W[i, j]`` is the chance that voter i sees voter j's ballot in a round:
-    - weights live on the arcs of a graph from :func:`wnv.graphs.make_graph`, and ``W > 0`` is
-      exactly that graph;
-    - ``constant`` with p = 1 is Tsang & Larson's unweighted model; ``beta`` drives the
-      sensitivity study.
+`W[i, j]` is the chance that voter i sees voter j's ballot in a round:
+    - weights live on the arcs of a graph `G` from `graphs.make_graph`;
+    - `W[i, j] > 0` exactly when `G` has the arc i -> j.
+
+Two schemes:
+    - `constant`: p = 1 is Tsang & Larson's unweighted model;
+    - `beta`: drives the sensitivity study.
 
 Adding a scheme:
-    - write ``name(G, [rng,] its parameters) -> WeightMatrix``;
-    - add its name to ``Scheme`` and a case to ``make_weights``;
+    - write `name(G, [rng,] its parameters) -> WeightMatrix`;
+    - add its name to `Scheme` and a case to `make_weights`;
     - add it to docs/MODEL.md.
 """
 
@@ -26,8 +28,11 @@ W_MIN = 1e-3  # floor on a drawn weight, so a draw that underflows never deletes
 
 
 def make_weights(scheme: Scheme, G: nx.Graph, rng: RNGLike = None, **params: Any) -> WeightMatrix:
-    """Build a weight matrix by scheme name; ``params`` are the scheme's own (any other raises a
-    TypeError)."""
+    """Build a weight matrix by scheme name.
+
+    - `params`: the scheme's own parameters;
+        - any other raises a TypeError.
+    """
     match scheme:
         case "constant":
             return constant(G, **params)
@@ -38,7 +43,7 @@ def make_weights(scheme: Scheme, G: nx.Graph, rng: RNGLike = None, **params: Any
 
 
 def constant(G: nx.Graph, p: float = 1.0) -> WeightMatrix:
-    """Same probability ``p`` on every arc; ``p = 1`` is the unweighted model."""
+    """Same probability `p` on every arc; `p = 1` is the unweighted model."""
     if not 0 < p <= 1:
         raise ValueError("p must be in (0, 1]")
     A: WeightMatrix = nx.to_numpy_array(G, nodelist=range(G.number_of_nodes()))
@@ -52,10 +57,12 @@ def beta(
     concentration: float = 4.0,
     symmetric: bool = True,
 ) -> WeightMatrix:
-    """Beta weights with mean ``mean``; higher ``concentration`` means more equal weights.
+    """Beta weights with mean `mean`.
 
-    - one draw per arc; with ``symmetric``, reciprocal arcs both take the draw of the i < j arc;
-    - a draw below ``W_MIN`` is raised to it, so no arc is lost.
+    - higher `concentration` means more equal weights;
+    - one draw per arc;
+        - with `symmetric`, reciprocal arcs both take the draw of the i < j arc;
+    - a draw below `W_MIN` is raised to it, so no arc is lost.
     """
     if not G.is_directed():
         raise ValueError("beta needs a directed graph, as graphs.make_graph returns")
