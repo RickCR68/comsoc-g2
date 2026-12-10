@@ -21,6 +21,10 @@ def kendall_tau_to(P, centre):
 
 
 class TestMakeProfile:
+    def test_rejects_an_unknown_culture_and_names_the_known_ones(self):
+        with pytest.raises(ValueError, match="unknown culture 'euclidean'.*mallows"):
+            profiles.make_profile("euclidean", 20, 4)
+
     @pytest.mark.parametrize("culture", get_args(profiles.Culture))
     @pytest.mark.parametrize("m", [1, 2, 5, 10])
     def test_draws_a_valid_profile_for_every_culture(self, culture, m):

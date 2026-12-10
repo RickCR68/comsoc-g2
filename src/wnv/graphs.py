@@ -19,7 +19,7 @@ Adding a general shape:
 
 from __future__ import annotations
 
-from typing import Any, Literal, assert_never
+from typing import Any, Literal, assert_never, get_args
 
 import networkx as nx
 import numpy as np
@@ -62,6 +62,8 @@ def make_graph(
         - `tl_her` and `tl_hba` need them;
         - the other topologies ignore them, so a trial can always pass them.
     """
+    if topology not in get_args(Topology):
+        raise ValueError(f"unknown topology {topology!r}; choose from {get_args(Topology)}")
     rng = np.random.default_rng(rng)
     match topology:
         # Tsang & Larson's graphs: one draw, as in the D code

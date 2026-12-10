@@ -17,7 +17,7 @@ Adding a scheme:
 
 from __future__ import annotations
 
-from typing import Any, Literal, assert_never
+from typing import Any, Literal, assert_never, get_args
 
 import networkx as nx
 import numpy as np
@@ -34,6 +34,8 @@ def make_weights(scheme: Scheme, G: nx.Graph, rng: RNGLike = None, **params: Any
     - `params`: the scheme's own parameters;
         - any other parameter raises a TypeError.
     """
+    if scheme not in get_args(Scheme):
+        raise ValueError(f"unknown scheme {scheme!r}; choose from {get_args(Scheme)}")
     match scheme:
         case "constant":
             return constant(G, **params)

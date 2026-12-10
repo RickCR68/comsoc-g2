@@ -18,6 +18,10 @@ def A(G):
 
 
 class TestMakeWeights:
+    def test_rejects_an_unknown_scheme_and_names_the_known_ones(self, G):
+        with pytest.raises(ValueError, match="unknown scheme 'overlap'.*constant"):
+            weights.make_weights("overlap", G)
+
     @pytest.mark.parametrize("scheme", get_args(weights.Scheme))
     def test_puts_a_probability_on_every_arc_and_nothing_elsewhere(self, G, A, scheme):
         W = weights.make_weights(scheme, G, rng=1)

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Literal, assert_never
+from typing import Any, Literal, assert_never, get_args
 
 import numpy as np
 import numpy.typing as npt
@@ -38,6 +38,8 @@ def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params
     - `params`: the culture's own parameters;
         - any other parameter raises a TypeError.
     """
+    if culture not in get_args(Culture):
+        raise ValueError(f"unknown culture {culture!r}; choose from {get_args(Culture)}")
     match culture:
         case "tl_spatial":
             return tl_spatial(n, m, rng, **params).profile

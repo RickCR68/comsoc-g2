@@ -21,6 +21,10 @@ def build(topology, n=N, k=K, rng=1, **params):
 
 
 class TestMakeGraph:
+    def test_rejects_an_unknown_topology_and_names_the_known_ones(self):
+        with pytest.raises(ValueError, match="unknown topology 'er'.*tl_er"):
+            graphs.make_graph("er", N, K, rng=1)
+
     @pytest.mark.parametrize("topology", get_args(graphs.Topology))
     def test_gives_a_directed_graph_on_n_nodes_for_every_topology(self, topology):
         G = build(topology)
