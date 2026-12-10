@@ -1,8 +1,19 @@
-"""Network topologies, all built at the same mean degree.
+"""Network topologies, built by name with :func:`make_graph`.
 
-Every graph is directed: an arc i -> j means "i observes j"; undirected shapes have both arcs.
-Build them with :func:`make_graph`; ``tl_*`` are Tsang & Larson's (2016) graphs, ported from
-Tsang's D code with the same random-number order.
+Every graph is directed:
+    - an arc i -> j means "i observes j";
+    - undirected shapes have both arcs.
+
+Two families:
+    - ``tl_*``: Tsang & Larson's (2016) graphs, ported from Tsang's D code with the same
+      random-number order; drawn once, as there, so they may be disconnected;
+    - the general shapes: networkx generators at a given mean degree, redrawn until connected.
+
+Adding a shape:
+    - add its name to ``Topology`` and a case to ``make_graph``;
+    - add its parameters to ``make_graph``'s keywords;
+    - put group or role labels on the nodes, as ``sbm`` does with "block";
+    - add it to docs/MODEL.md.
 """
 
 from __future__ import annotations
@@ -14,9 +25,6 @@ import numpy as np
 import numpy.typing as npt
 
 from .types import RNGLike
-
-# ------------------------------------------------------------------- building
-
 
 Topology = Literal[
     "tl_er",
@@ -32,24 +40,18 @@ Topology = Literal[
     "complete",
 ]
 GENERAL: tuple[Topology, ...] = ("er", "ws", "ba", "holme_kim", "sbm", "regular", "complete")
-"""The general shapes, redrawn until connected."""
 PAPER: tuple[Topology, ...] = ("tl_er", "tl_her", "tl_ba", "tl_hba")
-"""Tsang & Larson's graphs, drawn once as in the D code, so they may be disconnected."""
-MAX_TRIES = 100
-"""Attempts at a connected graph before giving up."""
+MAX_TRIES = 100  # attempts at a connected graph
 
-
-PAPER_DEGREES = [8, 12, 16, 20, 24, 28]
-"""Mean out-degrees used in the paper (thesis fn. 3)."""
-
+PAPER_DEGREES = [8, 12, 16, 20, 24, 28]  # the paper's mean out-degrees (thesis fn. 3)
+# the paper's exact generator parameters:
+# make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])
 PAPER_PARAMS: dict[str, dict[int, dict[str, float]]] = {
     "tl_er": {d: {"pr": p} for d, p in zip(PAPER_DEGREES, [0.045, 0.07, 0.095, 0.12, 0.145, 0.17])},
     "tl_her": {d: {"pr": p} for d, p in zip(PAPER_DEGREES, [0.09, 0.14, 0.19, 0.24, 0.29, 0.34])},
     "tl_ba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
     "tl_hba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
 }
-"""The paper's exact generator parameters, e.g.
-``make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])``."""
 
 
 def make_graph(
@@ -152,9 +154,6 @@ def describe(G: nx.Graph, max_nodes_for_paths: int = 2000) -> dict[str, float]:
     }
 
 
-# ------------------------------------------------- Tsang & Larson (2016) graphs
-
-
 def tl_er(
     n: int, avg_degree: float, rng: np.random.Generator, pr: float | None = None
 ) -> nx.DiGraph:
@@ -211,6 +210,8 @@ def _arcs_from(A: np.ndarray) -> nx.DiGraph:
     return nx.from_numpy_array(A, create_using=nx.DiGraph)
 
 
+# The two roulettes and the two homophily formulas look alike, but each follows the D code's
+# arithmetic, so the draws are identical to it.
 def _roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
     """Draw ``k`` distinct indices proportional to weight (D ``Roulette!int``)."""
     w = np.asarray(weights, float).copy()
