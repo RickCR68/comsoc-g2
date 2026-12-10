@@ -37,6 +37,10 @@ class TestGeneralShapes:
     def test_are_connected(self, topology):
         assert nx.is_connected(build(topology).to_undirected())
 
+    def test_give_up_when_no_draw_is_connected(self):
+        with pytest.raises(RuntimeError, match="no connected sbm graph"):
+            build("sbm", 40, 0.3)
+
     @pytest.mark.parametrize("topology", graphs.GENERAL)
     def test_have_both_arcs_of_every_link(self, topology):
         G = build(topology)
