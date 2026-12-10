@@ -1,5 +1,6 @@
 import itertools
 from functools import partial
+from typing import get_args
 
 import numpy as np
 import pytest
@@ -157,6 +158,30 @@ class TestBestResponse:
             vote([3] * 5, own=0, n=10, memo=memo)
             vote([0] * 5, own=0, n=10, memo=memo)
             assert len(memo) == 2
+
+
+class TestTlVote:
+    def tl(self, seen, ties):
+        return voter.tl_vote(
+            np.array(seen),
+            0,
+            UTIL,
+            0,
+            n=10,
+            include_self=True,
+            smoothing=1.0,
+            switch_threshold=0.0,
+            ties=ties,
+        )
+
+    @pytest.mark.parametrize("ties", get_args(voter.Ties))
+    def test_compromises_when_her_favourite_cannot_win(self, ties):
+        # four seen for 2 and four for 1, her favourite 0 nowhere: she backs 1 over 2
+        assert self.tl([2, 2, 2, 2, 1, 1, 1, 1, -1], ties) == 1
+
+    @pytest.mark.parametrize("ties", get_args(voter.Ties))
+    def test_keeps_her_truthful_vote_when_her_favourite_leads(self, ties):
+        assert self.tl([0, 0, 0, 0, 2, 2, 2, 1, -1], ties) == 0
 
 
 class TestScenarios:
