@@ -32,3 +32,6 @@ line-length = 100
 files = ["src"]
 strict = true
 ignore_missing_imports = true  # networkx, scipy and matplotlib ship incomplete type information
+
+[tool.ruff.lint]
+extend-select = ["SLF001"]  # private names (a leading _) are used only in their own module

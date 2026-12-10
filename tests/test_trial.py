@@ -171,16 +171,16 @@ class TestRunTrial:
             st = trial.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2})
             x = run(st).extra
             classes = rules.ballot_classes(st.rule, st.m)
-            return trial._Setup(st, x["W"], x["U"], x["truthful"], classes, x["welfare_U"])
+            return trial.Setup(st, x["W"], x["U"], x["truthful"], classes, x["welfare_U"])
 
         @pytest.fixture(scope="class")
         @classmethod
         def actual(cls, setup):
-            election_, _ = trial._play(setup, np.random.default_rng(5))
+            election_, _ = trial.play(setup, np.random.default_rng(5))
             return election_
 
         def replay(self, setup, who, turn):
-            election_, _ = trial._play(setup, np.random.default_rng(5), sincere=(who, turn))
+            election_, _ = trial.play(setup, np.random.default_rng(5), sincere=(who, turn))
             return election_
 
         def test_of_a_sincere_turn_is_the_same_election(self, setup, actual):
@@ -223,13 +223,13 @@ class TestRunTrial:
     class TestOrder:
         def test_random_is_a_permutation_that_differs_per_run(self):
             st = settings("ER", 0.1, n=30, order="random")
-            a = trial._turn_order(st, np.random.default_rng(0))
-            b = trial._turn_order(st, np.random.default_rng(1))
+            a = trial.turn_order(st, np.random.default_rng(0))
+            b = trial.turn_order(st, np.random.default_rng(1))
             assert sorted(a) == list(range(30)) and not np.array_equal(a, b)
 
         def test_random_leaves_the_trials_main_random_stream_untouched(self):
             rng = np.random.default_rng(2)
-            trial._turn_order(settings("ER", 0.1, n=30, order="random"), rng)
+            trial.turn_order(settings("ER", 0.1, n=30, order="random"), rng)
             assert rng.random() == np.random.default_rng(2).random()
 
         def test_random_changes_the_course_of_a_sequential_election(self):

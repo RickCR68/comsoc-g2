@@ -12,7 +12,7 @@ import numpy.typing as npt
 from scipy.special import bdtr, gammaln
 
 
-def _binom_cdf(k: np.ndarray, n: np.ndarray, p: float) -> np.ndarray:
+def binom_cdf(k: np.ndarray, n: np.ndarray, p: float) -> np.ndarray:
     """P(Binomial(n, p) <= k), as ``scipy.stats.binom.cdf`` but without its per-call overhead."""
     return np.asarray(np.where(k < 0, 0.0, bdtr(np.clip(k, 0, n), n, p)), dtype=float)
 
@@ -103,8 +103,8 @@ def _pair_sum(N: int, s: np.ndarray, i: int, j: int, gap: int) -> float:
         else:
             q0 = s[others[0]] / rest
             inner = np.clip(
-                _binom_cdf(np.minimum(rv, cv), rv, q0)
-                - _binom_cdf(np.maximum(0, rv - cv) - 1, rv, q0),
+                binom_cdf(np.minimum(rv, cv), rv, q0)
+                - binom_cdf(np.maximum(0, rv - cv) - 1, rv, q0),
                 0.0,
                 1.0,
             )

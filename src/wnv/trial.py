@@ -154,7 +154,7 @@ def _stopping(st: Settings) -> tuple[int, election.Stop]:
 # ------------------------------------------------------------------ one trial
 
 
-def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
+def turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
     """The sequential turn order; a random one comes from a child stream, so the draws of the
     election itself are the same in either order."""
     if st.order == "index":
@@ -189,7 +189,7 @@ def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | No
     return rng.spawn(1)[0]
 
 
-def _vote_function(setup: _Setup, rng: np.random.Generator) -> election.Vote:
+def _vote_function(setup: Setup, rng: np.random.Generator) -> election.Vote:
     """The voter of ``setup.st``, as ``run_election`` calls it."""
     st, U, classes = setup.st, setup.U, setup.classes
     if st.voter == "tl":
@@ -245,7 +245,7 @@ OPTIONS: dict[str, Collection[str]] = {
 
 
 @dataclass(frozen=True)
-class _Setup:
+class Setup:
     """Everything an election of the trial needs apart from its random draws."""
 
     st: Settings
@@ -272,8 +272,8 @@ def _sincere_at(vote: election.Vote, who: int, turn: int, ballot: int) -> electi
     return forced
 
 
-def _play(
-    setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
+def play(
+    setup: Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
 ) -> tuple[election.Election, metrics.PaperMetrics]:
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
@@ -289,7 +289,7 @@ def _play(
         vote,
         rng,
         update=st.update,
-        order=_turn_order(st, rng),
+        order=turn_order(st, rng),
         max_rounds=max_rounds,
         stop=stop,
     )
@@ -298,13 +298,13 @@ def _play(
 
 
 def _replays(
-    setup: _Setup, start: np.random.Generator, run: election.Election, winner: int
+    setup: Setup, start: np.random.Generator, run: election.Election, winner: int
 ) -> tuple[int, int]:
     """``(helped, hurt)``: replay every strategic change of ``run`` from the same random state
     ``start``, with that voter sincere at that turn, and compare her utility of the winners."""
     helped = hurt = 0
     for t, i in np.argwhere(run.strategic):
-        _, replay = _play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
+        _, replay = play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
         u = setup.U[i]
         helped += int(u[winner] > u[replay.winner_final])
         hurt += int(u[winner] < u[replay.winner_final])
@@ -325,10 +325,10 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
     welfare_U = _welfare_utilities(st.outcome_utility, paper_U)
-    setup = _Setup(st, W, U, truthful, classes, welfare_U)
+    setup = Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None
-    run, measured = _play(setup, rng)
+    run, measured = play(setup, rng)
     helped, hurt = (
         _replays(setup, start, run, measured.winner_final) if start is not None else (None, None)
     )

@@ -47,7 +47,7 @@ class TestTies:
         n = np.arange(0, 40)
         for p in [0.0, 0.3, 1.0]:
             for k in [np.full_like(n, -1), n // 2, n, n + 2]:
-                assert np.allclose(ties._binom_cdf(k, n, p), binom.cdf(k, n, p), rtol=0, atol=1e-13)
+                assert np.allclose(ties.binom_cdf(k, n, p), binom.cdf(k, n, p), rtol=0, atol=1e-13)
 
     def test_of_a_poll_are_cached(self):
         T, _ = ties.poll_ties(59, (3, 1, 0, 2))
