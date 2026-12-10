@@ -86,11 +86,11 @@ def make_graph(
             case "tl_er":
                 return tl_er(n, avg_degree, rng, pr)
             case "tl_her" if positions is not None:
-                return tl_her(n, avg_degree, rng, positions=positions, pr=pr, span=span)
+                return tl_er(n, avg_degree, rng, pr, positions=positions, span=span)
             case "tl_ba":
                 return tl_ba(n, avg_degree, rng, attach).to_directed()
             case "tl_hba" if positions is not None:
-                G = tl_hba(n, avg_degree, rng, positions=positions, attach=attach, span=span)
+                G = tl_ba(n, avg_degree, rng, attach, positions=positions, span=span)
                 return G.to_directed()
             case "tl_her" | "tl_hba":
                 raise ValueError(f"topology {topology!r} needs the voters' positions")
@@ -155,63 +155,66 @@ def describe(G: nx.Graph, max_nodes_for_paths: int = 2000) -> dict[str, float]:
 
 
 def tl_er(
-    n: int, avg_degree: float, rng: np.random.Generator, pr: float | None = None
-) -> nx.DiGraph:
-    """Directed ER: each arc independently w.p. ``pr`` (default ``avg_degree / (n - 1)``)."""
-    pr = avg_degree / (n - 1) if pr is None else pr
-    return _arcs_from(rng.random((n, n)) < pr)
-
-
-def tl_her(
     n: int,
     avg_degree: float,
     rng: np.random.Generator,
-    *,
-    positions: npt.ArrayLike,
     pr: float | None = None,
+    positions: npt.ArrayLike | None = None,
     span: int = 100,
 ) -> nx.DiGraph:
-    """Directed homophilous ER: arc i -> j w.p. ``pr * h_ij``; the paper doubles ``pr``."""
-    pr = 2 * avg_degree / (n - 1) if pr is None else pr
-    return _arcs_from(rng.random((n, n)) < pr * _homophily(positions, span))
+    """Directed ER, as in the D code: each arc i -> j independently with probability ``pr``.
 
-
-def tl_ba(
-    n: int, avg_degree: float, rng: np.random.Generator, attach: int | None = None
-) -> nx.Graph:
-    """Undirected BA from one seed edge; ``attach`` defaults to ``avg_degree / 2``."""
-    attach = max(1, round(avg_degree / 2)) if attach is None else attach
-    return _ba_from_seed_edge(n, attach, rng, None, 100)
-
-
-def tl_hba(
-    n: int,
-    avg_degree: float,
-    rng: np.random.Generator,
-    *,
-    positions: npt.ArrayLike,
-    attach: int | None = None,
-    span: int = 100,
-) -> nx.Graph:
-    """Undirected homophilous BA: attachment weighted by degree times h."""
-    attach = max(1, round(avg_degree / 2)) if attach is None else attach
-    return _ba_from_seed_edge(n, attach, rng, positions, span)
-
-
-def _homophily(positions: npt.ArrayLike, span: int) -> np.ndarray:
-    """Homophily factor ``h_ij = (span - |p_i - p_j|) / span``."""
-    p = np.asarray(positions, float)
-    return np.asarray((span - np.abs(p[:, None] - p[None, :])) / span, dtype=float)
-
-
-def _arcs_from(A: np.ndarray) -> nx.DiGraph:
-    """Directed graph on nodes 0..n-1 with an arc i -> j wherever ``A[i, j]``."""
+    - Without ``positions`` (ER): ``pr`` defaults to ``avg_degree / (n - 1)``.
+    - With ``positions`` (hER): with probability ``pr * h_ij``, where the homophily factor is
+      ``h_ij = (span - |p_i - p_j|) / span``; ``pr`` defaults to twice the above, as in the paper.
+    """
+    if pr is None:
+        pr = (1 if positions is None else 2) * avg_degree / (n - 1)
+    draws = rng.random((n, n))
+    if positions is None:
+        A = draws < pr
+    else:
+        p = np.asarray(positions, float)
+        A = draws < pr * ((span - np.abs(p[:, None] - p[None, :])) / span)
     np.fill_diagonal(A, False)
     return nx.from_numpy_array(A, create_using=nx.DiGraph)
 
 
-# The two roulettes and the two homophily formulas look alike, but each follows the D code's
-# arithmetic, so the draws are identical to it.
+def tl_ba(
+    n: int,
+    avg_degree: float,
+    rng: np.random.Generator,
+    attach: int | None = None,
+    positions: npt.ArrayLike | None = None,
+    span: int = 100,
+) -> nx.Graph:
+    """Undirected BA from one seed edge, as in the D code: each new voter links to ``attach``
+    others (default ``avg_degree / 2``).
+
+    - Without ``positions`` (BA): chosen by degree.
+    - With ``positions`` (hBA): chosen by degree times the homophily factor.
+    """
+    attach = max(1, round(avg_degree / 2)) if attach is None else attach
+    G = nx.Graph()
+    G.add_nodes_from(range(n))
+    G.add_edge(0, 1)
+    deg = np.zeros(n)
+    deg[0] = deg[1] = 1
+    p = None if positions is None else np.asarray(positions, float)
+    for x in range(2, n):
+        if p is None:
+            targets = _roulette_int(deg[:x], attach, rng)
+        else:  # same arithmetic order as the D port, so the draws are identical
+            targets = _roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
+        for t in targets:
+            G.add_edge(x, t)
+            deg[x] += 1
+            deg[t] += 1
+    return G
+
+
+# The two roulettes, and the homophily factor written two ways in tl_er and tl_ba, look alike,
+# but each follows the D code's arithmetic, so the draws are identical to it.
 def _roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
     """Draw ``k`` distinct indices proportional to weight (D ``Roulette!int``)."""
     w = np.asarray(weights, float).copy()
@@ -240,25 +243,3 @@ def _roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> l
         tally += w[idx]
         w[idx] = 0.0
     return picks
-
-
-def _ba_from_seed_edge(
-    n: int, attach: int, rng: np.random.Generator, positions: npt.ArrayLike | None, span: int
-) -> nx.Graph:
-    """BA from one seed edge, as in the D code; with ``positions`` attachment is weighted by h."""
-    G = nx.Graph()
-    G.add_nodes_from(range(n))
-    G.add_edge(0, 1)
-    deg = np.zeros(n)
-    deg[0] = deg[1] = 1
-    p = None if positions is None else np.asarray(positions, float)
-    for x in range(2, n):
-        if p is None:
-            targets = _roulette_int(deg[:x], attach, rng)
-        else:  # same arithmetic order as the D port, so the draws are identical
-            targets = _roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
-        for t in targets:
-            G.add_edge(x, t)
-            deg[x] += 1
-            deg[t] += 1
-    return G
