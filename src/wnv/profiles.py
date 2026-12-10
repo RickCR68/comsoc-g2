@@ -1,7 +1,23 @@
-"""Voting profiles: the voters' true rankings, an (n, m) array, best alternative first.
+"""Voting profiles, drawn by culture name with `make_profile`.
 
-Cultures (:func:`make_profile`): impartial culture, Mallows (and one centre per community),
-Tsang & Larson's spatial integer positions (:func:`tl_spatial`); real data from PrefLib.
+A profile holds the voters' true rankings:
+    - an (n, m) array of alternatives, best first;
+    - row i is voter i's ranking.
+
+Three cultures:
+    - `tl_spatial`: Tsang & Larson's voters and candidates at integer positions;
+    - `ic`: impartial culture, every ranking equally likely;
+    - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
+
+Also here:
+    - `mallows_by_block`: one Mallows centre per community;
+    - utilities from rankings or positions, for the voters and the welfare measures;
+    - real profiles from PrefLib files.
+
+Adding a culture:
+    - write `name(n, m, rng, its parameters) -> Profile`;
+    - add its name to `Culture` and a case to `make_profile`;
+    - add it to docs/MODEL.md.
 """
 
 from __future__ import annotations
@@ -17,18 +33,46 @@ import numpy.typing as npt
 
 from .types import Profile, RNGLike, Utilities
 
-# --------------------------------------------------------------- simple cultures
+Culture = Literal["tl_spatial", "ic", "mallows"]
+
+
+def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params: Any) -> Profile:
+    """Draw a profile by culture name.
+
+    - `params`: the culture's own parameters;
+        - any other parameter raises a TypeError.
+    """
+    match culture:
+        case "tl_spatial":
+            return tl_spatial(n, m, rng, **params).profile
+        case "ic":
+            return impartial_culture(n, m, rng, **params)
+        case "mallows":
+            return mallows(n, m, rng, **params)
+        case _:
+            assert_never(culture)
 
 
 def impartial_culture(n: int, m: int, rng: RNGLike = None) -> Profile:
-    """Each voter draws a uniformly random ranking (impartial culture, IC)."""
+    """Impartial culture: each voter draws a ranking uniformly at random."""
     rng = np.random.default_rng(rng)
     return np.argsort(rng.random((n, m)), axis=1)
 
 
+def tl_spatial(n: int, m: int, rng: RNGLike = None, span: int = 100) -> Spatial:
+    """Tsang & Larson's electorate, drawn as in the D code.
+
+    - candidates first, then voters;
+    - each at an integer position drawn uniformly from `0..span-1`.
+    """
+    rng = np.random.default_rng(rng)
+    candidates = rng.integers(0, span, size=m)
+    return Spatial(rng.integers(0, span, size=n), candidates, span)
+
+
 @dataclass
 class Spatial:
-    """Tsang & Larson's spatial electorate: integer positions on ``[0, span)``."""
+    """Tsang & Larson's spatial electorate: integer positions on `0..span-1`."""
 
     voters: npt.NDArray[np.int_]
     candidates: npt.NDArray[np.int_]
@@ -36,58 +80,21 @@ class Spatial:
 
     @property
     def distances(self) -> npt.NDArray[np.float64]:
-        """``(n, m)`` distance of every voter to every candidate, divided by ``span``."""
+        """(n, m) distance from every voter to every candidate, divided by `span`."""
         return np.abs(self.voters[:, None] - self.candidates[None, :]) / self.span
 
     @property
     def utilities(self) -> Utilities:
-        """``(n, m)`` Tsang & Larson's utilities ``-distance**2``, in position units."""
+        """(n, m) Tsang & Larson's utilities: minus the squared distance, in position units."""
         return -((self.voters[:, None] - self.candidates[None, :]) ** 2).astype(float)
 
     @property
     def profile(self) -> Profile:
-        """Rankings, nearest first; equal distances go to the lower index first."""
+        """Each voter's ranking, nearest candidate first.
+
+        - equal distances go to the lower-numbered candidate first.
+        """
         return np.argsort(self.distances, axis=1, kind="stable")
-
-
-def tl_spatial(n: int, m: int, rng: RNGLike = None, span: int = 100) -> Spatial:
-    """Draw candidates, then voters, uniformly on ``0..span-1`` (the D code's order)."""
-    rng = np.random.default_rng(rng)
-    candidates = rng.integers(0, span, size=m)
-    return Spatial(rng.integers(0, span, size=n), candidates, span)
-
-
-# ----------------------------------------------------------------------- Mallows
-
-
-def expected_swap_distance(phi: float, m: int) -> float:
-    """Expected Kendall-tau distance to the centre under Mallows(phi)."""
-    if phi >= 1.0:
-        return m * (m - 1) / 4
-    total = 0.0
-    for i in range(1, m):
-        v = np.arange(i + 1)
-        p = phi**v
-        total += float((v * p).sum() / p.sum())
-    return total
-
-
-@lru_cache(maxsize=1024)
-def phi_from_norm_phi(norm_phi: float, m: int) -> float:
-    """Mallows ``phi`` for a normalised dispersion (0 agreement, 1 IC; Boehmer et al. 2021)."""
-    if not 0.0 <= norm_phi <= 1.0:
-        raise ValueError("norm_phi must be in [0, 1]")
-    if norm_phi in (0.0, 1.0):
-        return norm_phi
-    target = norm_phi * m * (m - 1) / 4
-    lo, hi = 0.0, 1.0
-    for _ in range(60):
-        mid = (lo + hi) / 2
-        if expected_swap_distance(mid, m) < target:
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) / 2
 
 
 def mallows(
@@ -98,7 +105,13 @@ def mallows(
     norm_phi: float | None = None,
     center: npt.ArrayLike | None = None,
 ) -> Profile:
-    """Mallows rankings around ``center``; give ``phi`` or ``norm_phi`` (Doignon et al. 2004)."""
+    """Mallows rankings around `center` (Doignon et al. 2004).
+
+    - give exactly one dispersion:
+        - `phi` in [0, 1]: 0 puts every voter at the centre, 1 is impartial culture;
+        - `norm_phi`: the normalised dispersion, see `phi_from_norm_phi`;
+    - `center` defaults to the ranking 0, 1, ..., m - 1.
+    """
     rng = np.random.default_rng(rng)
     if norm_phi is not None and phi is None:
         phi = phi_from_norm_phi(norm_phi, m)
@@ -125,7 +138,12 @@ def mallows_by_block(
     norm_phi: float | Sequence[float] = 0.5,
     centers: Sequence[npt.ArrayLike] | None = None,
 ) -> Profile:
-    """One Mallows centre (and ``norm_phi``) per block ``0..k-1``: voter i uses ``blocks[i]``."""
+    """Mallows rankings with one centre per block (community).
+
+    - voter i belongs to block `blocks[i]`, numbered from 0;
+    - `norm_phi`: one value for all blocks, or one per block;
+    - `centers`: one per block, by default drawn uniformly at random.
+    """
     rng = np.random.default_rng(rng)
     blocks = np.asarray(blocks, dtype=int)
     if centers is None:
@@ -138,11 +156,88 @@ def mallows_by_block(
     return prof
 
 
-# ----------------------------------------------------------------------- PrefLib
+@lru_cache(maxsize=1024)
+def phi_from_norm_phi(norm_phi: float, m: int) -> float:
+    """The Mallows `phi` with a given normalised dispersion (Boehmer et al. 2021).
+
+    - `norm_phi` is the expected Kendall-tau distance to the centre;
+        - as a share of that distance under impartial culture, `m (m - 1) / 4`;
+    - 0 puts every voter at the centre, 1 is impartial culture;
+    - found by bisection on `expected_swap_distance`.
+    """
+    if not 0.0 <= norm_phi <= 1.0:
+        raise ValueError("norm_phi must be in [0, 1]")
+    if norm_phi in (0.0, 1.0):
+        return norm_phi
+    target = norm_phi * m * (m - 1) / 4
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if expected_swap_distance(mid, m) < target:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def expected_swap_distance(phi: float, m: int) -> float:
+    """Expected Kendall-tau distance to the centre under Mallows with dispersion `phi`."""
+    if phi >= 1.0:
+        return m * (m - 1) / 4
+    total = 0.0
+    for i in range(1, m):
+        v = np.arange(i + 1)
+        p = phi**v
+        total += float((v * p).sum() / p.sum())
+    return total
+
+
+def from_utilities(U: npt.NDArray[np.float64]) -> Profile:
+    """Each voter's ranking by decreasing utility.
+
+    - equal utilities go to the lower-numbered alternative first.
+    """
+    return np.argsort(-U, axis=1, kind="stable")
+
+
+def positions(profile: Profile) -> npt.NDArray[np.int_]:
+    """`pos[i, a]`: the position of alternative `a` in voter i's ranking (0 is the top)."""
+    return np.argsort(profile, axis=1)
+
+
+def borda_utilities(profile: Profile) -> Utilities:
+    """Normalised Borda utilities: `(m - 1 - position) / (m - 1)`.
+
+    - each voter's favourite gets 1, her last choice 0.
+    """
+    m = profile.shape[1]
+    return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
+
+
+def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
+    """(n, m) position of every alternative in each voter's ranking, divided by `m - 1`."""
+    return np.asarray(positions(profile) / (profile.shape[1] - 1), dtype=float)
+
+
+def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
+    """Utilities `1 - distance ** gamma`, for distances in [0, 1].
+
+    - with `rank_distances`, `gamma = 1` gives Borda utilities;
+    - with `Spatial.distances`, `gamma = 2` gives Tsang & Larson's utilities, rescaled to [0, 1];
+    - `gamma` must be positive.
+    """
+    if gamma <= 0:
+        raise ValueError("gamma must be positive")
+    return np.asarray(1.0 - distances**gamma, dtype=float)
 
 
 def load_preflib(path: str | Path) -> tuple[Profile, npt.NDArray[np.int_], list[str]]:
-    """Read a PrefLib ``.soc`` file: distinct rankings, their counts, alternative names."""
+    """Read a PrefLib `.soc` file (strict, complete orders).
+
+    - returns the distinct rankings, how many voters cast each, and the alternatives' names;
+    - alternatives are renumbered from 0;
+    - a file with ties or incomplete orders raises a ValueError.
+    """
     names: dict[int, str] = {}
     orders: list[list[int]] = []
     counts: list[int] = []
@@ -172,7 +267,11 @@ def load_preflib(path: str | Path) -> tuple[Profile, npt.NDArray[np.int_], list[
 
 
 def resample(orders: Profile, counts: npt.ArrayLike, n: int, rng: RNGLike = None) -> Profile:
-    """Draw ``n`` voters with replacement from an empirical profile (bootstrap)."""
+    """Draw `n` voters with replacement from an empirical profile (a bootstrap).
+
+    - `orders`: the distinct rankings;
+    - `counts`: how many voters cast each.
+    """
     rng = np.random.default_rng(rng)
     p = np.asarray(counts, dtype=float)
     idx = rng.choice(len(orders), size=n, p=p / p.sum())
@@ -180,60 +279,13 @@ def resample(orders: Profile, counts: npt.ArrayLike, n: int, rng: RNGLike = None
 
 
 def restrict(profile: Profile, alternatives: Sequence[int]) -> Profile:
-    """Keep only ``alternatives``, relabelled ``0..k-1``, in each voter's order."""
+    """Keep only `alternatives` in each voter's ranking, in her order.
+
+    - the kept alternatives are renumbered `0..k-1`, in the order `alternatives` lists them.
+    """
     alts = np.asarray(alternatives)
     keep = np.isin(profile, alts)
     kept = profile[keep].reshape(profile.shape[0], len(alts))
     relabel = np.full(profile.max() + 1, -1)
     relabel[alts] = np.arange(len(alts))
     return relabel[kept]
-
-
-# ------------------------------------------------------------------- utilities
-
-
-def from_utilities(U: npt.NDArray[np.float64]) -> Profile:
-    """Rankings by decreasing utility; equal utilities go to the lower index first."""
-    return np.argsort(-U, axis=1, kind="stable")
-
-
-def positions(profile: Profile) -> npt.NDArray[np.int_]:
-    """``pos[i, a]`` = position of alternative ``a`` in voter ``i``'s ranking (0 = top)."""
-    return np.argsort(profile, axis=1)
-
-
-def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
-    """``(n, m)`` position of every alternative in each ranking, divided by ``m - 1``."""
-    return np.asarray(positions(profile) / (profile.shape[1] - 1), dtype=float)
-
-
-def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
-    """``u = 1 - distance ** gamma`` for distances in ``[0, 1]``: from
-    ``profiles.rank_distances`` (``gamma = 1`` is Borda) or ``profiles.Spatial.distances``
-    (``gamma = 2`` is Tsang & Larson's quadratic utility)."""
-    if gamma <= 0:
-        raise ValueError("gamma must be positive")
-    return np.asarray(1.0 - distances**gamma, dtype=float)
-
-
-def borda_utilities(profile: Profile) -> Utilities:
-    """Normalised Borda utilities ``(m - 1 - position) / (m - 1)``: favourite 1, last 0."""
-    m = profile.shape[1]
-    return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
-
-
-Culture = Literal["tl_spatial", "ic", "mallows"]
-
-
-def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params: Any) -> Profile:
-    """Draw a profile by culture name; `params` are the culture's own (any other raises a
-    TypeError)."""
-    match culture:
-        case "tl_spatial":
-            return tl_spatial(n, m, rng, **params).profile
-        case "ic":
-            return impartial_culture(n, m, rng, **params)
-        case "mallows":
-            return mallows(n, m, rng, **params)
-        case _:
-            assert_never(culture)
