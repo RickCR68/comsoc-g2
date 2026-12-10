@@ -10,6 +10,10 @@ N, K = 200, 8
 POSITIONS = np.random.default_rng(1).integers(0, 100, size=N)
 
 
+def mean_out_degree(G):
+    return G.number_of_edges() / G.number_of_nodes()
+
+
 def build(topology, n=N, k=K, rng=1, **params):
     if topology in ("tl_her", "tl_hba"):
         params.setdefault("positions", POSITIONS[:n])
@@ -48,7 +52,7 @@ class TestGeneralShapes:
 
     @pytest.mark.parametrize("topology", get_args(graphs.Shape))
     def test_hit_the_target_mean_degree(self, topology):
-        degs = [graphs.describe(build(topology, rng=s))["mean_degree"] for s in range(5)]
+        degs = [mean_out_degree(build(topology, rng=s)) for s in range(5)]
         assert np.mean(degs) == pytest.approx(K, rel=0.1)
 
     def test_respect_the_sbm_mixing_parameter(self):
@@ -67,7 +71,7 @@ class TestPaperGraphs:
         # The paper doubles the arc probability for hER to compensate for homophily, but the mean
         # homophily factor is 2/3 for uniform positions, so hER ends up with 4/3 of the degree.
         expected = deg * 4 / 3 if topology == "tl_her" else deg
-        assert graphs.describe(G)["mean_degree"] == pytest.approx(expected, rel=0.15)
+        assert mean_out_degree(G) == pytest.approx(expected, rel=0.15)
 
     def test_are_directed_for_er(self):
         A = nx.to_numpy_array(build("tl_er", 100, rng=0, pr=0.1))

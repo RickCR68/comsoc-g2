@@ -120,25 +120,6 @@ def draw_shape(
             assert_never(shape)
 
 
-def describe(G: nx.Graph, max_nodes_for_paths: int = 2000) -> dict[str, float]:
-    """Mean out-degree and structure of the undirected projection: spread, clustering, paths."""
-    out = np.array(
-        [d for _, d in G.out_degree()] if G.is_directed() else [d for _, d in G.degree()], float
-    )
-    U = G.to_undirected()
-    deg = np.array([d for _, d in U.degree()], float)
-    paths = nx.is_connected(U) and U.number_of_nodes() <= max_nodes_for_paths
-    return {
-        "n": U.number_of_nodes(),
-        "mean_degree": float(out.mean()),
-        "degree_cv": float(deg.std() / deg.mean()) if deg.mean() > 0 else float("nan"),
-        "max_degree": float(deg.max()),
-        "clustering": nx.average_clustering(U),
-        "assortativity": nx.degree_assortativity_coefficient(U) if deg.std() > 0 else float("nan"),
-        "avg_path_length": nx.average_shortest_path_length(U) if paths else float("nan"),
-    }
-
-
 def tl_er(
     n: int,
     avg_degree: float,
