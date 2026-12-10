@@ -18,7 +18,7 @@ Adding a general shape:
 
 from __future__ import annotations
 
-from typing import Any, Literal, assert_never, get_args
+from typing import Any, Literal, assert_never
 
 import networkx as nx
 import numpy as np
@@ -29,7 +29,6 @@ from .types import RNGLike
 PaperGraph = Literal["tl_er", "tl_her", "tl_ba", "tl_hba"]
 Shape = Literal["ws", "sbm", "regular"]
 Topology = Literal[PaperGraph, Shape]
-GENERAL: tuple[Shape, ...] = get_args(Shape)
 MAX_TRIES = 100  # attempts at a connected graph
 
 PAPER_DEGREES = [8, 12, 16, 20, 24, 28]  # the paper's mean out-degrees (thesis fn. 3)
