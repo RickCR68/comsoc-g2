@@ -17,7 +17,7 @@ from typing import Any, assert_never, get_args
 import numpy as np
 
 from . import election, graphs, metrics, profiles, rules, voter, weights
-from .voter import TieBreak, Ties, Voter  # the field `Settings.voter` hides the module there
+from .voter import TieBreak, Voter  # the field `Settings.voter` hides the module there
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -65,10 +65,10 @@ class Settings:
     so the same information always gives the same vote (``"per_information"``)."""
     tie_break: TieBreak = "lex"
     """How the election breaks a tie for first: ``"lex"`` (lowest index, the paper) or
-    ``"random"`` (uniformly among the tied); our voter knows it, the ``"tl"`` voter uses
-    ``ties``."""
-    ties: Ties = "lex"
-    """The T&L voter's tie formula (see :func:`voter.ratings`)."""
+    ``"random"`` (uniformly among the tied); both voters know it."""
+    near_ties: bool = True
+    """The ``"tl"`` voter also weighs near ties, by the thesis's formula for ``tie_break``;
+    ``False`` weighs ties only, as the D code does by default."""
     include_self: bool = True
     """Count the voter's own current ballot in her poll (both voters; the paper does)."""
     smoothing: float = 1.0
@@ -208,7 +208,8 @@ def _vote_function(setup: Setup, rng: np.random.Generator) -> election.Vote:
                 include_self=st.include_self,
                 smoothing=st.smoothing,
                 switch_threshold=st.switch_threshold,
-                ties=st.ties,
+                tie_break=st.tie_break,
+                near_ties=st.near_ties,
             )
         case "sampled":
             # a child stream: the observation draws stay the same whichever voter runs
@@ -244,7 +245,6 @@ OPTIONS: dict[str, Collection[str]] = {
     "voter": get_args(Voter),
     "resample": ("per_turn", "per_information"),
     "tie_break": get_args(TieBreak),
-    "ties": get_args(Ties),
     "stopping": ("paper", "adaptive"),
     "outcome_utility": ("paper", "borda"),
 }

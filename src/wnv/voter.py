@@ -31,9 +31,8 @@ from .ties import poll_ties
 
 Voter = Literal["tl", "sampled", "exact"]  # T&L's voter, or our best response, sampled or exact
 # how the election breaks a tie for first: the lowest index, or uniformly among the tied;
-# our voter knows it, the T&L voter uses its own tie formula (`Ties`)
+# both voters know it
 TieBreak = Literal["lex", "random"]
-Ties = Literal["none", "lex", "prob", "prob_d", "lex_d"]  # the T&L voter's tie formula (`ratings`)
 
 
 def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) -> np.ndarray:
@@ -177,33 +176,27 @@ def outcome_matrix(
     return np.asarray(np.tensordot(weights, shares, axes=1), dtype=float)
 
 
-def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: Ties) -> np.ndarray:
+def ratings(
+    T: np.ndarray, P: np.ndarray, util: np.ndarray, tie_break: TieBreak, near_ties: bool
+) -> np.ndarray:
     """Prospective rating of every candidate (Myerson & Weber 1993).
 
     - `T` and `P`: tie and near-tie probabilities, from `ties.poll_ties`;
-    - `ties` picks the formula:
-        - `"none"`: ties only (the D code's default);
-        - `"prob"`, `"lex"`: the thesis's formulas, with near-ties;
-            - for random or lexicographic tie-breaking;
-        - `"prob_d"`, `"lex_d"`: the D code's index conventions;
-            - the reference port's Table 1 runs these.
+    - with `near_ties`, the thesis's formula for the election's `tie_break` (thesis §5.1.2);
+    - without, ties only (the D code's default).
     """
     m = len(util)
     du = util[:, None] - util[None, :]
-    lower = np.arange(m)[:, None] < np.arange(m)[None, :]
-    match ties:
-        case "none":
-            W = T
-        case "prob":
-            W = 0.5 * (T + P)
-        case "lex":
-            W = np.where(lower, P, T)
-        case "prob_d":
-            W = 0.5 * (T + np.where(lower, P, P.T))
-        case "lex_d":
-            W = np.where(lower, T, P.T)
-        case _:
-            assert_never(ties)
+    if not near_ties:
+        W = T
+    else:
+        match tie_break:
+            case "lex":
+                W = np.where(np.arange(m)[:, None] < np.arange(m)[None, :], P, T)
+            case "random":
+                W = 0.5 * (T + P)
+            case _:
+                assert_never(tie_break)
     return np.asarray((W * du).sum(1), dtype=float)
 
 
@@ -217,7 +210,8 @@ def tl_vote(
     include_self: bool,
     smoothing: float,
     switch_threshold: float,
-    ties: Ties,
+    tie_break: TieBreak,
+    near_ties: bool,
 ) -> int:
     """Tsang & Larson's plurality voter: the candidate with the highest prospective rating.
 
@@ -226,5 +220,6 @@ def tl_vote(
         - by more than `switch_threshold` times her utility range.
     """
     counts = poll(seen, own, len(util), include_self)
-    T, P = poll_ties(n - 1, tuple(int(c) for c in counts), smoothing, ties != "none")
-    return choose(ratings(T, P, util, ties), truthful, switch_threshold * np.ptp(util))
+    T, P = poll_ties(n - 1, tuple(int(c) for c in counts), smoothing, near_ties)
+    rating = ratings(T, P, util, tie_break, near_ties)
+    return choose(rating, truthful, switch_threshold * np.ptp(util))

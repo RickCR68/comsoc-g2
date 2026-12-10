@@ -1,6 +1,5 @@
 import itertools
 from functools import partial
-from typing import get_args
 
 import numpy as np
 import pytest
@@ -161,7 +160,11 @@ class TestBestResponse:
 
 
 class TestTlVote:
-    def tl(self, seen, ties):
+    TIES = pytest.mark.parametrize(
+        "tie_break, near_ties", [("lex", True), ("random", True), ("lex", False)]
+    )
+
+    def tl(self, seen, tie_break, near_ties):
         return voter.tl_vote(
             np.array(seen),
             0,
@@ -171,17 +174,18 @@ class TestTlVote:
             include_self=True,
             smoothing=1.0,
             switch_threshold=0.0,
-            ties=ties,
+            tie_break=tie_break,
+            near_ties=near_ties,
         )
 
-    @pytest.mark.parametrize("ties", get_args(voter.Ties))
-    def test_compromises_when_her_favourite_cannot_win(self, ties):
+    @TIES
+    def test_compromises_when_her_favourite_cannot_win(self, tie_break, near_ties):
         # four seen for 2 and four for 1, her favourite 0 nowhere: she backs 1 over 2
-        assert self.tl([2, 2, 2, 2, 1, 1, 1, 1, -1], ties) == 1
+        assert self.tl([2, 2, 2, 2, 1, 1, 1, 1, -1], tie_break, near_ties) == 1
 
-    @pytest.mark.parametrize("ties", get_args(voter.Ties))
-    def test_keeps_her_truthful_vote_when_her_favourite_leads(self, ties):
-        assert self.tl([0, 0, 0, 0, 2, 2, 2, 1, -1], ties) == 0
+    @TIES
+    def test_keeps_her_truthful_vote_when_her_favourite_leads(self, tie_break, near_ties):
+        assert self.tl([0, 0, 0, 0, 2, 2, 2, 1, -1], tie_break, near_ties) == 0
 
 
 class TestScenarios:
