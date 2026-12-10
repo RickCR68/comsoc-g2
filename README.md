@@ -44,7 +44,7 @@ from wnv import graphs, trial, weights
 
 G = graphs.make_graph("ws", 100, 8, rng=1)  # 100 voters, mean degree 8
 W = weights.make_weights("beta", G, rng=1, mean=0.3, concentration=2)  # W[i, j] = P(i sees j)
-print(graphs.describe(G), weights.describe(W))
+print(f"mean weight: {W[W > 0].mean():.2f}")
 
 # Tsang & Larson's directed ER, with the paper's exact parameters, weighted the same way
 P = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12])
