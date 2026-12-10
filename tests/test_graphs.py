@@ -101,3 +101,26 @@ class TestPaperGraphs:
     def test_need_positions_when_homophilous(self):
         with pytest.raises(ValueError, match="positions"):
             graphs.make_graph("tl_hba", 50, 8, rng=0)
+
+
+class TestRoulettes:
+    def test_draw_distinct_indices_with_positive_weight(self):
+        picks = graphs.roulette_int(np.array([2.0, 0.0, 1.0, 3.0]), 3, np.random.default_rng(0))
+        assert sorted(picks) == [0, 2, 3]
+
+    def test_stop_when_the_weight_runs_out(self):
+        assert graphs.roulette_int(np.array([1.0, 0.0]), 2, np.random.default_rng(0)) == [0]
+
+    def test_draw_in_proportion_to_weight(self):
+        rng = np.random.default_rng(0)
+        firsts = [graphs.roulette_int(np.array([1.0, 3.0]), 1, rng)[0] for _ in range(4000)]
+        assert np.mean(firsts) == pytest.approx(0.75, abs=0.03)
+
+    def test_of_doubles_stop_once_the_drawn_weight_reaches_what_is_left(self):
+        # after drawing index 0 (weight 3) only weight 1 is left, so it stops; after index 1
+        # (weight 1) weight 3 is left, so it draws index 0 too
+        draws = [
+            graphs.roulette_double(np.array([3.0, 1.0]), 2, np.random.default_rng(s))
+            for s in range(40)
+        ]
+        assert [0] in draws and all(d in ([0], [1, 0]) for d in draws)

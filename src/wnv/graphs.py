@@ -203,9 +203,9 @@ def tl_ba(
     p = None if positions is None else np.asarray(positions, float)
     for x in range(2, n):
         if p is None:
-            targets = _roulette_int(deg[:x], attach, rng)
+            targets = roulette_int(deg[:x], attach, rng)
         else:  # same arithmetic order as the D port, so the draws are identical
-            targets = _roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
+            targets = roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
         for t in targets:
             G.add_edge(x, t)
             deg[x] += 1
@@ -215,7 +215,7 @@ def tl_ba(
 
 # The two roulettes, and the homophily factor written two ways in tl_er and tl_ba, look alike,
 # but each follows the D code's arithmetic, so the draws are identical to it.
-def _roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
+def roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
     """Draw ``k`` distinct indices proportional to weight (D ``Roulette!int``)."""
     w = np.asarray(weights, float).copy()
     picks = []
@@ -229,7 +229,7 @@ def _roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list
     return picks
 
 
-def _roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
+def roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
     """D ``Roulette!double``: stops early once the drawn weight exceeds what's left."""
     w = np.asarray(weights, float).copy()
     picks: list[int] = []
