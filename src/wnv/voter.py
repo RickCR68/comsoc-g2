@@ -1,8 +1,18 @@
-"""Voters: best responses to a poll of the ballots a voter has seen.
+"""Voters: how one voter picks her ballot at her turn.
 
-Every voter takes the same three steps: count the ballots she has seen, optionally plus her
-own, into a poll; score every ballot she could cast; and pick the best, falling back to a
-preferred ballot when it is among the best. Voters differ only in how they score.
+Every voter takes the same three steps:
+    - `poll`: count the ballots she has seen, optionally plus her own;
+    - score every ballot she could cast;
+    - `choose`: pick the best, keeping a fallback ballot when it is among the best.
+
+Two voters, which differ only in how they score:
+    - `tl_vote`: Tsang & Larson's voter, scoring candidates by prospective ratings (plurality only);
+    - `best_response`: ours, scoring ballot classes by the expected utility of the winner;
+        - `sampled` or `exact` gives the splits of the voters she has not seen.
+
+Terms:
+    - `seen`: the last ballot she observed of each out-neighbour, -1 if never;
+    - her view: the ballots she has seen and the poll she builds from them.
 """
 
 from __future__ import annotations
@@ -20,7 +30,7 @@ from .ties import poll_ties
 
 
 def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) -> np.ndarray:
-    """Count of each ballot among those ``seen`` (-1 = never observed), plus her ``own``."""
+    """Count of each ballot among those `seen`, plus her `own` with `include_self`."""
     counts = np.bincount(seen[seen >= 0], minlength=size)
     if include_self:
         counts[own] += 1
@@ -30,25 +40,28 @@ def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) ->
 def choose(
     scores: npt.NDArray[np.float64], fallback: int, threshold: float = 0.0, atol: float = 0.0
 ) -> int:
-    """The ``fallback`` ballot unless another scores more than ``threshold`` higher; then the
-    first best. Scores within ``atol`` of each other count as equal."""
+    """The `fallback` ballot, unless another scores more than `threshold` higher.
+
+    - otherwise the first best ballot;
+    - scores within `atol` of each other count as equal.
+    """
     top = scores.max()
     if top <= scores[fallback] + threshold + atol:
         return fallback
     return int(np.flatnonzero(scores >= top - atol)[0])
 
 
+# our voter treats expected utilities closer than this share of her utility range as equal:
+# such differences are floating-point rounding, not a preference
 ROUNDING = 1e-9
-"""Our voter treats expected utilities closer than this share of her utility range as equal:
-such differences are floating-point rounding, not a preference."""
-
-
-# ------------------------------------------------------------------- our voter
 
 
 def win_shares(scores: np.ndarray, tie_break: str) -> np.ndarray:
-    """``(..., m)``: each alternative's chance to win for scores ``(..., m)``: the lowest index
-    wins ties (``"lex"``), or a uniformly random one among the tied (``"random"``)."""
+    """Each alternative's chance to win, for scores of shape `(..., m)`.
+
+    - `"lex"`: the lowest index wins a tie;
+    - `"random"`: each tied alternative wins with equal chance.
+    """
     best = scores == scores.max(axis=-1, keepdims=True)
     if tie_break == "lex":
         return np.asarray(best & (best.cumsum(axis=-1) == 1), dtype=float)
@@ -57,13 +70,13 @@ def win_shares(scores: np.ndarray, tie_break: str) -> np.ndarray:
     raise ValueError(f"unknown tie_break {tie_break!r}")
 
 
+# `(unseen, p) -> (counts (N, B), weights (N,))`: N ways the `unseen` voters may split over the
+# B ballot classes when each votes class b with probability `p[b]`, and the weight of each way
 Scenarios = Callable[[int, np.ndarray], tuple[np.ndarray, np.ndarray]]
-"""``(unseen, p) -> (counts (N, B), weights (N,))``: how the ``unseen`` voters may split over
-the ballot classes when each votes class b with probability ``p[b]``, with probabilities."""
 
 
 def sampled(samples: int, rng: np.random.Generator) -> Scenarios:
-    """``samples`` random splits, equally weighted (the sampled best response)."""
+    """`samples` random splits, equally weighted (the sampled best response)."""
 
     def scenarios(unseen: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return rng.multinomial(unseen, p, size=samples), np.full(samples, 1 / samples)
@@ -71,12 +84,14 @@ def sampled(samples: int, rng: np.random.Generator) -> Scenarios:
     return scenarios
 
 
-MAX_SPLITS = 2_000_000
-"""The exact best response refuses to enumerate more splits than this."""
+MAX_SPLITS = 2_000_000  # the exact best response refuses to enumerate more splits than this
 
 
 def exact(unseen: int, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Every split of the ``unseen`` voters, with its multinomial probability."""
+    """Every split of the `unseen` voters, with its multinomial probability.
+
+    - the exact best response; `sampled` is the sampled one.
+    """
     B = len(p)
     slots = unseen + B - 1
     splits = math.comb(slots, B - 1)
@@ -105,12 +120,15 @@ def best_response(
     switch_threshold: float,
     outcomes: Outcomes,
 ) -> int:
-    """Our voter: the voters she has not seen vote independently by the smoothed poll
-    ``(c_b + kappa / B) / (|c| + kappa)``, ``kappa = smoothing * m`` (under plurality the
-    paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
-    casts the ballot class with the highest expected utility of the winner (by ``outcomes``),
-    and keeps her current one unless another beats it by more than ``switch_threshold`` times
-    her utility range."""
+    """Our voter: the ballot class with the highest expected utility of the winner.
+
+    - the voters she has not seen vote independently by her smoothed poll `c`;
+        - class b with probability `(c_b + kappa / B) / (|c| + kappa)`, `kappa = smoothing * m`;
+        - under plurality this is the paper's +`smoothing` per candidate;
+    - `outcomes` gives the chance of each winner for each ballot class she could cast;
+    - she keeps her current ballot unless another beats it;
+        - by more than `switch_threshold` times her utility range.
+    """
     B = classes.size
     counts = poll(seen, own, B, include_self)
     observed = poll(seen, own, B, include_self=False)
@@ -128,19 +146,22 @@ def outcome_matrix(
     tie_break: str,
     scenarios: Scenarios,
 ) -> np.ndarray:
-    """``(B, m)``: the chance each alternative wins if she casts ballot class b, when the
-    ``unseen`` voters vote by ``p`` (over the ``scenarios``) and the ``observed`` as seen."""
+    """`(B, m)`: the chance each alternative wins if she casts ballot class b.
+
+    - the `observed` voters vote as she saw;
+    - the `unseen` voters vote by `p`, split as `scenarios` gives.
+    """
     split, weights = scenarios(unseen, p)
     shares = win_shares(classes.scores_with_one_more(observed + split), tie_break)
     return np.asarray(np.tensordot(weights, shares, axes=1), dtype=float)
 
 
+# `(observed, p) -> Q`: the outcome matrix of her view
 Outcomes = Callable[[np.ndarray, np.ndarray], np.ndarray]
-"""``(observed, p) -> Q``: the outcome matrix of a view (the ballots she saw, and her poll)."""
 
 
 def outcomes(classes: BallotClasses, n: int, tie_break: str, scenarios: Scenarios) -> Outcomes:
-    """The outcome matrix of each view among ``n`` voters, computed afresh every time."""
+    """The outcome matrix of each view among `n` voters, computed afresh every time."""
 
     def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:
         unseen = n - 1 - int(observed.sum())
@@ -162,15 +183,16 @@ def memoised(outcomes: Outcomes) -> Outcomes:
     return view
 
 
-# ------------------------------------------------------------ Tsang & Larson's voter
-
-
 def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.ndarray:
-    """Prospective rating of every candidate (Myerson & Weber 1993), ``util[x] = u_x``.
+    """Prospective rating of every candidate (Myerson & Weber 1993).
 
-    ``ties``: ``"none"`` (D default, ties only), ``"prob"`` / ``"lex"`` (thesis formulas for
-    random / lexicographic tie-breaking, with near-ties), ``"prob_d"`` / ``"lex_d"`` (the D
-    code's index conventions, used by the reference port's Table 1).
+    - `T` and `P`: tie and near-tie probabilities, from `ties.poll_ties`;
+    - `ties` picks the formula:
+        - `"none"`: ties only (the D code's default);
+        - `"prob"`, `"lex"`: the thesis's formulas, with near-ties;
+            - for random or lexicographic tie-breaking;
+        - `"prob_d"`, `"lex_d"`: the D code's index conventions;
+            - the reference port's Table 1 runs these.
     """
     m = len(util)
     du = util[:, None] - util[None, :]
@@ -201,9 +223,12 @@ def tl_vote(
     switch_threshold: float,
     ties: str,
 ) -> int:
-    """Tsang & Larson's plurality voter: the poll, smoothed into vote probabilities for the
-    other n - 1 voters, scored by prospective ratings; she keeps her truthful vote unless
-    another candidate rates more than ``switch_threshold`` times her utility range higher."""
+    """Tsang & Larson's plurality voter: the candidate with the highest prospective rating.
+
+    - her poll, smoothed, gives the vote probabilities of the other n - 1 voters;
+    - she keeps her truthful vote unless another candidate beats it;
+        - by more than `switch_threshold` times her utility range.
+    """
     counts = poll(seen, own, len(util), include_self)
     T, P = poll_ties(n - 1, tuple(int(c) for c in counts), smoothing, ties != "none")
     return choose(ratings(T, P, util, ties), truthful, switch_threshold * np.ptp(util))
