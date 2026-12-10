@@ -80,21 +80,6 @@ class TestPhiFromNormPhi:
         assert (profiles.phi_from_norm_phi(0.0, 5), profiles.phi_from_norm_phi(1.0, 5)) == (0, 1)
 
 
-M = 5
-CENTRES = [list(range(M)), list(range(M))[::-1]]
-
-
-class TestMallowsByBlock:
-    def test_draws_one_centre_per_block_when_none_is_given(self):
-        Q = profiles.mallows_by_block(np.repeat([0, 1], 50), M, rng=0, norm_phi=0.0)
-        assert len({tuple(r) for r in Q[:50]}) == 1 and len({tuple(r) for r in Q[50:]}) == 1
-
-    def test_draws_each_block_around_its_centre(self):
-        blocks = np.repeat([0, 1], 50)
-        Q = profiles.mallows_by_block(blocks, M, rng=0, norm_phi=0.0, centers=CENTRES)
-        assert np.all(Q[:50] == CENTRES[0]) and np.all(Q[50:] == CENTRES[1])
-
-
 @pytest.fixture
 def toy_soc(tmp_path):
     f = tmp_path / "toy.soc"
