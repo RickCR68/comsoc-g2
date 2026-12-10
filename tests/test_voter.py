@@ -61,17 +61,15 @@ class TestChoose:
     def test_otherwise_takes_the_first_best(self):
         assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=0) == 1
 
-    def test_counts_a_rounding_step_as_better_without_atol(self):
-        assert voter.choose(np.array([0.3, 0.1 + 0.2]), fallback=0) == 1  # 0.30000000000000004
+    def test_treats_scores_within_atol_as_equal_and_compares_strictly_without_it(self):
+        scores = np.array([0.3, 0.1 + 0.2])  # 0.30000000000000004
+        assert voter.choose(scores, fallback=0, atol=1e-12) == 0
+        assert voter.choose(scores, fallback=0) == 1
 
-    def test_treats_scores_within_atol_as_equal(self):
-        assert voter.choose(np.array([0.3, 0.1 + 0.2]), fallback=0, atol=1e-12) == 0
-
-    def test_switches_for_a_gain_above_the_threshold(self):
-        assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.4) == 2
-
-    def test_keeps_the_fallback_for_a_gain_at_the_threshold(self):
-        assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.5) == 1
+    def test_switches_only_for_a_gain_above_the_threshold(self):
+        scores = np.array([1.0, 3.0, 3.5])
+        assert voter.choose(scores, fallback=1, threshold=0.4) == 2
+        assert voter.choose(scores, fallback=1, threshold=0.5) == 1
 
 
 class TestWinShares:
@@ -140,14 +138,10 @@ class TestBestResponse:
             favourite = np.array([1.0, 0.0, 0.0])
             assert vote([], own=1, n=1, scenarios=scenarios, util=favourite, classes=borda) == 1
 
-    class TestSwitchThreshold:
+    def test_counts_the_switch_threshold_as_a_share_of_her_utility_range(self):
         # the compromise above gains her 1/3 of her utility range for certain
-
-        def test_below_her_gain_lets_her_compromise(self):
-            assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.3) == 1
-
-        def test_above_her_gain_keeps_her_ballot(self):
-            assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.34) == 0
+        assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.3) == 1
+        assert vote([2, 2, 2, 1, 1], own=0, n=6, switch_threshold=0.34) == 0
 
     class TestMemo:
         def test_reuses_the_outcomes_of_the_same_view_without_new_samples(self):
