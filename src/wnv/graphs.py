@@ -20,15 +20,10 @@ MAX_TRIES = 100
 """Attempts at a connected graph before giving up."""
 
 
-def _seed(rng: np.random.Generator) -> int:
-    """Draw an int seed for NetworkX."""
-    return int(rng.integers(2**31 - 1))
-
-
-def _connected(make: Callable[[int], nx.Graph], rng: np.random.Generator) -> nx.Graph:
+def _connected(make: Callable[[], nx.Graph]) -> nx.Graph:
     """Re-sample until connected, so every graph has exactly n voters (Tsang 2017, §2.5.1)."""
     for _ in range(MAX_TRIES):
-        G = make(_seed(rng))
+        G = make()
         if nx.is_connected(G):
             return G
     raise RuntimeError(
@@ -43,7 +38,7 @@ def _connected(make: Callable[[int], nx.Graph], rng: np.random.Generator) -> nx.
 def erdos_renyi(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
     """Erdős–Rényi G(n, p) with ``p = avg_degree / (n - 1)``."""
     p = avg_degree / (n - 1)
-    return _connected(lambda s: nx.gnp_random_graph(n, p, seed=s), rng)
+    return _connected(lambda: nx.gnp_random_graph(n, p, seed=rng))
 
 
 def watts_strogatz(
@@ -51,12 +46,12 @@ def watts_strogatz(
 ) -> nx.Graph:
     """Watts–Strogatz ring, ``avg_degree`` rounded to even, edges rewired w.p. ``rewire``."""
     k = max(2, 2 * round(avg_degree / 2))
-    return _connected(lambda s: nx.watts_strogatz_graph(n, k, rewire, seed=s), rng)
+    return _connected(lambda: nx.watts_strogatz_graph(n, k, rewire, seed=rng))
 
 
 def barabasi_albert(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
     """Barabási–Albert: each new node attaches to ``avg_degree / 2`` existing nodes."""
-    return nx.barabasi_albert_graph(n, max(1, round(avg_degree / 2)), seed=_seed(rng))
+    return nx.barabasi_albert_graph(n, max(1, round(avg_degree / 2)), seed=rng)
 
 
 def holme_kim(
@@ -64,7 +59,7 @@ def holme_kim(
 ) -> nx.Graph:
     """Holme–Kim: BA growth where each attachment closes a triangle w.p. ``triad_prob``."""
     m_edges = max(1, round(avg_degree / 2))
-    return nx.powerlaw_cluster_graph(n, m_edges, triad_prob, seed=_seed(rng))
+    return nx.powerlaw_cluster_graph(n, m_edges, triad_prob, seed=rng)
 
 
 def stochastic_block(
@@ -77,12 +72,12 @@ def stochastic_block(
     np.fill_diagonal(P, avg_degree * (1 - mixing) / (size - 1))
     P = np.clip(P, 0.0, 1.0)
     # nx.Graph(...) drops the partition attribute but keeps the node attribute "block"
-    return _connected(lambda s: nx.Graph(nx.stochastic_block_model(sizes, P.tolist(), seed=s)), rng)
+    return _connected(lambda: nx.Graph(nx.stochastic_block_model(sizes, P.tolist(), seed=rng)))
 
 
 def random_regular(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
     """Uniform random d-regular graph with ``d = round(avg_degree)``."""
-    return _connected(lambda s: nx.random_regular_graph(round(avg_degree), n, seed=s), rng)
+    return _connected(lambda: nx.random_regular_graph(round(avg_degree), n, seed=rng))
 
 
 def complete(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
