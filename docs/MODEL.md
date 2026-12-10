@@ -45,7 +45,7 @@ This file describes the current code; it changes in the same pull request as the
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | fixed | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
 | `near_ties` | `True`, `False` | `True` | fixed | T&L thesis, D code | The `tl` voter also weighs near ties (a candidate one vote short), by the thesis's formula for the election's `tie_break` (§5.1.2); `False` weighs ties only, the D code's default (`--ties=none`). The D code's own lexicographic and probabilistic modes differ from the thesis in their index conventions and are not modelled: the reference port found the same numbers within noise for all of them, and its Table 1 uses the thesis's formulas, as notebook 01 does. |
 | `include_self` | `True`, `False` | `True` | fixed | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
-| `smoothing` | ≥ 0 | 1 | fixed | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
+| `smoothing` | ≥ 0 | 1 | fixed | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. The voter's prior: towards 0 the unseen voters vote like the seen ones, towards ∞ at random. It matters: in a first look (`draft()`, 12 seeds) 4 instead of 1 raised the share of strategic voters by about 5 points and stopped half the elections at weight 1 from converging. Open. |
 | `samples` | positive integer | 100 | fixed | draft | Sampled profiles per vote. |
 | `resample` | `per_turn`, `per_information` | `per_turn` | fixed | ours | New samples at every vote, or once per view (the same information gives the same vote). With `per_turn`, near-indifferent voters flip on sampling noise: 0–50% of runs converged against 80–100% with `per_information` (10 seeds × 4 rules). Open for our experiments. |
 | `switch_threshold` | ≥ 0 | 0 | fixed | T&L (any strict gain) | Switch only for a gain above this share of her utility range. The `tl` voter compares with her truthful ballot (as the paper), ours with her current one. |
@@ -68,6 +68,7 @@ This file describes the current code; it changes in the same pull request as the
 ## Open decisions
 
 - `include_self` and `resample` for our voter in the experiments (#19).
+- `smoothing`: T&L's value, or a factor next to the weights, since it sets how much the voters' prior counts against what they observe (#19).
 - `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
 - Our voter's utility: without `gamma`, spatial voters act on −d² (the draft's γ = 2), no longer 1 − d (γ = 1, the old default, so `draft()` runs changed); findings in #20.
 - Raw or normalised φ for the draft's Mallows values (#21).
