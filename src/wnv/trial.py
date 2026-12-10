@@ -64,7 +64,9 @@ class Settings:
     """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
     so the same information always gives the same vote (``"per_information"``)."""
     tie_break: TieBreak = "lex"
-    """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
+    """How the election breaks a tie for first: ``"lex"`` (lowest index, the paper) or
+    ``"random"`` (uniformly among the tied); our voter knows it, the ``"tl"`` voter uses
+    ``ties``."""
     ties: Ties = "lex"
     """The T&L voter's tie formula (see :func:`voter.ratings`)."""
     include_self: bool = True

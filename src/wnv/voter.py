@@ -30,7 +30,9 @@ from .rules import BallotClasses
 from .ties import poll_ties
 
 Voter = Literal["tl", "sampled", "exact"]  # T&L's voter, or our best response, sampled or exact
-TieBreak = Literal["lex", "random"]  # how the election breaks ties; the voters know it
+# how the election breaks a tie for first: the lowest index, or uniformly among the tied;
+# our voter knows it, the T&L voter uses its own tie formula (`Ties`)
+TieBreak = Literal["lex", "random"]
 Ties = Literal["none", "lex", "prob", "prob_d", "lex_d"]  # the T&L voter's tie formula (`ratings`)
 
 

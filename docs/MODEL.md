@@ -34,7 +34,7 @@ This file describes the current code; it changes in the same pull request as the
 | `rule` | `plurality`, `veto`, `borda`, `copeland` | `plurality` | factor | T&L | Ballots are the rule's ballot classes (4, 4, 24, 24 for m = 4). |
 | `update` | `sequential`, `simultaneous` | `sequential` | factor | T&L | |
 | `order` | `index`, `random` | `index` | factor | T&L | Draft: random, drawn once per run. |
-| `tie_break` | `lex`, `random` | `lex` | fixed | T&L | Known to the voters. |
+| `tie_break` | `lex`, `random` | `lex` | fixed | T&L (`lex`), draft (both) | How the election breaks a tie for first: `lex` gives it to the lowest-numbered alternative (the paper), `random` to one drawn uniformly among the tied, from its own random stream so the other draws stay the same. Our voter knows it: under `random` she counts a tie as a shared chance to win. The `tl` voter uses its own tie formula (`ties`). A robustness choice, since `lex` favours alternative 0: in a first look (`draft()`, 20 paired seeds) it changed the share of strategic voters neither under plurality nor under veto. |
 | memory | (fixed) | last ballot seen of each neighbour | fixed | ours | Identical to the paper at w = 1. |
 
 ## Voter
