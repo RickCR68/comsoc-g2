@@ -42,7 +42,7 @@ def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params
         raise ValueError(f"unknown culture {culture!r}; choose from {get_args(Culture)}")
     match culture:
         case "tl_spatial":
-            return tl_spatial(n, m, rng, **params).profile
+            return from_utilities(tl_spatial(n, m, rng, **params).utilities)
         case "ic":
             return impartial_culture(n, m, rng, **params)
         case "mallows":
@@ -77,22 +77,9 @@ class Spatial:
     span: int
 
     @property
-    def distances(self) -> npt.NDArray[np.float64]:
-        """(n, m) distance from every voter to every candidate, divided by `span`."""
-        return np.abs(self.voters[:, None] - self.candidates[None, :]) / self.span
-
-    @property
     def utilities(self) -> Utilities:
         """(n, m) Tsang & Larson's utilities: minus the squared distance, in position units."""
         return -((self.voters[:, None] - self.candidates[None, :]) ** 2).astype(float)
-
-    @property
-    def profile(self) -> Profile:
-        """Each voter's ranking, nearest candidate first.
-
-        - equal distances go to the lower-numbered candidate first.
-        """
-        return np.argsort(self.distances, axis=1, kind="stable")
 
 
 def mallows(

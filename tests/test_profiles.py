@@ -103,7 +103,9 @@ class TestTlSpatial:
         assert np.array_equal(self.SP.voters, rng.integers(0, 100, size=169))
 
     def test_ranks_the_nearest_candidates_first(self):
-        assert np.array_equal(self.SP.profile, profiles.from_utilities(self.SP.utilities))
+        P = profiles.make_profile("tl_spatial", 169, 4, 7)
+        d = np.abs(self.SP.voters[:, None] - self.SP.candidates[None, :])
+        assert np.array_equal(np.take_along_axis(d, P, axis=1), np.sort(d, axis=1))
 
 
 class TestBordaUtilities:
