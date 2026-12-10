@@ -14,7 +14,7 @@ This file describes the current code; it changes in the same pull request as the
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
 | `n`, `m` | voters, alternatives | 169, 4 | fixed (n), factor (m) | T&L | Draft: 100 voters. |
-| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | factor | T&L | Voters and candidates at integer positions 0–99, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
+| `culture` | `tl_spatial`, `ic`, `mallows` | `tl_spatial` | factor | T&L | Voters and candidates at integer positions 0–99, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
 | `culture_params` | e.g. `norm_phi` | | factor | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
 
 ## Network and weights

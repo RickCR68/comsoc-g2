@@ -1,8 +1,7 @@
 """Voting profiles: the voters' true rankings, an (n, m) array, best alternative first.
 
-Cultures (:func:`make_profile`): impartial culture, Mallows (with mixtures and one centre per
-community), spatial (Euclidean, and Tsang & Larson's integer positions, :func:`tl_spatial`); real
-data from PrefLib.
+Cultures (:func:`make_profile`): impartial culture, Mallows (and one centre per community),
+Tsang & Larson's spatial integer positions (:func:`tl_spatial`); real data from PrefLib.
 """
 
 from __future__ import annotations
@@ -25,14 +24,6 @@ def impartial_culture(n: int, m: int, rng: RNGLike = None) -> Profile:
     """Each voter draws a uniformly random ranking (impartial culture, IC)."""
     rng = np.random.default_rng(rng)
     return np.argsort(rng.random((n, m)), axis=1)
-
-
-def euclidean(n: int, m: int, rng: RNGLike = None, dim: int = 1) -> Profile:
-    """Spatial model: voters and alternatives uniform on ``[0, 1]^dim``, nearest first."""
-    rng = np.random.default_rng(rng)
-    v, a = rng.random((n, dim)), rng.random((m, dim))
-    dist = np.linalg.norm(v[:, None, :] - a[None, :, :], axis=2)
-    return np.argsort(dist, axis=1, kind="stable")
 
 
 @dataclass
@@ -126,25 +117,6 @@ def mallows(
         pos[:, :i] += pos[:, :i] >= j
         pos[:, i : i + 1] = j
     return ref[np.argsort(pos, axis=1)]
-
-
-def mallows_mixture(
-    n: int,
-    m: int,
-    rng: RNGLike = None,
-    norm_phi: float | Sequence[float] = 0.5,
-    centers: Sequence[npt.ArrayLike] | None = None,
-    weights: Sequence[float] | None = None,
-    k: int = 2,
-) -> Profile:
-    """Mixture of Mallows groups (Murphy & Martin 2003); voters come out grouped, group 0 first."""
-    rng = np.random.default_rng(rng)
-    if centers is None:
-        centers = [rng.permutation(m) for _ in range(k)]
-    k = len(centers)
-    probs = np.full(k, 1 / k) if weights is None else np.asarray(weights) / np.sum(weights)
-    blocks = np.repeat(np.arange(k), rng.multinomial(n, probs))
-    return mallows_by_block(blocks, m, rng, norm_phi, centers)
 
 
 def mallows_by_block(
@@ -248,8 +220,6 @@ def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
 CULTURES: dict[str, Callable[..., Profile]] = {
     "ic": impartial_culture,
     "mallows": mallows,
-    "mallows_mixture": mallows_mixture,
-    "euclidean": euclidean,
     "tl_spatial": lambda n, m, rng=None, span=100: tl_spatial(n, m, rng, span).profile,
 }
 

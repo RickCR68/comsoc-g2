@@ -24,9 +24,8 @@ class TestCultures:
         [
             profiles.impartial_culture,
             lambda n, m, rng: profiles.mallows(n, m, rng=rng, norm_phi=0.4),
-            profiles.euclidean,
         ],
-        ids=["impartial culture", "mallows", "euclidean"],
+        ids=["impartial culture", "mallows"],
     )
     def test_return_valid_profiles_for_any_number_of_alternatives(self, draw):
         for m in [1, 2, 5, 10]:
@@ -97,13 +96,6 @@ class TestPhiFromNormPhi:
 
 M = 5
 CENTRES = [list(range(M)), list(range(M))[::-1]]
-
-
-class TestMallowsMixture:
-    def test_draws_around_each_centre(self):
-        P = profiles.mallows_mixture(400, M, rng=0, norm_phi=0.0, centers=CENTRES)
-        _is_profile(P, 400, M)
-        assert {tuple(r) for r in P} == {tuple(c) for c in CENTRES}
 
 
 class TestMallowsByBlock:
