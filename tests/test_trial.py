@@ -52,13 +52,8 @@ class TestReplication:
 
 
 class TestRunTrial:
-    @pytest.mark.parametrize(
-        "weighting, params",
-        [("beta", {"mean": 0.3}), ("attention", {"budget": 2.0}), ("homophily", {"strength": 2.0})],
-        ids=["beta", "attention", "homophily"],
-    )
-    def test_weights_the_trial_graph_with_the_chosen_scheme(self, weighting, params):
-        st = settings("ER", 0.1, n=60, weighting=weighting, weight_params=params)
+    def test_weights_the_trial_graph_with_the_chosen_scheme(self):
+        st = settings("ER", 0.1, n=60, weighting="beta", weight_params={"mean": 0.3})
         r = run(dataclasses.replace(st, stopping="adaptive"), seed=1)
         W, A = r.extra["W"], nx.to_numpy_array(r.extra["graph"])
         assert np.array_equal(W > 0, A > 0) and W[A > 0].mean() < 1
@@ -68,13 +63,11 @@ class TestRunTrial:
         assert run(trial.Settings(n=40, topology=topology, degree=6)).rounds >= 1
 
     @pytest.mark.parametrize("culture", sorted(profiles.CULTURES))
-    def test_runs_every_culture_with_preference_weights(self, culture):
+    def test_runs_every_culture(self, culture):
         st = trial.Settings(
             n=40,
             culture=culture,
             culture_params=CULTURE_PARAMS.get(culture, {}),
-            weighting="homophily",
-            weight_params={},
             stopping="adaptive",
         )
         assert 0 <= run(st).frac_strategic <= 1

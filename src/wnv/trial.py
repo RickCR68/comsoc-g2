@@ -320,8 +320,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     )
     G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     truthful_rankings = profiles.from_utilities(U)
-    by_profile = {"profile": truthful_rankings} if st.weighting in weights.NEEDS_PROFILE else {}
-    W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
+    W = weights.make_weights(st.weighting, G, rng, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
     welfare_U = _welfare_utilities(st.outcome_utility, paper_U)
