@@ -41,7 +41,7 @@ This file describes the current code; it changes in the same pull request as the
 
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
-| `voter` | `tl`, `sampled`, `exact` | `tl` | factor | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` only for few classes and small n. |
+| `voter` | `tl`, `sampled`, `exact` | `tl` | factor | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` enumerates every split of the unseen voters: plurality and veto only (Borda and Copeland allow at most 6 unseen voters), and slow beyond about 60 voters (`draft()` at n = 100: 42 s per trial, against 0.7 s sampled). Without sampling noise it is the yardstick for `samples` and `resample`: in a first look it converged in fewer rounds, with fewer strategic voters. |
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | fixed | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
 | `ties` | `none`, `lex`, `prob`, `prob_d`, `lex_d` | `lex` | factor | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default; `prob_d` and `lex_d` are its index conventions, which the reference port's Table 1 runs. |
 | `include_self` | `True`, `False` | `True` | fixed | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
