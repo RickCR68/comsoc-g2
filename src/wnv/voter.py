@@ -113,7 +113,7 @@ def best_response(
     her utility range."""
     B = classes.size
     counts = poll(seen, own, B, include_self)
-    observed = np.bincount(seen[seen >= 0], minlength=B)
+    observed = poll(seen, own, B, include_self=False)
     kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
     span = np.ptp(util)
