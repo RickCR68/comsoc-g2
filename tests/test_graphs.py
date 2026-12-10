@@ -35,6 +35,14 @@ class TestMakeGraph:
         with pytest.raises(TypeError, match="rewire"):
             build("tl_er", rewire=0.2)
 
+    def test_rejects_a_parameter_of_another_shape(self):
+        with pytest.raises(TypeError, match="mixing"):
+            build("ws", mixing=0.2)
+
+    def test_rejects_a_paper_graph_parameter_for_a_shape(self):
+        with pytest.raises(TypeError, match="attach"):
+            build("regular", attach=4)
+
 
 class TestGeneralShapes:
     @pytest.mark.parametrize("topology", get_args(graphs.Shape))

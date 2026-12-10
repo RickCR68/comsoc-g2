@@ -10,8 +10,8 @@ Two families:
     - the general shapes: networkx generators at a given mean degree, redrawn until connected.
 
 Adding a general shape:
+    - write ``name(n, avg_degree, rng, *, its parameters) -> nx.Graph``;
     - add its name to ``Shape`` and a case to ``draw_shape``;
-    - add its parameters to ``draw_shape``'s keywords;
     - put group or role labels on the nodes, as ``sbm`` does with "block";
     - add it to docs/MODEL.md.
 """
@@ -51,35 +51,33 @@ def make_graph(
     *,
     positions: npt.ArrayLike | None = None,
     span: int = 100,
-    pr: float | None = None,
-    attach: int | None = None,
-    **shape_params: Any,
+    **params: Any,
 ) -> nx.DiGraph:
     """Build a topology by name, as a directed graph (arc i -> j: i observes j).
 
-    - Tsang & Larson's graphs are drawn once, as in the D code. They take ``pr`` (tl_er,
-      tl_her) or ``attach`` (tl_ba, tl_hba), by default from ``avg_degree``; the homophilous
-      ones also the voters' 1-D ``positions`` on ``0..span-1``.
-    - The general shapes are drawn by :func:`draw_shape` with ``shape_params`` until every voter
-      is in one component (thesis §2.5.1); they ignore the other keywords.
+    - ``params``: the topology's own parameters (see ``tl_er``, ``tl_ba``, ``ws``, ``sbm``,
+      ``regular``); any other raises a TypeError.
+    - ``positions``, ``span``: the voters' 1-D positions on ``0..span-1``. Only the homophilous
+      paper graphs use them; the others ignore them, so a trial can always pass them.
     """
     rng = np.random.default_rng(rng)
     match topology:
-        case "tl_er" | "tl_her" | "tl_ba" | "tl_hba" if shape_params:
-            raise TypeError(f"topology {topology!r} takes no {sorted(shape_params)}")
+        # Tsang & Larson's graphs: one draw, as in the D code
         case "tl_er":
-            return tl_er(n, avg_degree, rng, pr)
+            return tl_er(n, avg_degree, rng, **params)
         case "tl_her" if positions is not None:
-            return tl_er(n, avg_degree, rng, pr, positions=positions, span=span)
+            return tl_er(n, avg_degree, rng, positions=positions, span=span, **params)
         case "tl_ba":
-            return tl_ba(n, avg_degree, rng, attach).to_directed()
+            return tl_ba(n, avg_degree, rng, **params).to_directed()
         case "tl_hba" if positions is not None:
-            return tl_ba(n, avg_degree, rng, attach, positions=positions, span=span).to_directed()
+            G = tl_ba(n, avg_degree, rng, positions=positions, span=span, **params)
+            return G.to_directed()
         case "tl_her" | "tl_hba":
             raise ValueError(f"topology {topology!r} needs the voters' positions")
+        # the general shapes: redrawn until every voter is in one component (thesis §2.5.1)
         case _:
             for _ in range(MAX_TRIES):
-                G = draw_shape(topology, n, avg_degree, rng, **shape_params)
+                G = draw_shape(topology, n, avg_degree, rng, **params)
                 if nx.is_connected(G):
                     return G.to_directed()
             raise RuntimeError(
@@ -88,36 +86,41 @@ def make_graph(
 
 
 def draw_shape(
-    shape: Shape,
-    n: int,
-    avg_degree: float,
-    rng: np.random.Generator,
-    *,
-    rewire: float = 0.1,
-    blocks: int = 2,
-    mixing: float = 0.1,
+    shape: Shape, n: int, avg_degree: float, rng: np.random.Generator, **params: Any
 ) -> nx.Graph:
-    """One undirected draw of a general shape at mean degree ``avg_degree``:
-
-    - ``ws``: Watts–Strogatz ring, ``avg_degree`` rounded to even, each link rewired with
-      probability ``rewire``;
-    - ``sbm``: stochastic block model with ``blocks`` equal communities, labelled in the node
-      attribute "block", and a share ``mixing`` of links between them;
-    - ``regular``: every voter has degree ``round(avg_degree)``.
-    """
+    """One undirected draw of a general shape, with its own ``params``."""
     match shape:
         case "ws":
-            return nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
+            return ws(n, avg_degree, rng, **params)
         case "sbm":
-            size = n / blocks
-            p_in = min(1.0, avg_degree * (1 - mixing) / (size - 1))
-            p_out = min(1.0, avg_degree * mixing / (n - size))
-            sizes = [len(b) for b in np.array_split(range(n), blocks)]
-            return nx.random_partition_graph(sizes, p_in, p_out, seed=rng)
+            return sbm(n, avg_degree, rng, **params)
         case "regular":
-            return nx.random_regular_graph(round(avg_degree), n, seed=rng)
+            return regular(n, avg_degree, rng, **params)
         case _:
             assert_never(shape)
+
+
+def ws(n: int, avg_degree: float, rng: np.random.Generator, *, rewire: float = 0.1) -> nx.Graph:
+    """Watts–Strogatz ring with ``avg_degree`` rounded to even; each link is rewired with
+    probability ``rewire``."""
+    return nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
+
+
+def sbm(
+    n: int, avg_degree: float, rng: np.random.Generator, *, blocks: int = 2, mixing: float = 0.1
+) -> nx.Graph:
+    """Stochastic block model: ``blocks`` equal communities, labelled in the node attribute
+    "block", with a share ``mixing`` of the links between them."""
+    size = n / blocks
+    p_in = min(1.0, avg_degree * (1 - mixing) / (size - 1))
+    p_out = min(1.0, avg_degree * mixing / (n - size))
+    sizes = [len(b) for b in np.array_split(range(n), blocks)]
+    return nx.random_partition_graph(sizes, p_in, p_out, seed=rng)
+
+
+def regular(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
+    """Random graph in which every voter has degree ``round(avg_degree)``."""
+    return nx.random_regular_graph(round(avg_degree), n, seed=rng)
 
 
 def tl_er(
