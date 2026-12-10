@@ -42,17 +42,6 @@ class TestSymmetry:
         assert not np.allclose(W, W.T)
 
 
-class TestReciprocity:
-    def test_is_undefined_for_constant_weights(self, G):
-        assert np.isnan(weights.reciprocity(weights.constant(G, p=0.5)))
-
-    def test_is_one_for_symmetric_weights(self, G):
-        assert weights.reciprocity(weights.beta(G, rng=0)) == pytest.approx(1.0)
-
-    def test_is_about_zero_for_independent_weights(self, G):
-        assert abs(weights.reciprocity(weights.beta(G, rng=0, symmetric=False))) < 0.1
-
-
 class TestBeta:
     def test_rejects_a_mean_outside_zero_and_one(self, G):
         with pytest.raises(ValueError, match="mean"):
@@ -88,15 +77,3 @@ class TestPaperGraphs:
     def test_with_weight_one_are_the_unweighted_model(self):
         D = graphs.make_graph("tl_ba", 100, 8, rng=0)
         assert np.array_equal(weights.constant(D, p=1.0), nx.to_numpy_array(D))
-
-
-class TestDescribe:
-    @pytest.fixture
-    def summary(self, G):
-        return weights.describe(weights.constant(G, p=0.5))  # mean degree 8
-
-    def test_gives_the_mean_weight_and_the_expected_observations_per_round(self, summary):
-        assert summary["mean_weight"] == 0.5 and summary["expected_observations"] == 4.0
-
-    def test_gives_no_spread_or_asymmetry_for_constant_weights(self, summary):
-        assert summary["weight_cv"] == 0.0 and summary["mean_asymmetry"] == 0.0

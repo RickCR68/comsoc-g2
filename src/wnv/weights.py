@@ -74,27 +74,3 @@ def make_weights(scheme: str, G: nx.Graph, rng: RNGLike = None, **params: Any) -
     if scheme not in SCHEMES:
         raise ValueError(f"unknown weight scheme {scheme!r}; choose from {sorted(SCHEMES)}")
     return SCHEMES[scheme](G, rng, **params)
-
-
-def describe(W: WeightMatrix) -> dict[str, float]:
-    """Mean, spread, asymmetry, reciprocity and expected observations per round."""
-    mask = W > 0
-    w = W[mask]
-    return {
-        "mean_weight": float(w.mean()),
-        "weight_cv": float(w.std() / w.mean()),
-        "mean_asymmetry": float(np.abs(W - W.T)[mask].mean()),  # 0 for symmetric weights
-        "reciprocity": reciprocity(W),
-        "expected_observations": float(W.sum(axis=1).mean()),  # per voter per round
-    }
-
-
-def reciprocity(W: WeightMatrix) -> float:
-    """Correlation of ``w_ij`` and ``w_ji`` over edges; 1 means symmetric."""
-    i, j = np.nonzero(np.triu(W + W.T, k=1))
-    # count both orientations of every edge, so the result does not depend on node labels
-    a = np.concatenate([W[i, j], W[j, i]])
-    b = np.concatenate([W[j, i], W[i, j]])
-    if a.std() == 0 or b.std() == 0:
-        return float("nan")
-    return float(np.corrcoef(a, b)[0, 1])
