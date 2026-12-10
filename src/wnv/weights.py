@@ -18,7 +18,6 @@ from typing import Any, Literal, assert_never
 
 import networkx as nx
 import numpy as np
-import numpy.typing as npt
 
 from .types import RNGLike, WeightMatrix
 
@@ -47,34 +46,27 @@ def constant(G: nx.Graph, p: float = 1.0) -> WeightMatrix:
 
 
 def beta(
-    G: nx.Graph,
+    G: nx.DiGraph,
     rng: RNGLike = None,
     mean: float = 0.5,
     concentration: float = 4.0,
     symmetric: bool = True,
 ) -> WeightMatrix:
-    """I.i.d. Beta weights with mean ``mean``; higher ``concentration`` means more equal weights."""
+    """Beta weights with mean ``mean``; higher ``concentration`` means more equal weights.
+
+    - one draw per arc; with ``symmetric``, reciprocal arcs both take the draw of the i < j arc;
+    - a draw below ``W_MIN`` is raised to it, so no arc is lost.
+    """
+    if not G.is_directed():
+        raise ValueError("beta needs a directed graph, as graphs.make_graph returns")
     if not 0 < mean < 1 or concentration <= 0:
         raise ValueError("need 0 < mean < 1 and concentration > 0")
     a, b = mean * concentration, (1 - mean) * concentration
-    values = np.random.default_rng(rng).beta(a, b, size=len(_arcs(G)))
-    return _on_arcs(G, values, symmetric)
-
-
-def _arcs(G: nx.Graph) -> npt.NDArray[np.int_]:
-    """Arcs as an ``(E, 2)`` array of (observer, observed); an undirected edge counts twice."""
-    D = G if G.is_directed() else G.to_directed()
-    return np.array(D.edges(), dtype=int).reshape(-1, 2)
-
-
-def _on_arcs(G: nx.Graph, values: npt.ArrayLike, symmetric: bool = False) -> WeightMatrix:
-    """Put ``values`` (one per arc, in (0, 1]) on the arcs; ``symmetric`` ties reciprocal arcs."""
-    values = np.asarray(values, float)
-    a = _arcs(G)
+    i, j = np.array(G.edges(), dtype=int).reshape(-1, 2).T
     n = G.number_of_nodes()
     W = np.zeros((n, n))
-    W[a[:, 0], a[:, 1]] = np.maximum(values, W_MIN)
-    if symmetric:  # where both directions exist, both take the value of the i < j arc
+    W[i, j] = np.maximum(np.random.default_rng(rng).beta(a, b, size=len(i)), W_MIN)
+    if symmetric:
         upper = np.triu(W)
         W = np.where((W > 0) & (W.T > 0), upper + upper.T, W)
     return W

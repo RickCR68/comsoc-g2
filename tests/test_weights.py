@@ -38,6 +38,10 @@ class TestConstant:
 
 
 class TestBeta:
+    def test_rejects_an_undirected_graph(self):
+        with pytest.raises(ValueError, match="directed"):
+            weights.beta(nx.cycle_graph(5))
+
     def test_rejects_a_mean_outside_zero_and_one(self, G):
         with pytest.raises(ValueError, match="mean"):
             weights.beta(G, mean=1.0)
