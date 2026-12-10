@@ -91,10 +91,12 @@ def make_graph(
             # the general shapes: redrawn until every voter is in one component (thesis §2.5.1)
             case "ws":  # Watts–Strogatz ring with avg_degree rounded to even
                 G = nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
-            case "sbm":  # stochastic block model with equal communities
-                sizes, P = sbm_blocks(n, avg_degree, blocks, mixing)
-                # nx.Graph(...) drops the partition attribute but keeps the node attribute "block"
-                G = nx.Graph(nx.stochastic_block_model(sizes, P, seed=rng))
+            case "sbm":  # stochastic block model: equal communities, labelled in "block"
+                size = n / blocks
+                p_in = min(1.0, avg_degree * (1 - mixing) / (size - 1))
+                p_out = min(1.0, avg_degree * mixing / (n - size))
+                sizes = [len(b) for b in np.array_split(range(n), blocks)]
+                G = nx.random_partition_graph(sizes, p_in, p_out, seed=rng)
             case "regular":  # random graph where every voter has degree round(avg_degree)
                 G = nx.random_regular_graph(round(avg_degree), n, seed=rng)
             case _:
@@ -104,18 +106,6 @@ def make_graph(
     raise RuntimeError(
         f"no connected {topology} graph after {MAX_TRIES} tries; increase avg_degree"
     )
-
-
-def sbm_blocks(
-    n: int, avg_degree: float, blocks: int, mixing: float
-) -> tuple[list[int], list[list[float]]]:
-    """Sizes and link probabilities of ``blocks`` equal communities with mean degree
-    ``avg_degree``, a share ``mixing`` of whose links leave the community."""
-    sizes = [n // blocks + (1 if b < n % blocks else 0) for b in range(blocks)]
-    size = n / blocks
-    P = np.full((blocks, blocks), avg_degree * mixing / (n - size))
-    np.fill_diagonal(P, avg_degree * (1 - mixing) / (size - 1))
-    return sizes, np.clip(P, 0.0, 1.0).tolist()
 
 
 def describe(G: nx.Graph, max_nodes_for_paths: int = 2000) -> dict[str, float]:

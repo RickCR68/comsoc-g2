@@ -61,13 +61,6 @@ class TestGeneralShapes:
         assert between == pytest.approx(mixing, abs=0.04)
 
 
-class TestSbmBlocks:
-    def test_give_every_voter_the_target_mean_degree(self):
-        sizes, P = graphs.sbm_blocks(120, 8, 3, 0.2)
-        expected = np.array(P) @ sizes - np.diag(P)  # links to every other voter
-        assert sum(sizes) == 120 and expected == pytest.approx(8)
-
-
 class TestPaperGraphs:
     @pytest.mark.parametrize("topology", graphs.PAPER)
     def test_have_the_papers_mean_out_degree(self, topology):
