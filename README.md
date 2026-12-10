@@ -102,7 +102,7 @@ Run them before pushing changes to the model; to add one, drop a `test_*.py` fil
 - [x] Our best-response voter (sampled and exact)
 - [x] Sensitivity analysis (a baseline study)
 - [ ] The draft's network shapes and visibility weights
-- [ ] Convergence and replay measures
+- [x] Convergence and replay measures (cycle detection to come)
 - [ ] Experiments and report
 
 ## Odds and ends
