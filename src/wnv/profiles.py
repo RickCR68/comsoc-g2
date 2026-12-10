@@ -100,11 +100,10 @@ def mallows(
 ) -> Profile:
     """Mallows rankings around ``center``; give ``phi`` or ``norm_phi`` (Doignon et al. 2004)."""
     rng = np.random.default_rng(rng)
-    if (phi is None) == (norm_phi is None):
-        raise ValueError("give exactly one of phi or norm_phi")
-    if norm_phi is not None:
+    if norm_phi is not None and phi is None:
         phi = phi_from_norm_phi(norm_phi, m)
-    assert phi is not None
+    elif phi is None or norm_phi is not None:
+        raise ValueError("give exactly one of phi or norm_phi")
     if not 0.0 <= phi <= 1.0:
         raise ValueError("phi must be in [0, 1]")
     ref = np.arange(m) if center is None else np.asarray(center, dtype=int)
