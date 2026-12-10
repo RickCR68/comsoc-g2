@@ -25,6 +25,7 @@ This file describes the current code; it changes in the same pull request as the
 | `degree`, `graph_params` | mean degree; exact generator parameters | 8, none | factor | T&L | Without `graph_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
 | connectivity | (fixed) | general shapes: redrawn until connected; `tl_*`: drawn once | fixed | T&L thesis, D code | The general shapes have all n voters in one component (thesis §2.5.1); the `tl_*` graphs are drawn once, as in the D code, so they may be disconnected. |
 | `weighting`, `weight_params` | `constant`, `beta` | `constant`, p = 1 | factor | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. |
+| `symmetric` (in `weight_params` of `beta`) | `True`, `False` | `True` | fixed | ours | Reciprocal arcs share one draw; `False` draws each direction on its own. Team decision (30 Nov): measure both. It matters only with reciprocal links and unequal weights (WS, BA); the paper's ER has few reciprocal arcs. Open. |
 
 ## Election
 
@@ -71,4 +72,5 @@ This file describes the current code; it changes in the same pull request as the
 - `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
 - Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22).
+- Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).
 - Visibility (for asymmetric weights) and the parameters of the draft's five shapes (#23).
