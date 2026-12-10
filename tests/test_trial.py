@@ -8,6 +8,7 @@ the paper's Table 1, so equality here carries the replication over to wnv.
 import dataclasses
 import json
 from pathlib import Path
+from typing import get_args
 
 import networkx as nx
 import numpy as np
@@ -62,7 +63,7 @@ class TestRunTrial:
         W, A = r.extra["W"], nx.to_numpy_array(r.extra["graph"])
         assert np.array_equal(W > 0, A > 0) and W[A > 0].mean() < 1
 
-    @pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
+    @pytest.mark.parametrize("topology", get_args(graphs.Topology))
     def test_runs_every_topology_with_default_parameters(self, topology):
         assert run(trial.Settings(n=40, topology=topology, degree=6)).rounds >= 1
 
@@ -84,7 +85,7 @@ class TestRunTrial:
             r.winner_final = 0
 
     def test_needs_the_spatial_culture_for_homophilous_paper_graphs(self):
-        with pytest.raises(ValueError, match="spatial"):
+        with pytest.raises(ValueError, match="positions"):
             run(trial.Settings(n=40, culture="ic", topology="tl_her"))
 
     class TestWithAnOrdinalCulture:

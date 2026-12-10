@@ -7,83 +7,13 @@ Tsang's D code with the same random-number order.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from typing import Literal, assert_never
 
 import networkx as nx
 import numpy as np
 import numpy.typing as npt
 
 from .types import RNGLike
-
-MAX_TRIES = 100
-"""Attempts at a connected graph before giving up."""
-
-
-def _connected(make: Callable[[], nx.Graph]) -> nx.Graph:
-    """Re-sample until connected, so every graph has exactly n voters (Tsang 2017, §2.5.1)."""
-    for _ in range(MAX_TRIES):
-        G = make()
-        if nx.is_connected(G):
-            return G
-    raise RuntimeError(
-        f"no connected graph after {MAX_TRIES} tries; increase avg_degree "
-        "(ER needs roughly avg_degree > ln n)"
-    )
-
-
-# ------------------------------------------------------------------- general shapes
-
-
-def erdos_renyi(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Erdős–Rényi G(n, p) with ``p = avg_degree / (n - 1)``."""
-    p = avg_degree / (n - 1)
-    return _connected(lambda: nx.gnp_random_graph(n, p, seed=rng))
-
-
-def watts_strogatz(
-    n: int, avg_degree: float, rng: np.random.Generator, rewire: float = 0.1
-) -> nx.Graph:
-    """Watts–Strogatz ring, ``avg_degree`` rounded to even, edges rewired w.p. ``rewire``."""
-    k = max(2, 2 * round(avg_degree / 2))
-    return _connected(lambda: nx.watts_strogatz_graph(n, k, rewire, seed=rng))
-
-
-def barabasi_albert(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Barabási–Albert: each new node attaches to ``avg_degree / 2`` existing nodes."""
-    return nx.barabasi_albert_graph(n, max(1, round(avg_degree / 2)), seed=rng)
-
-
-def holme_kim(
-    n: int, avg_degree: float, rng: np.random.Generator, triad_prob: float = 0.5
-) -> nx.Graph:
-    """Holme–Kim: BA growth where each attachment closes a triangle w.p. ``triad_prob``."""
-    m_edges = max(1, round(avg_degree / 2))
-    return nx.powerlaw_cluster_graph(n, m_edges, triad_prob, seed=rng)
-
-
-def stochastic_block(
-    n: int, avg_degree: float, rng: np.random.Generator, blocks: int = 2, mixing: float = 0.1
-) -> nx.Graph:
-    """SBM with equal communities; ``mixing`` is the share of edges leaving a community."""
-    sizes = [n // blocks + (1 if b < n % blocks else 0) for b in range(blocks)]
-    size = n / blocks
-    P = np.full((blocks, blocks), avg_degree * mixing / (n - size))
-    np.fill_diagonal(P, avg_degree * (1 - mixing) / (size - 1))
-    P = np.clip(P, 0.0, 1.0)
-    # nx.Graph(...) drops the partition attribute but keeps the node attribute "block"
-    return _connected(lambda: nx.Graph(nx.stochastic_block_model(sizes, P.tolist(), seed=rng)))
-
-
-def random_regular(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Uniform random d-regular graph with ``d = round(avg_degree)``."""
-    return _connected(lambda: nx.random_regular_graph(round(avg_degree), n, seed=rng))
-
-
-def complete(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Complete graph; ``avg_degree`` is ignored."""
-    return nx.complete_graph(n)
-
 
 # ------------------------------------------------- Tsang & Larson (2016) graphs
 
@@ -212,35 +142,106 @@ PAPER_PARAMS: dict[str, dict[int, dict[str, float]]] = {
 # ------------------------------------------------------------------- building
 
 
-TOPOLOGIES: dict[str, Callable[..., nx.Graph]] = {
-    "er": erdos_renyi,
-    "ws": watts_strogatz,
-    "ba": barabasi_albert,
-    "holme_kim": holme_kim,
-    "sbm": stochastic_block,
-    "regular": random_regular,
-    "complete": complete,
-    "tl_er": tl_er,
-    "tl_her": tl_her,
-    "tl_ba": tl_ba,
-    "tl_hba": tl_hba,
-}
-GENERAL = ("er", "ws", "ba", "holme_kim", "sbm", "regular", "complete")
-"""The general shapes."""
-PAPER = ("tl_er", "tl_her", "tl_ba", "tl_hba")
-"""Tsang & Larson's graphs."""
-NEEDS_POSITIONS = ("tl_her", "tl_hba")
-"""Topologies that take the voters' 1-D ``positions`` (homophily)."""
+Topology = Literal[
+    "tl_er",
+    "tl_her",
+    "tl_ba",
+    "tl_hba",
+    "er",
+    "ws",
+    "ba",
+    "holme_kim",
+    "sbm",
+    "regular",
+    "complete",
+]
+GENERAL: tuple[Topology, ...] = ("er", "ws", "ba", "holme_kim", "sbm", "regular", "complete")
+"""The general shapes, redrawn until connected."""
+PAPER: tuple[Topology, ...] = ("tl_er", "tl_her", "tl_ba", "tl_hba")
+"""Tsang & Larson's graphs, drawn once as in the D code, so they may be disconnected."""
+MAX_TRIES = 100
+"""Attempts at a connected graph before giving up."""
 
 
 def make_graph(
-    topology: str, n: int, avg_degree: float, rng: RNGLike = None, **params: Any
+    topology: Topology,
+    n: int,
+    avg_degree: float,
+    rng: RNGLike = None,
+    *,
+    positions: npt.ArrayLike | None = None,
+    span: int = 100,
+    pr: float | None = None,
+    attach: int | None = None,
+    rewire: float = 0.1,
+    triad_prob: float = 0.5,
+    blocks: int = 2,
+    mixing: float = 0.1,
 ) -> nx.DiGraph:
-    """Build a topology by name, as a directed graph (arc i -> j: i observes j)."""
-    if topology not in TOPOLOGIES:
-        raise ValueError(f"unknown topology {topology!r}; choose from {sorted(TOPOLOGIES)}")
-    G = TOPOLOGIES[topology](n, avg_degree, np.random.default_rng(rng), **params)
-    return G if G.is_directed() else G.to_directed()
+    """Build a topology by name, as a directed graph (arc i -> j: i observes j).
+
+    Keywords, each for the topologies named:
+    - ``positions``, ``span``: the voters' 1-D positions on ``0..span-1`` (tl_her, tl_hba);
+    - ``pr``: arc probability, by default from ``avg_degree`` (tl_er, tl_her);
+    - ``attach``: links of each new voter, by default ``avg_degree / 2`` (tl_ba, tl_hba);
+    - ``rewire``: chance that a link is rewired (ws);
+    - ``triad_prob``: chance that a link closes a triangle (holme_kim);
+    - ``blocks``, ``mixing``: number of communities, share of links between them (sbm).
+    """
+    rng = np.random.default_rng(rng)
+    for _ in range(MAX_TRIES):
+        match topology:
+            # Tsang & Larson's graphs: one draw, as in the D code
+            case "tl_er":
+                return tl_er(n, avg_degree, rng, pr)
+            case "tl_her" if positions is not None:
+                return tl_her(n, avg_degree, rng, positions=positions, pr=pr, span=span)
+            case "tl_ba":
+                return tl_ba(n, avg_degree, rng, attach).to_directed()
+            case "tl_hba" if positions is not None:
+                G = tl_hba(n, avg_degree, rng, positions=positions, attach=attach, span=span)
+                return G.to_directed()
+            case "tl_her" | "tl_hba":
+                raise ValueError(f"topology {topology!r} needs the voters' positions")
+            # the general shapes: redrawn until every voter is in one component (thesis §2.5.1)
+            case "er":  # Erdős–Rényi G(n, p) with p = avg_degree / (n - 1)
+                G = nx.gnp_random_graph(n, avg_degree / (n - 1), seed=rng)
+            case "ws":  # Watts–Strogatz ring with avg_degree rounded to even
+                G = nx.watts_strogatz_graph(n, max(2, 2 * round(avg_degree / 2)), rewire, seed=rng)
+            case "ba":  # Barabási–Albert: each new voter links to avg_degree / 2 others
+                G = nx.barabasi_albert_graph(n, max(1, round(avg_degree / 2)), seed=rng)
+            case "holme_kim":  # Barabási–Albert where links close triangles
+                G = nx.powerlaw_cluster_graph(
+                    n, max(1, round(avg_degree / 2)), triad_prob, seed=rng
+                )
+            case "sbm":  # stochastic block model with equal communities
+                sizes, P = sbm_blocks(n, avg_degree, blocks, mixing)
+                # nx.Graph(...) drops the partition attribute but keeps the node attribute "block"
+                G = nx.Graph(nx.stochastic_block_model(sizes, P, seed=rng))
+            case "regular":  # random graph where every voter has degree round(avg_degree)
+                G = nx.random_regular_graph(round(avg_degree), n, seed=rng)
+            case "complete":  # avg_degree is ignored
+                G = nx.complete_graph(n)
+            case _:
+                assert_never(topology)
+        if nx.is_connected(G):
+            return G.to_directed()
+    raise RuntimeError(
+        f"no connected {topology} graph after {MAX_TRIES} tries; increase avg_degree "
+        "(ER needs roughly avg_degree > ln n)"
+    )
+
+
+def sbm_blocks(
+    n: int, avg_degree: float, blocks: int, mixing: float
+) -> tuple[list[int], list[list[float]]]:
+    """Sizes and link probabilities of ``blocks`` equal communities with mean degree
+    ``avg_degree``, a share ``mixing`` of whose links leave the community."""
+    sizes = [n // blocks + (1 if b < n % blocks else 0) for b in range(blocks)]
+    size = n / blocks
+    P = np.full((blocks, blocks), avg_degree * mixing / (n - size))
+    np.fill_diagonal(P, avg_degree * (1 - mixing) / (size - 1))
+    return sizes, np.clip(P, 0.0, 1.0).tolist()
 
 
 def describe(G: nx.Graph, max_nodes_for_paths: int = 2000) -> dict[str, float]:

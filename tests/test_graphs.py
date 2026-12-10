@@ -1,3 +1,5 @@
+from typing import get_args
+
 import networkx as nx
 import numpy as np
 import pytest
@@ -15,7 +17,7 @@ def build(topology, n=N, k=K, rng=1, **params):
 
 
 class TestMakeGraph:
-    @pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
+    @pytest.mark.parametrize("topology", get_args(graphs.Topology))
     def test_gives_a_directed_graph_on_n_nodes_for_every_topology(self, topology):
         G = build(topology)
         assert G.is_directed()
@@ -26,7 +28,7 @@ class TestMakeGraph:
         assert set(build("ba", rng=42).edges) == set(build("ba", rng=42).edges)
 
     def test_rejects_an_unknown_topology(self):
-        with pytest.raises(ValueError, match="unknown topology"):
+        with pytest.raises(AssertionError, match="nope"):
             graphs.make_graph("nope", 10, 2)
 
 
@@ -64,6 +66,13 @@ class TestGeneralShapes:
         assert ba["degree_cv"] > 2 * er["degree_cv"]
 
 
+class TestSbmBlocks:
+    def test_give_every_voter_the_target_mean_degree(self):
+        sizes, P = graphs.sbm_blocks(120, 8, 3, 0.2)
+        expected = np.array(P) @ sizes - np.diag(P)  # links to every other voter
+        assert sum(sizes) == 120 and expected == pytest.approx(8)
+
+
 class TestPaperGraphs:
     @pytest.mark.parametrize("topology", graphs.PAPER)
     def test_have_the_papers_mean_out_degree(self, topology):
@@ -90,5 +99,5 @@ class TestPaperGraphs:
         assert np.mean(linked) < np.mean(all_pairs)
 
     def test_need_positions_when_homophilous(self):
-        with pytest.raises(TypeError, match="positions"):
+        with pytest.raises(ValueError, match="positions"):
             graphs.make_graph("tl_hba", 50, 8, rng=0)

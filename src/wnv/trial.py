@@ -11,7 +11,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Collection
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 
@@ -41,7 +41,7 @@ class Settings:
     culture_params: dict[str, Any] = field(default_factory=dict)
     rule: str = "plurality"
     """Voting rule of the election (``rules.RULES``); ballots are its ballot classes."""
-    topology: str = "tl_er"
+    topology: graphs.Topology = "tl_er"
     degree: float = 8
     graph_params: dict[str, Any] = field(default_factory=dict)
     """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
@@ -230,7 +230,7 @@ def _vote_function(setup: _Setup, rng: np.random.Generator) -> election.Vote:
 OPTIONS: dict[str, Collection[str]] = {
     "culture": profiles.CULTURES,
     "rule": rules.RULES,
-    "topology": graphs.TOPOLOGIES,
+    "topology": get_args(graphs.Topology),
     "weighting": weights.SCHEMES,
     "update": ("sequential", "simultaneous"),
     "order": ("index", "random"),
@@ -315,11 +315,9 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     paper_U, distances, spatial = _electorate(st, rng)
     U = paper_U if st.voter == "tl" else profiles.utilities(distances, st.gamma)
-    by_position = {}
-    if st.topology in graphs.NEEDS_POSITIONS:
-        if spatial is None:
-            raise ValueError(f"topology {st.topology!r} needs the spatial culture's positions")
-        by_position = {"positions": spatial.voters, "span": spatial.span}
+    by_position: dict[str, Any] = (
+        {} if spatial is None else {"positions": spatial.voters, "span": spatial.span}
+    )
     G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     truthful_rankings = profiles.from_utilities(U)
     by_profile = {"profile": truthful_rankings} if st.weighting in weights.NEEDS_PROFILE else {}

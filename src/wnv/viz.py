@@ -130,7 +130,10 @@ def draw_network(
 
 
 def topology_gallery(
-    n: int = 60, avg_degree: float = 4, topologies: Sequence[str] | None = None, seed: int = 0
+    n: int = 60,
+    avg_degree: float = 4,
+    topologies: Sequence[graphs.Topology] | None = None,
+    seed: int = 0,
 ) -> Figure:
     """Draw every topology at the same size and mean degree."""
     names = list(topologies or [t for t in graphs.GENERAL if t != "complete"])
