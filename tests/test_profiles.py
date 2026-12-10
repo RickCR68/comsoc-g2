@@ -12,10 +12,11 @@ def _is_profile(P, n, m):
     assert np.all(np.sort(P, axis=1) == np.arange(m)), "every row must be a permutation"
 
 
-def _kt_to(P, center):
-    stacked = np.vstack([np.asarray(center)[None, :], P])
-    pairs = np.column_stack([np.zeros(len(P), int), np.arange(1, len(P) + 1)])
-    return profiles.kendall_tau_pairs(stacked, pairs)
+def kendall_tau_to(P, centre):
+    """Kendall-tau distance from each ranking in `P` to `centre`."""
+    pos = profiles.positions(P)[:, centre]  # where each voter puts the centre's 1st, 2nd, ... item
+    i, j = np.triu_indices(P.shape[1], 1)
+    return (pos[:, i] > pos[:, j]).sum(axis=1)  # pairs the voter orders against the centre
 
 
 class TestCultures:
@@ -55,7 +56,7 @@ class TestMallows:
         center = np.array([1, 3, 0, 2])
         P = profiles.mallows(n, m, rng=1, phi=phi, center=center)
         perms = np.array(list(itertools.permutations(range(m))))
-        pmf = phi ** _kt_to(perms, center).astype(float)
+        pmf = phi ** kendall_tau_to(perms, center).astype(float)
         pmf /= pmf.sum()
         counts = Counter(map(tuple, P))
         emp = np.array([counts[tuple(p)] / n for p in perms])
@@ -65,7 +66,7 @@ class TestMallows:
     @pytest.mark.parametrize("norm_phi", [0.1, 0.5, 0.9])
     def test_with_norm_phi_gives_the_intended_expected_distance(self, m, norm_phi):
         P = profiles.mallows(20_000, m, rng=2, norm_phi=norm_phi)
-        observed = _kt_to(P, np.arange(m)).mean()
+        observed = kendall_tau_to(P, np.arange(m)).mean()
         assert observed == pytest.approx(norm_phi * m * (m - 1) / 4, rel=0.05)
 
     def test_needs_a_dispersion(self):
@@ -158,13 +159,6 @@ class TestRestrict:
     def test_keeps_the_order_of_the_chosen_alternatives(self):
         P = np.array([[3, 0, 2, 1], [1, 2, 3, 0]])
         assert profiles.restrict(P, [1, 3]).tolist() == [[1, 0], [0, 1]]
-
-
-class TestKendallTauPairs:
-    def test_counts_the_swaps_between_two_rankings(self):
-        prof = np.array([[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]])
-        d = profiles.kendall_tau_pairs(prof, np.array([[0, 1], [0, 2], [0, 0]]))
-        assert d.tolist() == [6, 1, 0]
 
 
 class TestFromUtilities:

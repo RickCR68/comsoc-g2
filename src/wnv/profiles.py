@@ -193,15 +193,6 @@ def restrict(profile: Profile, alternatives: Sequence[int]) -> Profile:
 # ------------------------------------------------------------------- utilities
 
 
-def kendall_tau_pairs(profile: Profile, pairs: npt.NDArray[np.int_]) -> npt.NDArray[np.int_]:
-    """Kendall-tau distance between the rankings of each voter pair."""
-    pos = positions(profile)
-    pi, pj = pos[pairs[:, 0]], pos[pairs[:, 1]]  # (E, m)
-    si = np.sign(pi[:, :, None] - pi[:, None, :])
-    sj = np.sign(pj[:, :, None] - pj[:, None, :])
-    return ((si * sj) < 0).sum(axis=(1, 2)) // 2
-
-
 def from_utilities(U: npt.NDArray[np.float64]) -> Profile:
     """Rankings by decreasing utility; equal utilities go to the lower index first."""
     return np.argsort(-U, axis=1, kind="stable")
