@@ -377,3 +377,10 @@ class TestBaseline:
     def test_runs(self):
         st = trial.baseline(n=30, samples=10)
         assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+
+    def test_keeps_its_random_draws(self):
+        # the voter, the turn order and random tie-breaking each draw from a child stream
+        st = trial.baseline(n=40, samples=20, tie_break="random")
+        r = run(st, seed=2026)
+        assert (r.rounds, r.updates, r.strategic_changes, r.last_change) == (23, 13, 12, 3)
+        assert r.extra["history"].sum() == 1703
