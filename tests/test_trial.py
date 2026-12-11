@@ -345,20 +345,22 @@ class TestSettings:
         assert (st.rule, st.voter) == ("veto", "sampled")
 
 
-class TestDraft:
-    def test_is_the_draft_setup(self):
-        st = trial.draft()
-        assert (st.n, st.degree, st.weight_params, st.voter, st.order) == (
+class TestBaseline:
+    def test_is_our_main_setup(self):
+        st = trial.baseline()
+        assert (st.n, st.degree, st.weight_params, st.voter, st.resample, st.order) == (
             100,
             6,
             {"p": 0.5},
             "sampled",
+            "per_information",
             "random",
         )
+        assert (st.stopping, st.quiet_rounds, st.max_rounds) == ("paper", 20, 300)
 
     def test_takes_changes_to_any_field(self):
-        assert trial.draft(rule="borda", n=40).rule == "borda"
+        assert trial.baseline(rule="borda", n=40).rule == "borda"
 
-    def test_runs_with_per_information_samples(self):
-        st = trial.draft(n=30, samples=10, resample="per_information")
+    def test_runs(self):
+        st = trial.baseline(n=30, samples=10)
         assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1

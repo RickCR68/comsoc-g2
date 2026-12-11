@@ -99,18 +99,20 @@ class Settings:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
 
 
-def draft(**changes: Any) -> Settings:
-    """The draft paper's setup, with ``changes`` to any field: 100 voters on a small-world graph
-    with 600 links, every weight 0.5, our sampled best response, a random turn order, and
-    adaptive stopping (the draft stops after "a specified number" of quiet rounds)."""
+def baseline(**changes: Any) -> Settings:
+    """Our model's main setup, with ``changes`` to any field: 100 voters on a small-world graph
+    with 600 links, every weight 0.5, our sampled best response reusing its samples per view,
+    a random turn order, and a stop after 20 rounds in a row without changes (at most 300)."""
     setup: dict[str, Any] = {
         "n": 100,
         "topology": "ws",
         "degree": 6,
         "weight_params": {"p": 0.5},
         "voter": "sampled",
+        "resample": "per_information",
         "order": "random",
-        "stopping": "adaptive",
+        "quiet_rounds": 20,
+        "max_rounds": 300,
     }
     return Settings(**(setup | changes))
 
