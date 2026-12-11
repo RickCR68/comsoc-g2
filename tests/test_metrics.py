@@ -47,8 +47,8 @@ class TestPriceOfStability:
         assert metrics.price_of_stability(U, 0) == 2.5 / 1.5
 
 
-CYCLE = profiles.borda_utilities(np.array([[0, 1, 2], [1, 2, 0], [2, 0, 1]]))
-SPLIT = profiles.borda_utilities(np.array([[0, 1, 2], [1, 0, 2]]))  # 0 and 1 tie
+CYCLE = profiles.rank_utilities(np.array([[0, 1, 2], [1, 2, 0], [2, 0, 1]]))
+SPLIT = profiles.rank_utilities(np.array([[0, 1, 2], [1, 0, 2]]))  # 0 and 1 tie
 
 
 class TestCondorcetWinner:

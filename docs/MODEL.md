@@ -16,6 +16,7 @@ This file describes the current code; it changes in the same pull request as the
 | `n`, `m` | voters, alternatives | 169, 4 | fixed (n), factor (m) | T&L | Draft: 100 voters. |
 | `culture` | `tl_spatial`, `ic`, `mallows` | `tl_spatial` | factor | T&L | Voters and candidates at integer positions 0–99, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
 | `culture_params` | e.g. `norm_phi` | | factor | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
+| `gamma` | > 0, or none | none | factor | T&L, draft | Utility shape: −d^γ for `tl_spatial` (d in position units) and 1 − (position / (m − 1))^γ for ordinal cultures. None is the culture's own: 2 for `tl_spatial` (T&L's −d², welfare included) and 1 for ordinal cultures (normalised Borda, our assumption). It sets how much a voter values alternatives below her favourite, and so how readily she compromises. Across γ, compare welfare with a fixed yardstick: `outcome_utility = borda` on ordinal cultures; on `tl_spatial`, γ ≠ 2 changes T&L's welfare scale. |
 
 ## Network and weights
 
@@ -63,14 +64,14 @@ This file describes the current code; it changes in the same pull request as the
 | margins | (fixed) | winner's score minus the runner-up's, truthful and final | fixed | draft | In score units: votes under plurality and veto, points under Borda and Copeland, so the draft's "at most two votes" carries over directly only to plurality and veto. |
 | `replay` | `True`, `False` | `False` | fixed | draft | Replay every strategic change with that voter sincere at that turn and the same random draws; it helped (hurt) if she prefers the actual (replay's) final winner by her own utilities. One more election per change: about a minute per trial for veto at n = 60, where runs cycle. |
 | averages | (fixed) | mean of per-trial ratios | fixed | ours | The paper does not say whether PoH and PoS average per-trial ratios or take the ratio of mean welfare; `notebooks/experiments/01_paper_reproduction` averages per-trial ratios. |
-| `outcome_utility` | `paper`, `borda` | `paper` | fixed | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the electorate's (−d², or Borda for ordinal cultures), so different voters are measured on one scale. |
+| `outcome_utility` | `paper`, `borda` | `paper` | fixed | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the voters' own (shaped by `gamma`), so different voters are measured on one scale. |
 
 ## Open decisions
 
 - `include_self` and `resample` for our voter in the experiments (#19).
 - `smoothing`: T&L's value, or a factor next to the weights, since it sets how much the voters' prior counts against what they observe (#19).
 - `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
-- Our voter's utility: without `gamma`, spatial voters act on −d² (the draft's γ = 2), no longer 1 − d (γ = 1, the old default, so earlier draft-setup runs changed); findings in #20.
+- `gamma` for the experiments: the default follows each culture (2 spatial, 1 ordinal); earlier draft-setup runs used 1 − d on the spatial culture (#20).
 - Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22).
 - Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).

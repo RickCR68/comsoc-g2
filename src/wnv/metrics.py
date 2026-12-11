@@ -1,7 +1,7 @@
 """Outcome measures: welfare, regret and Condorcet efficiency of a winner.
 
 Everything starts from ``U``, an ``(n, m)`` utility matrix (``U[i, a]`` = utility of voter i for
-alternative a): the paper's ``-distance**2``, or ``profiles.borda_utilities`` of a profile.
+alternative a): the paper's ``-distance**2``, or ``profiles.rank_utilities`` of a profile.
 """
 
 from __future__ import annotations

@@ -98,6 +98,14 @@ class TestRunTrial:
                 np.sort(r.extra["U"], axis=1), np.tile([0, 1 / 3, 2 / 3, 1], (40, 1))
             )
 
+        def test_gamma_changes_the_utilities_but_not_the_rankings(self, r):
+            st = trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
+            bent = run(dataclasses.replace(st, gamma=2.0))
+            assert not np.array_equal(bent.extra["U"], r.extra["U"])
+            assert np.array_equal(
+                profiles.from_utilities(bent.extra["U"]), profiles.from_utilities(r.extra["U"])
+            )
+
         def test_starts_with_each_voters_top_choice(self, r):
             assert np.array_equal(r.extra["truthful"], r.extra["U"].argmax(axis=1))
 
@@ -262,11 +270,11 @@ class TestRunTrial:
                 outcome_utility=kind,
             )
             r = run(st)
-            paper = r.extra["spatial"].utilities
+            paper = r.extra["spatial"].utilities()
             U = (
                 paper
                 if kind == "paper"
-                else profiles.borda_utilities(profiles.from_utilities(paper))
+                else profiles.rank_utilities(profiles.from_utilities(paper))
             )
             assert np.array_equal(r.extra["welfare_U"], U)
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))
@@ -309,7 +317,7 @@ class TestRunTrial:
             def test_acts_on_the_electorates_utilities(self):
                 st = trial.Settings(n=30, voter="sampled", samples=10, graph_params={"pr": 0.2})
                 r = run(st)
-                assert np.array_equal(r.extra["U"], r.extra["spatial"].utilities)
+                assert np.array_equal(r.extra["U"], r.extra["spatial"].utilities())
 
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_exact_runs_under_rules_with_few_classes(self, rule):
@@ -334,6 +342,11 @@ class TestSettings:
     def test_cannot_change_after_creation(self):
         with pytest.raises(dataclasses.FrozenInstanceError):
             trial.Settings().stopping = "paper "
+
+    @pytest.mark.parametrize("gamma", [0.0, -1.0])
+    def test_rejects_a_gamma_that_is_not_positive(self, gamma):
+        with pytest.raises(ValueError, match="gamma"):
+            trial.Settings(gamma=gamma)
 
     @pytest.mark.parametrize("name", sorted(trial.OPTIONS))
     def test_rejects_an_unknown_value_of_every_option(self, name):

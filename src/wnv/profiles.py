@@ -10,7 +10,8 @@ Three cultures:
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
 Also here:
-    - Borda utilities, and rankings from utilities, for the voters and the welfare measures.
+    - utilities from rankings, and rankings from utilities, for the voters and the welfare
+      measures.
 
 Adding a culture:
     - write `name(n, m, rng, its parameters) -> Profile`;
@@ -42,7 +43,7 @@ def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params
         raise ValueError(f"unknown culture {culture!r}; choose from {get_args(Culture)}")
     match culture:
         case "tl_spatial":
-            return from_utilities(tl_spatial(n, m, rng, **params).utilities)
+            return from_utilities(tl_spatial(n, m, rng, **params).utilities())
         case "ic":
             return impartial_culture(n, m, rng, **params)
         case "mallows":
@@ -76,10 +77,12 @@ class Spatial:
     candidates: npt.NDArray[np.int_]
     span: int
 
-    @property
-    def utilities(self) -> Utilities:
-        """(n, m) Tsang & Larson's utilities: minus the squared distance, in position units."""
-        return -((self.voters[:, None] - self.candidates[None, :]) ** 2).astype(float)
+    def utilities(self, gamma: float = 2.0) -> Utilities:
+        """(n, m) utilities: minus the distance to the power `gamma`, in position units.
+
+        - `gamma = 2` is Tsang & Larson's minus the squared distance.
+        """
+        return -(np.abs(self.voters[:, None] - self.candidates[None, :]) ** gamma).astype(float)
 
 
 def mallows(
@@ -165,10 +168,11 @@ def positions(profile: Profile) -> npt.NDArray[np.int_]:
     return np.argsort(profile, axis=1)
 
 
-def borda_utilities(profile: Profile) -> Utilities:
-    """Normalised Borda utilities: `(m - 1 - position) / (m - 1)`.
+def rank_utilities(profile: Profile, gamma: float = 1.0) -> Utilities:
+    """Utilities `1 - (position / (m - 1)) ** gamma` from the rankings.
 
-    - each voter's favourite gets 1, her last choice 0.
+    - each voter's favourite gets 1, her last choice 0;
+    - `gamma = 1` is normalised Borda; a larger `gamma` values her lower choices more.
     """
-    m = profile.shape[1]
-    return np.asarray((m - 1 - positions(profile)) / (m - 1), dtype=float)
+    top = (profile.shape[1] - 1) ** gamma
+    return np.asarray((top - positions(profile) ** gamma) / top, dtype=float)

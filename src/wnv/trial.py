@@ -39,8 +39,12 @@ class Settings:
     m: int = 4
     culture: profiles.Culture = "tl_spatial"
     """``"tl_spatial"`` (the paper's voters and candidates on ``0..99``) or a
-    ``profiles.make_profile`` culture, whose voters get Borda utilities."""
+    ``profiles.make_profile`` culture, whose voters get utilities from their rankings."""
     culture_params: dict[str, Any] = field(default_factory=dict)
+    gamma: float | None = None
+    """Utility shape: ``-d**gamma`` for ``tl_spatial`` (d the distance in position units) and
+    ``1 - (position / (m - 1))**gamma`` for other cultures. ``None``: the culture's own, 2 for
+    ``tl_spatial`` (the paper's -d**2) and 1 for the others (normalised Borda)."""
     rule: str = "plurality"
     """Voting rule of the election (``rules.RULES``); ballots are its ballot classes."""
     topology: graphs.Topology = "tl_er"
@@ -86,8 +90,8 @@ class Settings:
     max_rounds: int = 25
     outcome_utility: str = "paper"
     """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
-    electorate's: -distance**2, or Borda for ordinal cultures) or ``"borda"`` (Borda utilities
-    of the true rankings)."""
+    voters' own, so they follow ``gamma``) or ``"borda"`` (normalised Borda utilities of the
+    true rankings)."""
     replay: bool = False
     """Replay every strategic change with that voter sincere at that turn (one more election
     per change)."""
@@ -97,6 +101,8 @@ class Settings:
             value = getattr(self, name)
             if value not in allowed:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
+        if self.gamma is not None and self.gamma <= 0:
+            raise ValueError("gamma must be positive")
 
 
 def baseline(**changes: Any) -> Settings:
@@ -168,21 +174,20 @@ def turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
 def _electorate(
     st: Settings, rng: np.random.Generator
 ) -> tuple[np.ndarray, profiles.Spatial | None]:
-    """The voters, drawn before the graph as in the D code: their utilities (the paper's
-    ``-d**2``, or Borda utilities for other cultures) and the spatial positions (spatial culture
-    only)."""
+    """The voters, drawn before the graph as in the D code: their utilities, shaped by
+    ``st.gamma``, and the spatial positions (spatial culture only)."""
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng)
-        return sp.utilities, sp
+        return sp.utilities(2.0 if st.gamma is None else st.gamma), sp
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return profiles.borda_utilities(profile), None
+    return profiles.rank_utilities(profile, 1.0 if st.gamma is None else st.gamma), None
 
 
-def _welfare_utilities(kind: str, paper_U: np.ndarray) -> np.ndarray:
+def _welfare_utilities(kind: str, U: np.ndarray) -> np.ndarray:
     """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
     if kind == "paper":
-        return paper_U
-    return profiles.borda_utilities(profiles.from_utilities(paper_U))
+        return U
+    return profiles.rank_utilities(profiles.from_utilities(U))
 
 
 def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
@@ -322,7 +327,7 @@ def _replays(
 
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    U, spatial = _electorate(st, rng)  # every voter acts on the electorate's utilities
+    U, spatial = _electorate(st, rng)
     by_position: dict[str, Any] = (
         {} if spatial is None else {"positions": spatial.voters, "span": spatial.span}
     )
