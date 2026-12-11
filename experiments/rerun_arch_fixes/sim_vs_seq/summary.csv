@@ -1,0 +1,17 @@
+culture,rule,update,converged,rounds,last_change,frac_strategic,strategic_changes,winner_changed,final_regret,final_is_cw
+ic,borda,sequential,0.05,296.0,295.0,0.851,4731.0667,0.4167,0.0152,0.4167
+ic,borda,simultaneous,0.0167,299.6833,299.35,0.8492,5445.7833,0.4833,0.0211,0.3833
+ic,copeland,sequential,0.5,175.0833,165.0833,0.5175,343.1833,0.4833,0.0257,0.35
+ic,copeland,simultaneous,0.4167,197.7333,189.4,0.5258,409.9333,0.5333,0.0277,0.35
+ic,plurality,sequential,0.95,41.0667,22.0667,0.2007,30.95,0.3667,0.0114,0.45
+ic,plurality,simultaneous,0.9667,37.1333,17.8,0.2085,31.6333,0.3333,0.0124,0.4667
+ic,veto,sequential,0.0,300.0,300.0,0.3892,5533.1333,0.65,0.0321,0.25
+ic,veto,simultaneous,0.0,300.0,300.0,0.4098,6387.4667,0.6333,0.0318,0.2833
+tl_spatial,borda,sequential,0.1667,280.1,276.55,0.8347,2407.5667,0.2333,55.462,0.7
+tl_spatial,borda,simultaneous,0.0833,290.8333,289.0333,0.8402,2723.1,0.1833,43.359,0.7833
+tl_spatial,copeland,sequential,0.6667,131.9667,118.6333,0.3298,260.05,0.25,59.0923,0.7333
+tl_spatial,copeland,simultaneous,0.55,159.7,148.7,0.339,269.05,0.2,49.2457,0.7833
+tl_spatial,plurality,sequential,0.9333,44.8833,26.2167,0.1682,32.9333,0.1833,107.541,0.6667
+tl_spatial,plurality,simultaneous,0.9167,50.4,32.0667,0.1747,49.05,0.1833,80.9597,0.6667
+tl_spatial,veto,sequential,0.0,300.0,300.0,0.4863,5051.5167,0.5333,105.3147,0.5167
+tl_spatial,veto,simultaneous,0.0,300.0,300.0,0.4857,5744.9,0.55,87.5793,0.5833

@@ -1,0 +1,7 @@
+TL ER d8: 0.14s/trial rounds=5 conv=True helped=None hurt=None sc=47
+TL BA d28 sim: 0.28s/trial rounds=4 conv=True helped=None hurt=None sc=45
+baseline plurality: 0.05s/trial rounds=28 conv=True helped=None hurt=None sc=19
+baseline borda: 1.93s/trial rounds=300 conv=False helped=None hurt=None sc=3627
+baseline veto: 0.41s/trial rounds=300 conv=False helped=None hurt=None sc=6417
+baseline copeland: 0.50s/trial rounds=46 conv=True helped=None hurt=None sc=116
+baseline plurality replay: 2.72s/trial rounds=31 conv=True helped=3 hurt=1 sc=34
