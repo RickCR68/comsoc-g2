@@ -13,3 +13,4 @@ __pycache__/
 
 # raw trials from the experiments; the summaries in results/ are committed
 results/raw/
+.coverage
