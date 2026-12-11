@@ -51,10 +51,26 @@ P = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12
 W = weights.make_weights("beta", P, rng=1, mean=0.3)
 
 # One election of the paper's model on such a weighted graph
-st = trial.Settings(weighting="beta", weight_params={"mean": 0.3}, stopping="adaptive")
+st = trial.Settings(weighting="beta", weight_params={"mean": 0.3})
 r = trial.run_trial(st, np.random.default_rng(0))
 print(r.frac_strategic, r.outcomes["final_regret"])
 ```
+
+## Experiments
+
+```python
+import pandas as pd
+
+from wnv import batch, trial
+
+if __name__ == "__main__":
+    cells = [(rule, trial.baseline(rule=rule)) for rule in ["plurality", "borda"]]
+    rows = batch.run_cells(cells, reps=50, workers=8, checkpoint="results/raw/rules.jsonl")
+    print(pd.DataFrame(rows).groupby("label")[["frac_strategic", "rounds", "poh"]].mean())
+```
+
+`trial.baseline()` is our setup, `trial.Settings()` the paper's; both take changes to any setting in `docs/MODEL.md`.
+Each row is one trial; with a `checkpoint`, an interrupted run resumes where it stopped.
 
 ## Notebooks
 
