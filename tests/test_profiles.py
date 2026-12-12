@@ -112,11 +112,11 @@ class TestFromUtilities:
 
 class TestTlSpatial:
     def test_utilities_are_minus_the_squared_distance(self):
-        sp = profiles.Spatial(voters=np.array([0, 10]), candidates=np.array([5, 20]), span=100)
+        sp = profiles.Spatial(voters=np.array([0, 10]), candidates=np.array([5, 20]))
         assert sp.utilities().tolist() == [[-25.0, -400.0], [-25.0, -100.0]]
 
     def test_utility_exponent_sets_the_power_of_the_distance(self):
-        sp = profiles.Spatial(voters=np.array([0]), candidates=np.array([4, 9]), span=100)
+        sp = profiles.Spatial(voters=np.array([0]), candidates=np.array([4, 9]))
         assert sp.utilities(utility_exponent=0.5).tolist() == [[-2.0, -3.0]]
 
     SP = profiles.tl_spatial(169, 4, np.random.default_rng(7))

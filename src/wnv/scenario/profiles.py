@@ -31,6 +31,8 @@ from ..types import Profile, RNGLike, Utilities
 
 Culture = Literal["tl_spatial", "ic", "mallows"]
 
+SPAN = 100  # positions are the integers 0..99, as in the D code (testbed.d, randomgraph.d)
+
 
 def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params: Any) -> Profile:
     """Draw a profile by culture name.
@@ -57,24 +59,23 @@ def impartial_culture(n: int, m: int, rng: RNGLike = None) -> Profile:
     return np.argsort(rng.random((n, m)), axis=1)
 
 
-def tl_spatial(n: int, m: int, rng: RNGLike = None, span: int = 100) -> Spatial:
+def tl_spatial(n: int, m: int, rng: RNGLike = None) -> Spatial:
     """Tsang & Larson's electorate, drawn as in the D code.
 
     - candidates first, then voters;
-    - each at an integer position drawn uniformly from `0..span-1`.
+    - each at an integer position drawn uniformly from `0..SPAN-1`.
     """
     rng = np.random.default_rng(rng)
-    candidates = rng.integers(0, span, size=m)
-    return Spatial(rng.integers(0, span, size=n), candidates, span)
+    candidates = rng.integers(0, SPAN, size=m)
+    return Spatial(rng.integers(0, SPAN, size=n), candidates)
 
 
 @dataclass
 class Spatial:
-    """Tsang & Larson's spatial electorate: integer positions on `0..span-1`."""
+    """Tsang & Larson's spatial electorate: integer positions on `0..SPAN-1`."""
 
     voters: npt.NDArray[np.int_]
     candidates: npt.NDArray[np.int_]
-    span: int
 
     def utilities(self, utility_exponent: float = 2.0) -> Utilities:
         """(n, m) utilities: minus the distance to the power `utility_exponent`, in position units.

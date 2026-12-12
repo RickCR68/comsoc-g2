@@ -26,7 +26,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ..types import RNGLike
-from .profiles import Spatial
+from .profiles import SPAN, Spatial
 
 PaperGraph = Literal["tl_er", "tl_her", "tl_ba", "tl_hba"]
 Shape = Literal["ws", "sbm", "regular"]
@@ -69,15 +69,11 @@ def make_graph(
         case "tl_er":
             return tl_er(n, mean_out_degree, rng, **params)
         case "tl_her" if spatial is not None:
-            return tl_er(
-                n, mean_out_degree, rng, positions=spatial.voters, span=spatial.span, **params
-            )
+            return tl_er(n, mean_out_degree, rng, positions=spatial.voters, **params)
         case "tl_ba":
             return tl_ba(n, mean_out_degree, rng, **params).to_directed()
         case "tl_hba" if spatial is not None:
-            network = tl_ba(
-                n, mean_out_degree, rng, positions=spatial.voters, span=spatial.span, **params
-            )
+            network = tl_ba(n, mean_out_degree, rng, positions=spatial.voters, **params)
             return network.to_directed()
         case "tl_her" | "tl_hba":
             raise ValueError(f"topology {topology!r} needs the voters' positions")
@@ -137,13 +133,12 @@ def tl_er(
     rng: np.random.Generator,
     pr: float | None = None,
     positions: npt.ArrayLike | None = None,
-    span: int = 100,
 ) -> nx.DiGraph:
     """Directed ER, as in the D code: each arc i -> j drawn independently.
 
     - without `positions` (ER): probability `pr`, by default `mean_out_degree / (n - 1)`;
     - with `positions` (hER): probability `pr * h_ij`;
-        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor;
+        - `h_ij = (SPAN - |p_i - p_j|) / SPAN` is the homophily factor;
         - `p_i` is voter i's position;
         - `pr` defaults to `2 * mean_out_degree / (n - 1)`, as in the paper.
     """
@@ -154,7 +149,7 @@ def tl_er(
         adjacency = draws < pr
     else:
         p = np.asarray(positions, float)
-        adjacency = draws < pr * ((span - np.abs(p[:, None] - p[None, :])) / span)
+        adjacency = draws < pr * ((SPAN - np.abs(p[:, None] - p[None, :])) / SPAN)
     np.fill_diagonal(adjacency, False)
     return nx.from_numpy_array(adjacency, create_using=nx.DiGraph)
 
@@ -165,7 +160,6 @@ def tl_ba(
     rng: np.random.Generator,
     attach: int | None = None,
     positions: npt.ArrayLike | None = None,
-    span: int = 100,
 ) -> nx.Graph:
     """Undirected BA starting from the single link 0 - 1, as in the D code.
 
@@ -186,7 +180,7 @@ def tl_ba(
         if p is None:
             targets = roulette_int(deg[:x], attach, rng)
         else:  # same arithmetic order as the D code, so the draws are identical
-            targets = roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
+            targets = roulette_double(deg[:x] * (SPAN - np.abs(p[:x] - p[x])) / SPAN, attach, rng)
         for t in targets:
             network.add_edge(x, t)
             deg[x] += 1
