@@ -98,7 +98,10 @@ def play(
     """One campaign, the elections on its truthful and final ballots, and their measures;
     ``sincere = (voter, round)`` forces her truthful ballot in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
-    vote = vote_function(setup, rng)
+    # fixed child streams: the voter's, the turn order's and the tie-break's draws don't depend on
+    # the other settings, and the campaign's own draws (from `rng`) on none of them
+    voter_rng, turn_order_rng, tie_rng = rng.spawn(3)
+    vote = vote_function(setup, voter_rng)
     if sincere is not None:
         who, turn = sincere
         vote = _SincereAt(vote, who, turn, int(truthful[who]))
@@ -108,12 +111,11 @@ def play(
         vote,
         rng,
         update=st.update,
-        turn_order=turn_order(st, rng),
+        turn_order=turn_order(st, turn_order_rng),
         max_rounds=st.max_rounds,
         quiet_rounds=st.quiet_rounds,
     )
-    # a child stream for random tie-breaking, drawn after the campaign
-    ties = None if st.tie_break == "lex" else rng.spawn(1)[0]
+    ties = None if st.tie_break == "lex" else tie_rng
     start, final = classes.count(truthful), classes.count(run.ballots)
     return run, metrics.campaign_measures(
         setup.welfare_U,
@@ -139,8 +141,8 @@ def electorate(
 
 
 def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
-    """The voter of ``setup.st``, as ``run_campaign`` calls it; the sampled voter draws from a
-    child stream of ``rng``, so the observation draws stay voter-independent."""
+    """The voter of ``setup.st``, as ``run_campaign`` calls it; ``rng`` is the voter's own
+    stream (the sampled voter draws from it)."""
     st, U, classes = setup.st, setup.U, setup.classes
     voter_settings = voter.VoterSettings(
         n=st.n,
@@ -165,7 +167,7 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
             ]
             return partial(_ballot_of, ballots=ballots)
         case "sampled":
-            scenarios = partial(voter.sampled, scenario_count=st.samples, rng=rng.spawn(1)[0])
+            scenarios = partial(voter.sampled, scenario_count=st.samples, rng=rng)
             memo = {} if st.resample == "per_information" else None
         case "exact":
             # the exact voter's outcomes depend only on the view, so they are always reused
@@ -189,13 +191,12 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
 
 
 def turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
-    """The sequential turn order; a random one comes from a child stream of ``rng``, so the
-    campaign's own draws are the same in either order."""
+    """The sequential turn order; a random one is drawn from ``rng``."""
     match st.order:
         case "index":
             return np.arange(st.n)
         case "random":
-            return rng.spawn(1)[0].permutation(st.n)
+            return rng.permutation(st.n)
         case _:
             assert_never(st.order)
 

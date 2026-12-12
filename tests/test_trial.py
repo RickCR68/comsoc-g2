@@ -164,9 +164,6 @@ class TestRunTrial:
                 trial.turn_order(st, np.random.default_rng(1)),
             )
             assert sorted(a) == list(range(30)) and not np.array_equal(a, b)
-            rng = np.random.default_rng(2)
-            trial.turn_order(st, rng)
-            assert rng.random() == np.random.default_rng(2).random()  # the main stream is untouched
 
         def test_random_changes_the_course_of_a_sequential_election(self):
             index = trial.run_trial(settings("ER", 0.1, n=60), np.random.default_rng(4), keep=True)
@@ -266,6 +263,25 @@ class TestRunTrial:
             )
             r = trial.run_trial(st, np.random.default_rng(0))
             assert (r.frac_strategic, r.updates) == (0.0, 0)
+
+
+class TestPlay:
+    @pytest.mark.parametrize("seed", range(10))
+    def test_breaks_ties_with_draws_that_the_voter_and_turn_order_do_not_change(self, seed):
+        # small impartial-culture electorates often tie for first already in the truthful profile
+        st = trial.Settings(n=6, culture="ic", tie_break="random", graph_params={"pr": 0.5})
+        setup = trial.run_trial(
+            dataclasses.replace(st, max_rounds=3), np.random.default_rng(seed), keep=True
+        ).extra["setup"]
+        winners = {
+            trial.play(
+                dataclasses.replace(setup, st=dataclasses.replace(setup.st, voter=v, order=o)),
+                np.random.default_rng(seed),
+            )[1].winner_truthful
+            for v in ("tl", "sampled")
+            for o in ("index", "random")
+        }
+        assert len(winners) == 1
 
 
 class TestElectorate:
