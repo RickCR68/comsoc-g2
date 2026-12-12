@@ -1,8 +1,9 @@
-"""Bookkeeping for long batches of trials: a progress line and an on-disk checkpoint.
+"""Many trials: run cells of settings in parallel, with a progress line and an on-disk checkpoint.
 
-A checkpoint is one JSON Lines file per experiment. Every finished trial is appended as one
-line, holding its settings and results, so an interrupted batch can be resumed: trials already
-in the file are read back instead of rerun.
+Checkpoint:
+    - one JSON Lines file per experiment;
+    - every finished trial is appended as one line, holding its settings and results;
+    - an interrupted batch resumes: trials already in the file are read back instead of rerun.
 """
 
 from __future__ import annotations
@@ -11,7 +12,8 @@ import hashlib
 import json
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TextIO
@@ -59,11 +61,10 @@ class Checkpoint:
 
 
 class Progress:
-    """A one-line progress report with an estimate of the time left, updated at most every
-    second."""
+    """A one-line progress report with an estimate of the time left, updated at most every second."""
 
-    def __init__(self, total: int, stream: TextIO = sys.stderr) -> None:
-        self.total, self.stream = total, stream
+    def __init__(self, total: int, stream: TextIO | None = None) -> None:
+        self.total, self.stream = total, stream or sys.stderr  # stderr at creation, not import
         self.count = 0
         self.start = self.last = time.perf_counter()
 
@@ -87,19 +88,16 @@ def _clock(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}"
 
 
-# ------------------------------------------------------------------ many trials
-
-
 def _seed(label: str, rep: int) -> np.random.Generator:
     h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
     return np.random.default_rng(np.random.SeedSequence([h, rep]))
 
 
 def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
-    label, st, rep = job
-    r = trial.run_trial(st, _seed(label, rep))
+    label, trial_settings, rep = job
+    r = trial.run_trial(trial_settings, _seed(label, rep))
     fields = {k: v for k, v in r.__dict__.items() if k not in ("winner_measures", "extra")}
-    return {"label": label, "rep": rep, **asdict(st), **fields, **r.winner_measures}
+    return {"label": label, "rep": rep, **asdict(trial_settings), **fields, **r.winner_measures}
 
 
 def run_cells(
@@ -109,31 +107,24 @@ def run_cells(
     checkpoint: str | Path | None = None,
     progress: bool = False,
 ) -> list[dict[str, Any]]:
-    """Run ``reps`` trials of every ``(label, Settings)`` cell; one dict per trial.
+    """Run `reps` trials of every `(label, Settings)` cell; one dict per trial.
 
-    Seeds depend only on (label, repetition), so results do not depend on ``workers``. With a
-    ``checkpoint`` file every finished trial is saved there, and trials already in it are read
-    back instead of rerun, so an interrupted batch resumes with the same numbers. ``progress``
-    prints the number of trials done and an estimate of the time left.
+    - seeds depend only on (label, repetition), so results do not depend on `workers`;
+    - `checkpoint`: a file where every finished trial is saved;
+        - trials already in it are read back instead of rerun, so an interrupted batch resumes with the same numbers;
+    - `progress`: print the number of trials done and an estimate of the time left.
     """
-    jobs = [(lab, st, r) for lab, st in cells for r in range(reps)]
-    keys = [job_key(lab, asdict(st), r) for lab, st, r in jobs]
+    jobs = [(lab, trial_settings, r) for lab, trial_settings in cells for r in range(reps)]
+    keys = [job_key(lab, asdict(trial_settings), r) for lab, trial_settings, r in jobs]
     saved = Checkpoint(checkpoint) if checkpoint is not None else None
     rows: dict[str, dict[str, Any]] = dict(saved.done) if saved else {}
-    todo = [(k, job) for k, job in zip(keys, jobs, strict=True) if k not in rows]
-    bar = Progress(len(todo)) if progress and todo else None
-
-    def finish(key: str, row: dict[str, Any]) -> None:
-        rows[key] = saved.add(key, row) if saved else row
-        if bar:
-            bar.step()
-
-    if workers <= 1:
-        for key, job in todo:
-            finish(key, _work(job))
-    else:
-        with ProcessPoolExecutor(workers) as pool:
-            futures = {pool.submit(_work, job): key for key, job in todo}
-            for future in as_completed(futures):
-                finish(futures[future], future.result())
+    pending_jobs = [(k, job) for k, job in zip(keys, jobs, strict=True) if k not in rows]
+    progress_line = Progress(len(pending_jobs)) if progress and pending_jobs else None
+    to_run = [job for _, job in pending_jobs]
+    with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
+        done = pool.map(_work, to_run) if pool else map(_work, to_run)
+        for (key, _), row in zip(pending_jobs, done, strict=True):
+            rows[key] = saved.add(key, row) if saved else row
+            if progress_line:
+                progress_line.step()
     return [rows[k] for k in keys]
