@@ -148,7 +148,7 @@ def _vote_function(
     classes: rules.BallotClasses,
     rng: np.random.Generator,
 ) -> campaign.Vote:
-    """The voter of ``st``, as ``run_election`` calls it."""
+    """The voter of ``st``, as ``run_campaign`` calls it."""
     if st.tie_break not in ("lex", "random"):  # both voters know the election's tie-break
         raise ValueError(f"unknown tie_break {st.tie_break!r}")
     voter_settings = voter.VoterSettings(
@@ -225,7 +225,7 @@ def _sincere_at(vote: campaign.Vote, who: int, turn: int, ballot: int) -> campai
 
 def _play(
     setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
-) -> tuple[campaign.Election, dict[str, Any]]:
+) -> tuple[campaign.Campaign, dict[str, Any]]:
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
@@ -233,13 +233,13 @@ def _play(
     if sincere is not None:
         who, turn = sincere
         vote = _sincere_at(vote, who, turn, int(truthful[who]))
-    run = campaign.run_election(
+    run = campaign.run_campaign(
         setup.W,
         truthful,
         vote,
         rng,
         update=st.update,
-        order=_turn_order(st, rng),
+        turn_order=_turn_order(st, rng),
         max_rounds=st.max_rounds,
         quiet_rounds=st.quiet_rounds,
     )
@@ -248,7 +248,7 @@ def _play(
 
 
 def _replays(
-    setup: _Setup, start: np.random.Generator, run: campaign.Election, winner: int
+    setup: _Setup, start: np.random.Generator, run: campaign.Campaign, winner: int
 ) -> tuple[int, int]:
     """``(helped, hurt)``: replay every strategic change of ``run`` from the same random state
     ``start``, with that voter sincere at that turn, and compare her utility of the winners."""

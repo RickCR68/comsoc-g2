@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import graphs, profiles, rules, weights
+from . import campaign, graphs, profiles, rules, weights
 from .voter import Resample, VoterType  # the field `Settings.voter` hides the module there
 
 
@@ -29,7 +29,7 @@ class Settings:
     weighting: weights.Scheme = "constant"
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
-    update: str = "sequential"  # or "simultaneous"
+    update: campaign.Update = "sequential"
     order: str = "index"
     """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
     voter: VoterType = "tl"

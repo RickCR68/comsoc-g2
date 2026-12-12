@@ -24,13 +24,13 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | connectivity | (fixed) | general shapes: redrawn until connected; `tl_*`: drawn once | T&L thesis, D code | The general shapes have all n voters in one component (thesis §2.5.1); the `tl_*` graphs are drawn once, as in the D code, so they may be disconnected. |
 | `weighting`, `weight_params` | `constant`, `beta`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. `beta`, `attention` and `homophily` take a `mean`, so schemes compare at the same average weight (Justus's experiment 4); `attention` gives each voter `1 / out-degree` on her arcs (a fixed attention budget, as in Kempe et al. 2003's weighted cascade), rescaled to that mean by `weights.calibrate_mean`. Voters with few neighbours are capped at 1, so their budget is smaller: at mean 0.5 none on WS or BA and 11% on the paper's ER (n = 100); at mean 0.75, 2% on WS, 26% on ER and 62% on BA, where the scheme no longer means an equal budget. `homophily` gives arc i → j the similarity of their true rankings (1 − Kendall tau distance / (m(m−1)/2)) to the power `strength`, rescaled to the mean: similar voters observe each other more (the weights' counterpart of the paper's homophilic graphs). |
 
-## Election
+## Campaign and election
 
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
 | `rule` | `plurality`, `veto`, `borda`, `copeland` | `plurality` | T&L | Ballots are the rule's ballot classes (4, 4, 24, 24 for m = 4). |
 | `update` | `sequential`, `simultaneous` | `sequential` | T&L | |
-| `order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. |
+| `order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. Under `simultaneous` it only orders the observation draws, so it doesn't change the dynamics. |
 | `tie_break` | `lex`, `random` | `lex` | T&L | Known to both voters: under `random` our voter counts a tie as a shared chance to win, and the `tl` voter uses the thesis's formula for random tie-breaking (Table 1's `prob`). The D code always breaks the election's ties by index; in 180 paper trials no count was ever tied for first, so the replication is unchanged. |
 | memory | (fixed) | last ballot seen of each neighbour | ours | Identical to the paper at w = 1. Planned: forgetting. |
 
