@@ -4,7 +4,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, weights
+from wnv import graphs, profiles, weights
 
 
 @pytest.fixture
@@ -36,8 +36,6 @@ class TestMakeWeights:
     def test_rejects_invalid_weights_instead_of_clipping(self, G):
         with pytest.raises(ValueError):
             weights.constant(G, p=0.0)
-        with pytest.raises(ValueError, match="at most 1"):
-            weights.homophily(G, np.tile(np.arange(4), (300, 1)), base=2.0)
 
 
 class TestSymmetry:
@@ -49,7 +47,7 @@ class TestSymmetry:
     def test_is_broken_by_the_asymmetric_options(self, G):
         assert not np.allclose(weights.beta(G, rng=0, symmetric=False), weights.beta(G, rng=0).T)
         Gb = graphs.make_graph("tl_ba", 300, 6, rng=0)
-        W = weights.attention(Gb, budget=2)
+        W = weights.attention(Gb)
         assert not np.allclose(W, W.T)
 
 
@@ -66,35 +64,68 @@ class TestBeta:
 
 
 class TestAttention:
-    def test_spends_the_budget_on_expected_observations(self):
-        G = graphs.make_graph("regular", 100, 8, rng=0)
-        W = weights.attention(G, budget=2)
-        assert np.allclose(W.sum(axis=1), 2)
+    @pytest.fixture
+    def W(self):
+        return weights.attention(graphs.make_graph("tl_er", 300, 8, rng=0), mean=0.3)
+
+    def test_has_the_set_mean_over_the_arcs(self, W):
+        assert W[W > 0].mean() == pytest.approx(0.3)
+
+    def test_splits_each_voters_attention_evenly_over_her_neighbours(self, W):
+        # one weight per observer, and weight times out-degree the same for every voter below 1
+        A = W > 0
+        degree = A.sum(axis=1)
+        per_voter = W.max(axis=1)
+        assert np.allclose(W[A], np.broadcast_to(per_voter[:, None], W.shape)[A])
+        budget = (per_voter * degree)[(degree > 0) & (per_voter < 1)]
+        assert np.allclose(budget, budget[0])
 
 
 class TestHomophily:
-    def test_gives_identical_voters_the_base_weight(self):
-        G = graphs.make_graph("ws", 100, 6, rng=0)
-        same = np.tile(np.arange(4), (100, 1))
-        W = weights.homophily(G, same, base=0.7)
-        _support_ok(G, W)
-        assert np.allclose(W[W > 0], 0.7)  # identical rankings => similarity 1
-
     def test_needs_the_voters_rankings(self, G):
         with pytest.raises(ValueError, match="rankings"):
             weights.make_weights("homophily", G)
 
+    def test_gives_voters_with_closer_rankings_more_weight(self, G):
+        rankings = np.argsort(np.random.default_rng(0).random((300, 4)), axis=1)
+        W = weights.homophily(G, rankings, mean=0.3)
+        similarity = 1 - profiles.swap_distances(rankings, rankings) / 6
+        A = W > 0
+        order = np.argsort(similarity[A], kind="stable")
+        assert np.all(np.diff(W[A][order]) >= 0)
+
+    def test_rejects_a_negative_strength(self, G):
+        with pytest.raises(ValueError, match="strength"):
+            weights.homophily(G, np.tile(np.arange(4), (300, 1)), strength=-1.0)
+
+    def test_with_strength_zero_is_one_weight_everywhere(self, G):
+        rankings = np.argsort(np.random.default_rng(0).random((300, 4)), axis=1)
+        W = weights.homophily(G, rankings, mean=0.3, strength=0.0)
+        assert np.allclose(W[W > 0], 0.3)
+
 
 class TestCalibrateMean:
-    def test_hits_the_target_and_keeps_the_order(self, G):
-        W = weights.beta(G, rng=0, concentration=1.0)
-        C = weights.calibrate_mean(W, 0.2)
-        mask = W > 0
-        assert C[mask].mean() == pytest.approx(0.2, abs=1e-6)
-        # multiplicative rescaling never swaps the order of two edges (ties at the clip bounds
-        # aside)
-        order = np.argsort(W[mask], kind="stable")
-        assert np.all(np.diff(C[mask][order]) >= -1e-12)
+    @pytest.fixture
+    def W(self, G):
+        return weights.beta(G, rng=1, mean=0.4, concentration=1.0)  # widely spread weights
+
+    def test_rejects_a_target_outside_w_min_and_one(self, W):
+        with pytest.raises(ValueError, match="target"):
+            weights.calibrate_mean(W, 0.0)
+        with pytest.raises(ValueError, match="target"):
+            weights.calibrate_mean(W, 1.5)
+
+    @pytest.mark.parametrize("target", [0.2, 0.8])  # 0.8 pushes many weights against 1
+    def test_hits_the_target_mean_over_the_arcs(self, W, target):
+        assert weights.calibrate_mean(W, target)[W > 0].mean() == pytest.approx(target)
+
+    def test_keeps_every_arc_and_adds_none(self, W):
+        assert np.array_equal(weights.calibrate_mean(W, 0.8) > 0, W > 0)
+
+    def test_keeps_the_order_of_the_weights(self, W):
+        # one factor for every arc never swaps two of them (ties at 1 aside)
+        before, after = W[W > 0], weights.calibrate_mean(W, 0.2)[W > 0]
+        assert np.all(np.diff(after[np.argsort(before, kind="stable")]) >= 0)
 
 
 class TestConstant:

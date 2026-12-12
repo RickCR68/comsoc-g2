@@ -59,7 +59,7 @@ class TestReplication:
 class TestRunTrial:
     @pytest.mark.parametrize(
         "weighting, params",
-        [("beta", {"mean": 0.3}), ("attention", {"budget": 2.0}), ("homophily", {"strength": 2.0})],
+        [("beta", {"mean": 0.3}), ("attention", {"mean": 0.3}), ("homophily", {"strength": 2.0})],
         ids=["beta", "attention", "homophily"],
     )
     def test_runs_every_weighting_scheme_on_the_trial_graph(self, weighting, params):

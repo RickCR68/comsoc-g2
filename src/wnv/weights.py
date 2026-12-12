@@ -10,50 +10,14 @@ from typing import Any, Literal, assert_never, get_args
 
 import networkx as nx
 import numpy as np
-import numpy.typing as npt
+from scipy.optimize import brentq
 
 from .profiles import swap_distances
 from .types import Profile, RNGLike, WeightMatrix
 
 Scheme = Literal["constant", "beta", "attention", "homophily"]
 W_MIN = 1e-3
-"""Floor for a weight on an arc, so every arc stays observable and ``W > 0`` is the graph."""
-
-
-def arcs(G: nx.Graph) -> npt.NDArray[np.int_]:
-    """Arcs as an ``(E, 2)`` array of (observer, observed); an undirected edge counts twice."""
-    D = G if G.is_directed() else G.to_directed()
-    return np.array(D.edges(), dtype=int).reshape(-1, 2)
-
-
-def _on_arcs(G: nx.Graph, values: npt.ArrayLike, symmetric: bool = False) -> WeightMatrix:
-    """Put ``values`` (one per arc, in [0, 1]) on the arcs; ``symmetric`` ties reciprocal arcs."""
-    values = np.asarray(values, float)
-    if values.size and values.max() > 1:
-        raise ValueError("weights are probabilities: at most 1")
-    a = arcs(G)
-    n = G.number_of_nodes()
-    W = np.zeros((n, n))
-    W[a[:, 0], a[:, 1]] = np.maximum(values, W_MIN)
-    if symmetric:  # where both directions exist, both take the value of the i < j arc
-        upper = np.triu(W)
-        W = np.where((W > 0) & (W.T > 0), upper + upper.T, W)
-    return W
-
-
-def calibrate_mean(W: WeightMatrix, target: float, iters: int = 50) -> WeightMatrix:
-    """Rescale the weights to mean ``target``, keeping which edges are strong."""
-    if not 0 < target <= 1:
-        raise ValueError("target mean weight must be in (0, 1]")
-    mask = W > 0
-    w = W[mask].copy()
-    for _ in range(iters):
-        w = np.clip(w * target / w.mean(), W_MIN, 1.0)
-        if abs(w.mean() - target) < 1e-9:
-            break
-    out = np.zeros_like(W)
-    out[mask] = w
-    return out
+"""Floor on a weight, so a draw that underflows never deletes its arc."""
 
 
 def make_weights(
@@ -113,19 +77,41 @@ def beta(
     return W
 
 
-def attention(G: nx.Graph, budget: float = 2.0) -> WeightMatrix:
-    """``min(1, budget / out-degree(i))``: a fixed attention budget per voter
-    (Kempe et al. 2003)."""
-    D = G if G.is_directed() else G.to_directed()
-    out_deg = np.array([D.out_degree(v) for v in range(D.number_of_nodes())], float)
-    return _on_arcs(G, np.minimum(1.0, budget / out_deg[arcs(G)[:, 0]]))
+def attention(G: nx.Graph, mean: float = 0.5) -> WeightMatrix:
+    """Each voter's ``1 / out-degree`` on every arc she observes, rescaled to mean ``mean``: a fixed
+    attention budget per voter (Kempe et al. 2003); voters with few neighbours are capped at 1."""
+    A = constant(G)
+    degree = A.sum(axis=1, keepdims=True)
+    W = np.divide(A, degree, out=np.zeros_like(A), where=degree > 0)
+    return calibrate_mean(W, mean)
 
 
 def homophily(
-    G: nx.Graph, rankings: Profile, base: float = 1.0, strength: float = 1.0
+    G: nx.Graph, rankings: Profile, mean: float = 0.5, strength: float = 1.0
 ) -> WeightMatrix:
-    """``base * similarity ** strength``, similarity from the Kendall-tau distance of rankings."""
+    """``similarity ** strength`` on every arc, rescaled to mean ``mean``; similarity is
+    1 - Kendall-tau distance / (m (m - 1) / 2); opposite rankings keep ``W_MIN``."""
+    if strength < 0:
+        raise ValueError("strength must be at least 0")
     m = rankings.shape[1]
-    pairs = arcs(G)
-    sim = 1.0 - swap_distances(rankings, rankings)[pairs[:, 0], pairs[:, 1]] / (m * (m - 1) / 2)
-    return _on_arcs(G, base * sim**strength)
+    similarity = 1 - swap_distances(rankings, rankings) / (m * (m - 1) / 2)
+    A = constant(G)
+    return calibrate_mean(A * np.maximum(similarity**strength, W_MIN), mean)
+
+
+def calibrate_mean(W: WeightMatrix, target: float) -> WeightMatrix:
+    """Rescale the weights to mean ``target`` over the arcs, keeping which arcs are strong: one
+    factor for every arc, clipped to ``[W_MIN, 1]``, found as a root by ``brentq``."""
+    if not W_MIN < target <= 1:
+        raise ValueError(f"target mean weight must be in ({W_MIN}, 1]")
+    arc = W > 0
+    w = W[arc]
+    factor = brentq(_mean_gap, 0.0, 1.0 / w.min(), args=(w, target))
+    out = np.zeros_like(W)
+    out[arc] = np.clip(factor * w, W_MIN, 1.0)
+    return out
+
+
+def _mean_gap(factor: float, w: np.ndarray, target: float) -> float:
+    """How far the mean of the arc weights ``w``, scaled by ``factor`` and clipped, is above ``target``."""
+    return float(np.clip(factor * w, W_MIN, 1.0).mean() - target)
