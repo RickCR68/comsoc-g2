@@ -16,3 +16,6 @@ jobs:
       - run: uv run ruff format --check src tests
       - run: uv run mypy
       - run: uv run pytest -q
+      # the notebooks only warn: findings show on the pull request but never fail the job
+      - run: uv run ruff check --output-format=github notebooks | sed 's/^::error/::warning/'
+      - run: uv run ruff format --check notebooks || echo "::warning::run 'uv run ruff format notebooks'"
