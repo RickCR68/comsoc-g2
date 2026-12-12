@@ -187,8 +187,6 @@ def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.nda
         W = 0.5 * (T + Pd) if ties == "prob_d" else np.where(lower, T, Pd)
     else:
         raise ValueError(ties)
-    W = W.copy()
-    np.fill_diagonal(W, 0.0)
     return np.asarray((W * du).sum(1), dtype=float)
 
 
