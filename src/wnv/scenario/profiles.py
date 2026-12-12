@@ -10,7 +10,8 @@ Three cultures:
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
 Also here:
-    - utilities from rankings, and rankings from utilities, for the voters and the welfare measures.
+    - utilities from rankings, and rankings from utilities, for the voters and the welfare measures;
+    - each ranking's pairwise order, and the swap distances between rankings built on it.
 
 Adding a culture:
     - write `name(n, m, rng, its parameters) -> Profile`;
@@ -169,16 +170,19 @@ def positions(rankings: Profile) -> npt.NDArray[np.int_]:
     return np.argsort(rankings, axis=1)
 
 
+def pairwise_order(rankings: Profile) -> npt.NDArray[np.bool_]:
+    """(n, m, m): entry `[k, a, b]` is True if ranking k puts alternative a above b."""
+    pos = positions(rankings)
+    return pos[:, :, None] < pos[:, None, :]
+
+
 def swap_distances(x: Profile, y: Profile) -> npt.NDArray[np.int_]:
     """`d[k, l]`: the adjacent swaps that turn ranking `x[k]` into `y[l]` (Kendall tau distance).
 
     - the number of pairs of alternatives the two rankings order differently.
     """
-    m = x.shape[1]
-    pairs = np.triu(np.ones((m, m), dtype=bool), 1)
-    above_x, above_y = (
-        (p[:, :, None] < p[:, None, :])[:, pairs] for p in (positions(x), positions(y))
-    )
+    i, j = np.triu_indices(x.shape[1], 1)  # each pair once
+    above_x, above_y = (pairwise_order(rankings)[:, i, j] for rankings in (x, y))
     return np.asarray((above_x[:, None, :] != above_y[None, :, :]).sum(axis=-1), dtype=int)
 
 

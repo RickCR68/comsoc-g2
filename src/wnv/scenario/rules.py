@@ -27,7 +27,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ..types import Profile, RNGLike
-from .profiles import positions, swap_distances
+from .profiles import pairwise_order, positions, swap_distances
 
 Rule = Literal["plurality", "borda", "veto", "copeland"]
 # how the election breaks a tie for first: the lowest index, or uniformly among the tied
@@ -141,7 +141,7 @@ def contributions(rankings: Profile, rule: Rule) -> Scores:
     """(n, d): what each ranking adds to the rule's total.
 
     - positional rules: the score of each alternative's position, so d = m;
-    - Copeland: its pairwise comparisons, so d = m * m.
+    - Copeland: its `pairwise_order` as 0 or 1, so d = m * m.
     """
     m = rankings.shape[1]
     match rule:
@@ -152,18 +152,11 @@ def contributions(rankings: Profile, rule: Rule) -> Scores:
         case "veto":
             per_position = (np.arange(m) < m - 1).astype(float)
         case "copeland":
-            return pairwise(rankings)
+            return pairwise_order(rankings).reshape(len(rankings), -1).astype(float)
         case _:
             assert_never(rule)
     contribution: Scores = per_position[positions(rankings)]
     return contribution
-
-
-def pairwise(rankings: Profile) -> Scores:
-    """(n, m * m): entry (a, b) is 1 if the ranking puts a above b."""
-    pos = positions(rankings)
-    above = (pos[:, :, None] < pos[:, None, :]).astype(float)
-    return above.reshape(len(rankings), -1)
 
 
 def copeland(totals: Scores) -> Scores:

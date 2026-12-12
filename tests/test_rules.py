@@ -64,15 +64,11 @@ class TestContributions:
         assert rules.contributions(np.array([[2, 0, 1]]), "borda").tolist() == [[1, 0, 2]]
 
 
-class TestPairwise:
-    def test_marks_each_pair_the_ranking_puts_in_that_order(self):
-        # 0 > 2 > 1: 0 above 1 and 2, 2 above 1
-        assert rules.pairwise(np.array([[0, 2, 1]])).tolist() == [[0, 1, 1, 0, 0, 0, 0, 1, 0]]
-
-
 class TestCopeland:
     def test_gives_half_a_point_per_pairwise_tie(self):
-        totals = rules.pairwise(np.array([[0, 1, 2], [2, 1, 0]])).sum(axis=0)  # every pair ties
+        totals = rules.contributions(np.array([[0, 1, 2], [2, 1, 0]]), "copeland").sum(
+            axis=0
+        )  # every pair ties
         assert rules.copeland(totals).tolist() == [1.0, 1.0, 1.0]
 
 
@@ -105,7 +101,9 @@ class TestBallotClasses:
             assert np.array_equal(rules.ballot_classes("borda", 3).tally(totals), totals)
 
         def test_turns_pairwise_totals_into_copeland_scores_for_any_leading_axes(self):
-            totals = rules.pairwise(np.array([[0, 1, 2], [0, 2, 1]])).sum(axis=0)  # 0 beats both
+            totals = rules.contributions(np.array([[0, 1, 2], [0, 2, 1]]), "copeland").sum(
+                axis=0
+            )  # 0 beats both
             tally = rules.ballot_classes("copeland", 3).tally(np.stack([totals, totals]))
             assert tally.tolist() == [[2.0, 0.5, 0.5]] * 2
 

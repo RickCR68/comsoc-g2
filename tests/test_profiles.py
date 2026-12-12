@@ -143,6 +143,16 @@ class TestRankUtilities:
         assert utilities[0].tolist() == pytest.approx([1, 1 - 1 / 9, 1 - 4 / 9, 0])
 
 
+class TestPairwiseOrder:
+    def test_marks_each_pair_the_ranking_puts_in_that_order(self):
+        # 0 > 2 > 1: 0 above 1 and 2, 2 above 1
+        assert profiles.pairwise_order(np.array([[0, 2, 1]]))[0].tolist() == [
+            [False, True, True],
+            [False, False, False],
+            [False, True, False],
+        ]
+
+
 class TestSwapDistances:
     def test_count_the_pairs_two_rankings_order_differently(self):
         rankings = np.array([[0, 1, 2], [2, 1, 0], [1, 0, 2]])
