@@ -185,11 +185,13 @@ def _vote_function(
         # the exact voter's outcomes depend only on the view, so they are always reused
         if st.voter == "exact" or st.resample == "per_information":
             outcomes = voter.memoised(outcomes)
+        swaps = classes.swaps(profiles.from_utilities(U))  # her cost of each ballot
         return lambda i, seen, own: voter.best_response(
             seen,
             own,
             U[i],
             classes,
+            cost=swaps[i],
             include_self=st.include_self,
             smoothing=st.smoothing,
             switch_threshold=st.switch_threshold,

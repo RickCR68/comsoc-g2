@@ -3,7 +3,7 @@ import itertools
 import numpy as np
 import pytest
 
-from wnv import rules, voter
+from wnv import profiles, rules, voter
 
 UTIL = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 1 > 2 > 3
 PLURALITY = rules.ballot_classes("plurality", 4)
@@ -25,6 +25,7 @@ def vote(
         own,
         util,
         classes,
+        cost=classes.swaps(profiles.from_utilities(util[None]))[0],
         include_self=include_self,
         smoothing=smoothing,
         switch_threshold=switch_threshold,
@@ -59,6 +60,9 @@ class TestChoose:
         assert voter.choose(scores, fallback=0, atol=1e-12) == 0
         assert voter.choose(np.array([0.1 + 0.2, 0.3, 1.0]), fallback=2, atol=1e-12) == 2
 
+    def test_among_the_best_takes_the_lowest_cost(self):
+        assert voter.choose(np.array([3.0, 1.0, 3.0]), fallback=1, cost=np.array([2, 0, 1])) == 2
+
     def test_switches_only_for_a_gain_above_the_threshold(self):
         assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.4) == 2
         assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.5) == 1
@@ -87,6 +91,12 @@ class TestBestResponse:
     def test_votes_for_her_favourite_when_the_others_are_unpredictable(self):
         # nobody seen, huge smoothing: the others vote almost uniformly at random
         assert vote([-1] * 9, own=0, n=10, smoothing=1e6) == 0
+
+    @BOTH
+    def test_among_equally_good_ballots_takes_the_fewest_swaps_from_her_truth(self, scenarios):
+        # truth 3 > 1 > 0 > 2; all seen, two each for 1 and 2: ballots 0, 1 and 3 all elect 1
+        util = np.array([1 / 3, 2 / 3, 0.0, 1.0])
+        assert vote([1, 1, 2, 2], own=2, n=5, scenarios=scenarios, util=util) == 3
 
     class TestHerOwnBallotInThePoll:
         def test_pulls_the_unseen_voter_towards_it(self):

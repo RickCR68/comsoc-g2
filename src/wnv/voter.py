@@ -28,14 +28,22 @@ def poll(seen: npt.NDArray[np.int_], own: int, size: int, include_self: bool) ->
 
 
 def choose(
-    scores: npt.NDArray[np.float64], fallback: int, threshold: float = 0.0, atol: float = 0.0
+    scores: npt.NDArray[np.float64],
+    fallback: int,
+    threshold: float = 0.0,
+    atol: float = 0.0,
+    cost: npt.NDArray[np.int_] | None = None,
 ) -> int:
     """The ``fallback`` ballot unless another scores more than ``threshold`` higher; then the
-    first best. Scores within ``atol`` of each other count as equal."""
+    best ballot with the lowest ``cost``, the first among equal costs. Scores within ``atol``
+    of each other count as equal."""
     top = scores.max()
     if top <= scores[fallback] + threshold + atol:
         return fallback
-    return int(np.flatnonzero(scores >= top - atol)[0])
+    best = np.flatnonzero(scores >= top - atol)
+    if cost is not None:
+        best = best[cost[best] == cost[best].min()]
+    return int(best[0])
 
 
 ROUNDING = 1e-9
@@ -89,6 +97,7 @@ def best_response(
     util: np.ndarray,
     classes: BallotClasses,
     *,
+    cost: npt.NDArray[np.int_],
     include_self: bool,
     smoothing: float,
     switch_threshold: float,
@@ -99,14 +108,17 @@ def best_response(
     paper's +``smoothing`` per candidate; her own ballot in ``c`` if ``include_self``); she
     casts the ballot class with the highest expected utility of the winner (by ``outcomes``),
     and keeps her current one unless another beats it by more than ``switch_threshold`` times
-    her utility range."""
+    her utility range; among equally good ballots she takes the one with the lowest ``cost``,
+    the fewest swaps from her truthful ranking (the draft)."""
     B = classes.size
     counts = poll(seen, own, B, include_self)
     observed = np.bincount(seen[seen >= 0], minlength=B)
     kappa = smoothing * len(util)
     p = (counts + kappa / B) / (counts.sum() + kappa)
     span = np.ptp(util)
-    return choose(outcomes(observed, p) @ util, own, switch_threshold * span, atol=ROUNDING * span)
+    return choose(
+        outcomes(observed, p) @ util, own, switch_threshold * span, atol=ROUNDING * span, cost=cost
+    )
 
 
 def outcome_matrix(

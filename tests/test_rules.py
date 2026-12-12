@@ -82,6 +82,17 @@ class TestBallotClasses:
         plus = counts[:, None, :] + np.eye(bc.size, dtype=int)  # one more ballot of class b
         assert np.array_equal(bc.scores_with_one_more(counts), bc.scores(plus))
 
+    def test_under_plurality_are_a_swap_from_the_truth_per_place_of_the_top(self):
+        truthful = np.array([[2, 0, 3, 1]])
+        assert rules.ballot_classes("plurality", 4).swaps(truthful).tolist() == [[1, 3, 0, 2]]
+
+    def test_under_borda_are_the_swaps_to_each_classs_own_ranking(self):
+        rankings = np.array(list(itertools.permutations(range(4))))
+        borda = rules.ballot_classes("borda", 4)  # one ranking per class, in this order
+        assert np.array_equal(
+            borda.swaps(rankings[:1]), profiles.swap_distances(rankings[:1], rankings)
+        )
+
     def test_under_plurality_are_the_candidates(self):
         bc = rules.ballot_classes("plurality", 4)
         rankings = np.array(list(itertools.permutations(range(4))))

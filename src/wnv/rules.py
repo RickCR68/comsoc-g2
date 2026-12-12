@@ -16,7 +16,7 @@ from typing import Literal, assert_never, get_args
 import numpy as np
 import numpy.typing as npt
 
-from .profiles import positions
+from .profiles import positions, swap_distances
 from .types import Profile, RNGLike
 
 Rule = Literal["plurality", "borda", "veto", "copeland"]
@@ -62,6 +62,8 @@ class BallotClasses:
     """Class of each ranking."""
     contributions: Scores
     """``(B, d)``: what one ballot of each class adds to the total."""
+    swaps_of: dict[tuple[int, ...], npt.NDArray[np.int_]]
+    """``(B,)`` per ranking: the fewest swaps from it to a ranking of each class."""
 
     @property
     def size(self) -> int:
@@ -70,6 +72,10 @@ class BallotClasses:
     def of(self, ballots: Profile) -> npt.NDArray[np.int_]:
         """Class of each ballot (rankings, one per row)."""
         return np.array([self.class_of[tuple(b)] for b in ballots.tolist()], dtype=int)
+
+    def swaps(self, rankings: Profile) -> npt.NDArray[np.int_]:
+        """``(n, B)``: the fewest adjacent swaps from each ranking to a ranking of each class."""
+        return np.array([self.swaps_of[tuple(r)] for r in rankings.tolist()], dtype=int)
 
     def count(self, ballots: npt.ArrayLike) -> npt.NDArray[np.int_]:
         """``(B,)``: how many of the ballots (class indices) are in each class."""
@@ -106,7 +112,8 @@ def ballot_classes(rule: Rule, m: int) -> BallotClasses:
     """Group all ``m!`` rankings by their contribution under ``rule``.
 
     Classes are numbered in the order their first ranking appears in lexicographic order, so
-    under plurality class a is "a on top" and a ballot class is simply a candidate.
+    under plurality class a is "a on top" and a ballot class is simply a candidate. Also the
+    fewest swaps from every ranking to each class, built once here.
     """
     if rule not in get_args(Rule):
         raise ValueError(f"unknown rule {rule!r}; choose from {get_args(Rule)}")
@@ -116,7 +123,10 @@ def ballot_classes(rule: Rule, m: int) -> BallotClasses:
     renumber = np.argsort(np.argsort(first))  # unique row -> class by first appearance
     of_ranking = renumber[of_unique.ravel()]
     class_of = {tuple(r): int(c) for r, c in zip(rankings.tolist(), of_ranking, strict=True)}
-    return BallotClasses(rule, class_of, contrib[np.sort(first)])
+    d = swap_distances(rankings, rankings)
+    fewest = np.stack([d[:, of_ranking == b].min(axis=1) for b in range(len(first))], axis=1)
+    swaps_of = {tuple(r): row for r, row in zip(rankings.tolist(), fewest, strict=True)}
+    return BallotClasses(rule, class_of, contrib[np.sort(first)], swaps_of)
 
 
 def contributions(ballots: Profile, rule: Rule) -> Scores:

@@ -47,6 +47,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | `resample` | `per_turn`, `per_information` | `per_turn` | ours | New samples at every vote, or once per view (the same information gives the same vote). With `per_turn`, near-indifferent voters flip on sampling noise: 0–50% of runs converged against 80–100% with `per_information` (10 seeds × 4 rules). Open for our experiments. |
 | `switch_threshold` | ≥ 0 | 0 | T&L (any strict gain) | Switch only for a gain above this share of her utility range. The `tl` voter compares with her truthful ballot (as the paper), ours with her current one. |
 | rounding | (fixed) | 1e-9 of her utility range | ours | Our voter treats smaller differences as ties: floating-point rounding (0.1 + 0.2 > 0.3) made tied ballots look better. The `tl` voter keeps strict comparisons, as the D code. |
+| equally good ballots | (fixed) | fewest swaps from her truthful ranking, then the lowest index | draft | When several ballots tie for best and her current one is not among them, our voter casts the class she reaches with the fewest adjacent swaps (Kendall tau) from her truthful ranking. It matters under Borda and Copeland: in `draft()` (10 seeds, m = 4) about half of the Borda switches and nine in ten Copeland switches were such ties; the lowest index alone favours rankings that put candidate 0 first. Over 10 paired seeds it changed no measure clearly (convergence, winner changes, PoH). The `tl` voter keeps the lowest index, as the D code. |
 
 ## Stopping and outcomes
 
