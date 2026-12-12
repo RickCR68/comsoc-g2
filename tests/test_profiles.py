@@ -85,17 +85,6 @@ class TestPhiFromNormPhi:
         assert (profiles.phi_from_norm_phi(0.0, 5), profiles.phi_from_norm_phi(1.0, 5)) == (0, 1)
 
 
-class TestMallowsByBlock:
-    def test_draws_each_block_around_its_centre(self):
-        m = 5
-        rev = list(range(m))[::-1]
-        blocks = np.repeat([0, 1], 50)
-        rankings = profiles.mallows_by_block(
-            blocks, m, rng=0, norm_phi=0.0, centers=[range(m), rev]
-        )
-        assert np.all(rankings[:50] == np.arange(m)) and np.all(rankings[50:] == rev)
-
-
 class TestFromUtilities:
     def test_breaks_ties_by_index(self):
         utilities = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])

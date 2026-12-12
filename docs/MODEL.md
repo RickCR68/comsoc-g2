@@ -22,7 +22,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | `topology` | `tl_er`, `tl_her`, `tl_ba`, `tl_hba`, `ws`, `sbm`, `regular` | `tl_er` | T&L | An arc i → j means i observes j; undirected shapes have both arcs. |
 | `degree`, `graph_params` | mean degree; exact generator parameters | 8, none | T&L | Without `graph_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
 | connectivity | (fixed) | general shapes: redrawn until connected; `tl_*`: drawn once | T&L thesis, D code | The general shapes have all n voters in one component (thesis §2.5.1); the `tl_*` graphs are drawn once, as in the D code, so they may be disconnected. |
-| `weighting`, `weight_params` | `constant`, `beta`, `contact_rate`, `overlap`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. |
+| `weighting`, `weight_params` | `constant`, `beta`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. |
 
 ## Election
 

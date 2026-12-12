@@ -10,7 +10,6 @@ Three cultures:
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
 Also here:
-    - `mallows_by_block`: one Mallows centre per community;
     - Borda utilities, and rankings from utilities, for the voters and the welfare measures.
 
 Adding a culture:
@@ -21,7 +20,6 @@ Adding a culture:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal, assert_never, get_args
@@ -115,31 +113,6 @@ def mallows(
         pos[:, :i] += pos[:, :i] >= j
         pos[:, i : i + 1] = j
     return ref[np.argsort(pos, axis=1)]
-
-
-def mallows_by_block(
-    blocks: npt.ArrayLike,
-    m: int,
-    rng: RNGLike = None,
-    norm_phi: float | Sequence[float] = 0.5,
-    centers: Sequence[npt.ArrayLike] | None = None,
-) -> Profile:
-    """Mallows rankings with one centre per block (community).
-
-    - voter i belongs to block `blocks[i]`, numbered from 0;
-    - `norm_phi`: one value for all blocks, or one per block;
-    - `centers`: one per block, by default drawn uniformly at random.
-    """
-    rng = np.random.default_rng(rng)
-    blocks = np.asarray(blocks, dtype=int)
-    if centers is None:
-        centers = [rng.permutation(m) for _ in range(blocks.max() + 1)]
-    phis = np.broadcast_to(np.asarray(norm_phi, dtype=float), (len(centers),))
-    rankings = np.empty((len(blocks), m), dtype=int)
-    for b, (p, c) in enumerate(zip(phis, centers, strict=True)):
-        idx = np.flatnonzero(blocks == b)
-        rankings[idx] = mallows(len(idx), m, rng, norm_phi=float(p), center=c)
-    return rankings
 
 
 @lru_cache(maxsize=1024)

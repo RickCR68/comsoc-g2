@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import graphs, profiles
+from . import graphs, profiles, weights
 
 
 @dataclass
@@ -25,7 +25,7 @@ class Settings:
     graph_params: dict[str, Any] = field(default_factory=dict)
     """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
     without them the generator derives its parameters from ``degree``."""
-    weighting: str = "constant"
+    weighting: weights.Scheme = "constant"
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: str = "sequential"  # or "simultaneous"

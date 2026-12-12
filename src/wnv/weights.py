@@ -1,13 +1,12 @@
 """Edge weights: ``W[i, j]`` is the chance that voter i sees voter j's ballot in a round.
 
 Weights live on the arcs of a graph from :func:`wnv.graphs.make_graph`.
-Schemes (:func:`make_weights`): constant, beta, contact_rate, overlap, attention, homophily.
+Schemes (:func:`make_weights`): constant, beta, attention, homophily.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal, assert_never, get_args
 
 import networkx as nx
 import numpy as np
@@ -16,6 +15,7 @@ import numpy.typing as npt
 from .profiles import swap_distances
 from .types import Profile, RNGLike, WeightMatrix
 
+Scheme = Literal["constant", "beta", "attention", "homophily"]
 W_MIN = 1e-3
 """Floor for a weight on an arc, so every arc stays observable and ``W > 0`` is the graph."""
 
@@ -56,14 +56,37 @@ def calibrate_mean(W: WeightMatrix, target: float, iters: int = 50) -> WeightMat
     return out
 
 
+def make_weights(
+    scheme: Scheme, G: nx.Graph, rng: RNGLike = None, rankings: Profile | None = None, **params: Any
+) -> WeightMatrix:
+    """Build a weight matrix by scheme name; ``rankings`` (the voters' true rankings) only for
+    ``homophily``; ``params`` are the scheme's own (any other raises a TypeError)."""
+    if scheme not in get_args(Scheme):
+        raise ValueError(f"unknown scheme {scheme!r}; choose from {get_args(Scheme)}")
+    match scheme:
+        case "constant":
+            return constant(G, **params)
+        case "beta":
+            return beta(G, rng, **params)
+        case "attention":
+            return attention(G, **params)
+        case "homophily":
+            if rankings is None:
+                raise ValueError("homophily needs the voters' rankings")
+            return homophily(G, rankings, **params)
+        case _:
+            assert_never(scheme)
+
+
 # ---------------------------------------------------------------------- schemes
 
 
-def constant(G: nx.Graph, rng: RNGLike = None, p: float = 1.0) -> WeightMatrix:
+def constant(G: nx.Graph, p: float = 1.0) -> WeightMatrix:
     """Same probability ``p`` on every arc; ``p = 1`` is the unweighted model."""
     if not 0 < p <= 1:
         raise ValueError("p must be in (0, 1]")
-    return _on_arcs(G, np.full(len(arcs(G)), p))
+    A: WeightMatrix = nx.to_numpy_array(G, nodelist=range(G.number_of_nodes()), weight=None)
+    return p * A
 
 
 def beta(
@@ -73,40 +96,24 @@ def beta(
     concentration: float = 4.0,
     symmetric: bool = True,
 ) -> WeightMatrix:
-    """I.i.d. Beta weights with mean ``mean``; higher ``concentration`` means more equal weights."""
+    """I.i.d. Beta weights with mean ``mean``; higher ``concentration`` means more equal weights;
+    with ``symmetric``, reciprocal arcs share the draw of the arc from the lower-numbered voter."""
+    if not G.is_directed():
+        raise ValueError("beta needs a directed graph, as graphs.make_graph returns")
     if not 0 < mean < 1 or concentration <= 0:
         raise ValueError("need 0 < mean < 1 and concentration > 0")
     a, b = mean * concentration, (1 - mean) * concentration
-    values = np.random.default_rng(rng).beta(a, b, size=len(arcs(G)))
-    return _on_arcs(G, values, symmetric)
+    i, j = np.array(G.edges(), dtype=int).reshape(-1, 2).T
+    n = G.number_of_nodes()
+    W = np.zeros((n, n))
+    W[i, j] = np.maximum(np.random.default_rng(rng).beta(a, b, size=len(i)), W_MIN)
+    if symmetric:
+        upper = np.triu(W)
+        W = np.where((W > 0) & (W.T > 0), upper + upper.T, W)
+    return W
 
 
-def contact_rate(
-    G: nx.Graph,
-    rng: RNGLike = None,
-    rate: float = 0.7,
-    sigma: float = 1.0,
-    symmetric: bool = True,
-) -> WeightMatrix:
-    """``1 - exp(-rate * s)`` with log-normal contact intensity ``s`` (Newman 2002)."""
-    s = np.random.default_rng(rng).lognormal(-(sigma**2) / 2, sigma, size=len(arcs(G)))  # E[s] = 1
-    return _on_arcs(G, 1.0 - np.exp(-rate * s), symmetric)
-
-
-def overlap(G: nx.Graph, rng: RNGLike = None, floor: float = 0.1) -> WeightMatrix:
-    """Tie strength from neighbourhood overlap (Onnela et al. 2007)."""
-    U = G.to_undirected()
-    A = nx.to_scipy_sparse_array(U, nodelist=range(U.number_of_nodes()), format="csr")
-    common = (A @ A).toarray()  # common[i, j] = number of shared neighbours
-    deg = np.asarray(A.sum(axis=1)).ravel()
-    i, j = arcs(G).T
-    c = common[i, j]
-    denom = (deg[i] - 1) + (deg[j] - 1) - c
-    ovl = np.divide(c, denom, out=np.zeros_like(c, dtype=float), where=denom > 0)
-    return _on_arcs(G, floor + (1 - floor) * ovl)
-
-
-def attention(G: nx.Graph, rng: RNGLike = None, budget: float = 2.0) -> WeightMatrix:
+def attention(G: nx.Graph, budget: float = 2.0) -> WeightMatrix:
     """``min(1, budget / out-degree(i))``: a fixed attention budget per voter
     (Kempe et al. 2003)."""
     D = G if G.is_directed() else G.to_directed()
@@ -115,54 +122,10 @@ def attention(G: nx.Graph, rng: RNGLike = None, budget: float = 2.0) -> WeightMa
 
 
 def homophily(
-    G: nx.Graph, rng: RNGLike = None, *, profile: Profile, base: float = 1.0, strength: float = 1.0
+    G: nx.Graph, rankings: Profile, base: float = 1.0, strength: float = 1.0
 ) -> WeightMatrix:
     """``base * similarity ** strength``, similarity from the Kendall-tau distance of rankings."""
-    m = profile.shape[1]
+    m = rankings.shape[1]
     pairs = arcs(G)
-    sim = 1.0 - swap_distances(profile, profile)[pairs[:, 0], pairs[:, 1]] / (m * (m - 1) / 2)
+    sim = 1.0 - swap_distances(rankings, rankings)[pairs[:, 0], pairs[:, 1]] / (m * (m - 1) / 2)
     return _on_arcs(G, base * sim**strength)
-
-
-SCHEMES: dict[str, Callable[..., WeightMatrix]] = {
-    "constant": constant,
-    "beta": beta,
-    "contact_rate": contact_rate,
-    "overlap": overlap,
-    "attention": attention,
-    "homophily": homophily,
-}
-
-
-NEEDS_PROFILE = ("homophily",)
-
-
-def make_weights(scheme: str, G: nx.Graph, rng: RNGLike = None, **params: Any) -> WeightMatrix:
-    """Build a weight matrix by scheme name."""
-    if scheme not in SCHEMES:
-        raise ValueError(f"unknown weight scheme {scheme!r}; choose from {sorted(SCHEMES)}")
-    return SCHEMES[scheme](G, rng, **params)
-
-
-def describe(W: WeightMatrix) -> dict[str, float]:
-    """Mean, spread, asymmetry, reciprocity and expected observations per round."""
-    mask = W > 0
-    w = W[mask]
-    return {
-        "mean_weight": float(w.mean()),
-        "weight_cv": float(w.std() / w.mean()),
-        "mean_asymmetry": float(np.abs(W - W.T)[mask].mean()),  # 0 for symmetric weights
-        "reciprocity": reciprocity(W),
-        "expected_observations": float(W.sum(axis=1).mean()),  # per voter per round
-    }
-
-
-def reciprocity(W: WeightMatrix) -> float:
-    """Correlation of ``w_ij`` and ``w_ji`` over edges; 1 means symmetric."""
-    i, j = np.nonzero(np.triu(W + W.T, k=1))
-    # count both orientations of every edge, so the result does not depend on node labels
-    a = np.concatenate([W[i, j], W[j, i]])
-    b = np.concatenate([W[j, i], W[i, j]])
-    if a.std() == 0 or b.std() == 0:
-        return float("nan")
-    return float(np.corrcoef(a, b)[0, 1])
