@@ -49,7 +49,7 @@ class Settings:
     topology_params: dict[str, Any] = field(default_factory=dict)
     # scheme and parameters for `weights.make_weights`; weight 1 everywhere is the paper
     weighting: weights.Scheme = "constant"
-    weighting_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
+    weighting_params: dict[str, Any] = field(default_factory=dict)
     update: campaign.Update = "sequential"
     turn_order: TurnOrder = "index"
     voter_type: voter.VoterType = "tl"

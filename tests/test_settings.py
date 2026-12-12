@@ -31,7 +31,7 @@ class TestSettings:
             "tl_er",
             8,
             "constant",
-            {"p": 1.0},
+            {},  # each scheme's own defaults: constant's p is 1
             "sequential",
             "index",
             "tl",

@@ -79,10 +79,7 @@ class TestRunTrial:
         )
 
     def test_weights_by_homophily_on_the_voters_truthful_rankings(self):
-        trial_settings = trial.Settings(
-            n=30, weighting="homophily", weighting_params={}, topology_params={"pr": 0.2}
-        )
-        r = run(trial_settings)
+        r = run(trial.Settings(n=30, weighting="homophily", topology_params={"pr": 0.2}))
         setup = r.extra["setup"]
         expected = weights.make_weights("homophily", r.extra["graph"], rankings=setup.rankings)
         assert np.array_equal(setup.observation_weights, expected)
