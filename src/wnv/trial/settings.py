@@ -79,6 +79,9 @@ class Settings:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
         if self.utility_exponent is not None and self.utility_exponent <= 0:
             raise ValueError("utility_exponent must be positive")
+        for name in ("quiet_rounds", "max_rounds"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be at least 1")
         if self.voter_type == "tl" and self.rule != "plurality":
             raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
 

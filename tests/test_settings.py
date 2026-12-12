@@ -52,6 +52,11 @@ class TestSettings:
         with pytest.raises(ValueError, match="utility_exponent"):
             settings.Settings(utility_exponent=utility_exponent)
 
+    @pytest.mark.parametrize("name", ["quiet_rounds", "max_rounds"])
+    def test_rejects_a_round_count_below_one(self, name):
+        with pytest.raises(ValueError, match=name):
+            settings.Settings(**{name: 0})
+
     def test_accepts_a_utility_exponent_below_one(self):
         assert settings.Settings(utility_exponent=0.5).utility_exponent == 0.5
 
