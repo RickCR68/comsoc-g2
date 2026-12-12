@@ -3,20 +3,28 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 from . import campaign, graphs, profiles, rules, weights
 from .voter import Resample, VoterType  # the field `Settings.voter` hides the module there
 
+# sequential turn order: by index (the paper) or drawn per run
+TurnOrder = Literal["index", "random"]
+# the utilities of every welfare measure (PoH, PoS, regret, Condorcet): `paper`, the
+# electorate's (-distance**2, or Borda for ordinal cultures); `borda`, Borda utilities of the
+# true rankings
+OutcomeUtility = Literal["paper", "borda"]
 
-@dataclass
+
+@dataclass(frozen=True)
 class Settings:
-    """One cell of the design."""
+    """One cell of the design: unknown option values are rejected when it is created, and it
+    cannot change afterwards (use ``dataclasses.replace``)."""
 
     n: int = 169
     m: int = 4
     culture: profiles.Culture = "tl_spatial"
-    """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
+    """``"tl_spatial"`` (the paper's voters and candidates on ``0..99``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
     rule: rules.Rule = "plurality"
@@ -30,8 +38,7 @@ class Settings:
     weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: campaign.Update = "sequential"
-    order: str = "index"
-    """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
+    order: TurnOrder = "index"
     voter: VoterType = "tl"
     """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
     or ``"exact"`` (the fields below up to ``tie_break``)."""
@@ -53,15 +60,27 @@ class Settings:
     switch_threshold: float = 0.0
     """A voter switches only for a gain above this share of her utility range (0: any gain,
     the paper)."""
-    span: int = 100
     quiet_rounds: int = 1
     """1 in the paper; below weight 1 a quiet round can mean nobody looked yet, so weighted runs
     need more."""
     max_rounds: int = 25
-    outcome_utility: str = "paper"
-    """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
-    electorate's: -distance**2, or Borda for ordinal cultures) or ``"borda"`` (Borda utilities
-    of the true rankings)."""
+    outcome_utility: OutcomeUtility = "paper"
     replay: bool = False
     """Replay every strategic change with that voter sincere at that turn (one more election
     per change)."""
+
+    def __post_init__(self) -> None:
+        for name, allowed in OPTIONS.items():
+            value = getattr(self, name)
+            if value not in allowed:
+                raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
+        if self.voter == "tl" and self.rule != "plurality":
+            raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
+
+
+# the values each named option of `Settings` accepts, read from the `Literal` of its field
+OPTIONS: dict[str, tuple[str, ...]] = {
+    name: get_args(hint)
+    for name, hint in get_type_hints(Settings).items()
+    if get_origin(hint) is Literal
+}

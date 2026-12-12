@@ -100,18 +100,6 @@ class TestRunCampaign:
         )
         assert run.rounds == 3 and not run.converged
 
-    def test_rejects_an_unknown_update(self):
-        with pytest.raises(ValueError, match="update"):
-            campaign.run_campaign(
-                OBSERVATION_WEIGHTS,
-                np.zeros(3, int),
-                keep_own,
-                np.random.default_rng(0),
-                update="async",
-                max_rounds=1,
-                quiet_rounds=NEVER,
-            )
-
     class TestSimultaneous:
         def test_voters_respond_to_the_start_of_the_round(self):
             run = campaign.run_campaign(

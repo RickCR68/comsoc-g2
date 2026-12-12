@@ -9,117 +9,139 @@ with every weight 1 (the default) this is the paper.
 from __future__ import annotations
 
 import copy
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
 from functools import partial
-from typing import Any
+from typing import Any, assert_never
 
 import numpy as np
 
 from . import campaign, graphs, metrics, profiles, rules, voter, weights
 from .settings import Settings as Settings  # noqa: PLC0414
 
-PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
-    ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
-    ("ER", "seq/prob"): (0.267, 57.2, 1.2287, 1.0776),
-    ("ER", "sim/lex"): (0.277, 78.6, 1.2523, 1.0689),
-    ("BA", "seq/lex"): (0.243, 44.9, 1.2128, 1.0866),
-    ("BA", "seq/prob"): (0.235, 43.3, 1.2133, 1.1002),
-    ("BA", "sim/lex"): (0.252, 68.6, 1.2149, 1.0885),
-}
-"""The paper's Table 1 (m = 4): share strategic, updates, PoH, PoS."""
 
+@dataclass(frozen=True)
+class Trial(metrics.CampaignMeasures):
+    """Outcome of one trial: the paper's measures, the course of the campaign and our outcome
+    measures."""
 
-@dataclass
-class Trial:
-    """Outcome of one trial: the paper's metrics, the winners and the outcome measures."""
-
-    frac_strategic: float
     updates: int
-    strategic_changes: int
-    """Ballot changes to a ballot other than the voter's truthful one."""
+    strategic_changes: int  # ballot changes to a ballot other than the voter's truthful one
     rounds: int
-    last_change: int
-    """The last round with a ballot change (0: nobody changed)."""
+    last_change: int  # the last round with a ballot change (0: nobody changed)
     converged: bool
-    poh: float
-    pos: float
-    sf_ratio: float
-    winner_truthful: int
-    winner_final: int
-    winner_optimal: int
-    margin_truthful: float
-    """Winner's score minus the runner-up's, on the truthful ballots (plurality: votes)."""
-    margin_final: float
-    """The same on the final ballots."""
-    replays_helped: int | None = None
-    """Strategic changes whose voter prefers the final winner to her sincere replay's (``None``
-    without ``Settings.replay``)."""
-    replays_hurt: int | None = None
-    """Strategic changes whose voter prefers her sincere replay's winner."""
-    outcomes: dict[str, Any] = field(default_factory=dict)
-    """:func:`metrics.winner_measures` of the truthful and final winners."""
-    extra: dict[str, Any] = field(default_factory=dict)
+    # strategic changes whose voter prefers the final winner to her sincere replay's (`None`
+    # without `Settings.replay`)
+    replays_helped: int | None
+    replays_hurt: int | None  # strategic changes whose voter prefers her replay's winner
+    outcomes: dict[str, Any]  # `metrics.winner_measures` of both winners
+    # the trial's inputs and course, with `run_trial(..., keep=True)` (else empty)
+    extra: dict[str, Any]
 
 
-# ------------------------------------------------------------------ one trial
+@dataclass(frozen=True)
+class Setup:
+    """Everything a campaign of the trial needs apart from its random draws."""
+
+    st: Settings
+    W: np.ndarray
+    U: np.ndarray
+    rankings: np.ndarray  # her truthful ranking
+    truthful: np.ndarray  # her truthful ballot class
+    classes: rules.BallotClasses
+    welfare_U: np.ndarray
 
 
-def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
-    """The sequential turn order; a random one comes from a child stream, so the draws of the
-    election itself are the same in either order."""
-    if st.order == "index":
-        return np.arange(st.n)
-    if st.order == "random":
-        return rng.spawn(1)[0].permutation(st.n)
-    raise ValueError(f"unknown order {st.order!r}")
+def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
+    """Run one trial; in its campaign voter i observes neighbour j with probability ``W[i, j]``
+    each turn."""
+    U, spatial = electorate(st, rng)  # every voter acts on the electorate's utilities
+    G = graphs.make_graph(st.topology, st.n, st.degree, rng, spatial=spatial, **st.graph_params)
+    truthful_rankings = profiles.from_utilities(U)
+    W = weights.make_weights(st.weighting, G, rng, rankings=truthful_rankings, **st.weight_params)
+    classes = rules.ballot_classes(st.rule, st.m)
+    truthful = classes.of(truthful_rankings)
+    match st.outcome_utility:  # the utilities every welfare measure uses
+        case "paper":
+            welfare_U = U
+        case "borda":
+            welfare_U = profiles.borda_utilities(truthful_rankings)
+        case _:
+            assert_never(st.outcome_utility)
+    setup = Setup(st, W, U, truthful_rankings, truthful, classes, welfare_U)
+
+    start = copy.deepcopy(rng) if st.replay else None
+    run, measured = play(setup, rng)
+    helped, hurt = (
+        _replays(setup, start, run, measured.winner_final) if start is not None else (None, None)
+    )
+    extra = {"setup": setup, "graph": G, "spatial": spatial, "history": run.history} if keep else {}
+    return Trial(
+        **asdict(measured),
+        updates=run.updates,
+        strategic_changes=run.strategic_changes,
+        rounds=run.rounds,
+        last_change=run.last_change,
+        converged=run.converged,
+        replays_helped=helped,
+        replays_hurt=hurt,
+        outcomes=metrics.winner_measures(
+            welfare_U, measured.winner_truthful, measured.winner_final
+        ),
+        extra=extra,
+    )
 
 
-@dataclass
-class _Electorate:
-    """The voters' preferences and, for the spatial culture, everyone's position."""
+def play(
+    setup: Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
+) -> tuple[campaign.Campaign, metrics.CampaignMeasures]:
+    """One campaign, the elections on its truthful and final ballots, and their measures;
+    ``sincere = (voter, round)`` forces her truthful ballot in that round."""
+    st, truthful, classes = setup.st, setup.truthful, setup.classes
+    vote = vote_function(setup, rng)
+    if sincere is not None:
+        who, turn = sincere
+        vote = _SincereAt(vote, who, turn, int(truthful[who]))
+    run = campaign.run_campaign(
+        setup.W,
+        truthful,
+        vote,
+        rng,
+        update=st.update,
+        turn_order=turn_order(st, rng),
+        max_rounds=st.max_rounds,
+        quiet_rounds=st.quiet_rounds,
+    )
+    # a child stream for random tie-breaking, drawn after the campaign
+    ties = None if st.tie_break == "lex" else rng.spawn(1)[0]
+    start, final = classes.count(truthful), classes.count(run.ballots)
+    return run, metrics.campaign_measures(
+        setup.welfare_U,
+        truthful,
+        run.ballots,
+        scores_truthful=classes.scores(start),
+        scores_final=classes.scores(final),
+        winner_truthful=classes.winner(start, ties),
+        winner_final=classes.winner(final, ties),
+    )
 
-    utilities: np.ndarray
-    """``-distance**2``, or Borda utilities for other cultures: every voter acts on them."""
-    spatial: profiles.Spatial | None = None
 
-
-def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
-    """Draw the voters before the graph, as in the D code."""
+def electorate(
+    st: Settings, rng: np.random.Generator
+) -> tuple[np.ndarray, profiles.Spatial | None]:
+    """The voters, drawn before the graph as in the D code: their utilities (``-distance**2``,
+    or normalised Borda for other cultures) and, for the spatial culture, the positions."""
     if st.culture == "tl_spatial":
-        sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
-        return _Electorate(sp.utilities(), sp)
-    profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(profiles.borda_utilities(profile))
+        sp = profiles.tl_spatial(st.n, st.m, rng)
+        return sp.utilities(), sp
+    rankings = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
+    return profiles.borda_utilities(rankings), None
 
 
-def _welfare_utilities(kind: str, voters: _Electorate) -> np.ndarray:
-    """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
-    if kind == "paper":
-        return voters.utilities
-    if kind == "borda":
-        return profiles.borda_utilities(profiles.from_utilities(voters.utilities))
-    raise ValueError(f"unknown outcome utility {kind!r}")
-
-
-def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | None:
-    """``None`` (lowest index wins ties) or a child stream for random tie-breaking."""
-    if st.tie_break == "lex":
-        return None
-    if st.tie_break == "random":
-        return rng.spawn(1)[0]
-    raise ValueError(f"unknown tie_break {st.tie_break!r}")
-
-
-def _vote_function(
-    st: Settings,
-    U: np.ndarray,
-    truthful: np.ndarray,
-    classes: rules.BallotClasses,
-    rng: np.random.Generator,
-) -> campaign.Vote:
-    """The voter of ``st``, as ``run_campaign`` calls it."""
-    if st.tie_break not in ("lex", "random"):  # both voters know the election's tie-break
-        raise ValueError(f"unknown tie_break {st.tie_break!r}")
+def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
+    """The voter of ``setup.st``, as ``run_campaign`` calls it; the sampled voter draws from a
+    child stream of ``rng``, so the observation draws stay voter-independent."""
+    st, U, classes = setup.st, setup.U, setup.classes
     voter_settings = voter.VoterSettings(
         n=st.n,
         counts_own_ballot=st.include_self,
@@ -127,157 +149,96 @@ def _vote_function(
         switch_threshold=st.switch_threshold,
         tie_break=st.tie_break,
     )
-    if st.voter == "tl":
-        if st.rule != "plurality":
-            raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
-        return lambda i, seen, own: voter.tl_vote(
-            seen,
-            own,
-            U[i],
-            int(truthful[i]),
+    scenarios: voter.Scenarios
+    memo: dict[tuple[bytes, bytes], np.ndarray] | None
+    match st.voter:
+        case "tl":
+            ballots = [
+                partial(
+                    voter.tl_vote,
+                    own_utilities=U[i],
+                    voter_settings=voter_settings,
+                    truthful=int(setup.truthful[i]),
+                    weighs_near_ties=st.weighs_near_ties,
+                )
+                for i in range(st.n)
+            ]
+            return partial(_ballot_of, ballots=ballots)
+        case "sampled":
+            scenarios = partial(voter.sampled, scenario_count=st.samples, rng=rng.spawn(1)[0])
+            memo = {} if st.resample == "per_information" else None
+        case "exact":
+            # the exact voter's outcomes depend only on the view, so they are always reused
+            scenarios, memo = voter.exact, {}
+        case _:
+            assert_never(st.voter)
+    swaps = classes.swaps(setup.rankings)  # her cost of each ballot
+    ballots = [
+        partial(
+            voter.best_response,
+            own_utilities=U[i],
             voter_settings=voter_settings,
-            weighs_near_ties=st.weighs_near_ties,
-        )
-    if st.voter in ("sampled", "exact"):
-        if st.resample not in ("per_turn", "per_information"):
-            raise ValueError(f"unknown resample {st.resample!r}")
-        # the sampled voter draws from a child stream: the observation draws stay voter-independent
-        scenarios = (
-            voter.exact
-            if st.voter == "exact"
-            else partial(voter.sampled, scenario_count=st.samples, rng=rng.spawn(1)[0])
-        )
-        # the exact voter's outcomes depend only on the view, so they are always reused
-        memo: dict[tuple[bytes, bytes], np.ndarray] | None
-        memo = {} if st.voter == "exact" or st.resample == "per_information" else None
-        swaps = classes.swaps(profiles.from_utilities(U))  # her cost of each ballot
-        return lambda i, seen, own: voter.best_response(
-            seen,
-            own,
-            U[i],
-            classes,
-            voter_settings=voter_settings,
+            classes=classes,
             scenarios=scenarios,
             memo=memo,
             cost=swaps[i],
         )
-    raise ValueError(f"unknown voter {st.voter!r}")
+        for i in range(st.n)
+    ]
+    return partial(_ballot_of, ballots=ballots)
 
 
-@dataclass(frozen=True)
-class _Setup:
-    """Everything an election of the trial needs apart from its random draws."""
+def turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
+    """The sequential turn order; a random one comes from a child stream of ``rng``, so the
+    campaign's own draws are the same in either order."""
+    match st.order:
+        case "index":
+            return np.arange(st.n)
+        case "random":
+            return rng.spawn(1)[0].permutation(st.n)
+        case _:
+            assert_never(st.order)
 
-    st: Settings
-    W: np.ndarray
-    U: np.ndarray
-    truthful: np.ndarray
-    classes: rules.BallotClasses
-    welfare_U: np.ndarray
 
+@dataclass
+class _SincereAt:
+    """``vote``, except that voter ``who`` casts ``ballot`` at her ``turn``-th turn (1-based);
+    she is still asked, so the voter's own random draws stay as in the actual campaign."""
 
-def _sincere_at(vote: campaign.Vote, who: int, turn: int, ballot: int) -> campaign.Vote:
-    """``vote``, except that voter ``who`` casts ``ballot`` at her ``turn``-th turn (1-based).
-    She is still asked, so the voter's own random draws stay as in the actual election."""
-    turns = 0
+    vote: campaign.Vote
+    who: int
+    turn: int
+    ballot: int
+    turns_taken: int = 0  # her turns so far
 
-    def forced(i: int, seen: campaign.Ballots, own: int) -> int:
-        nonlocal turns
-        b = vote(i, seen, own)
-        if i != who:
+    def __call__(self, i: int, seen_ballots: campaign.Ballots, own_ballot: int) -> int:
+        b = self.vote(i, seen_ballots, own_ballot)
+        if i != self.who:
             return b
-        turns += 1
-        return ballot if turns == turn else b
-
-    return forced
-
-
-def _play(
-    setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
-) -> tuple[campaign.Campaign, metrics.CampaignMeasures]:
-    """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
-    in that round."""
-    st, truthful, classes = setup.st, setup.truthful, setup.classes
-    vote = _vote_function(st, setup.U, truthful, classes, rng)
-    if sincere is not None:
-        who, turn = sincere
-        vote = _sincere_at(vote, who, turn, int(truthful[who]))
-    run = campaign.run_campaign(
-        setup.W,
-        truthful,
-        vote,
-        rng,
-        update=st.update,
-        turn_order=_turn_order(st, rng),
-        max_rounds=st.max_rounds,
-        quiet_rounds=st.quiet_rounds,
-    )
-    tie_rng = _tie_rng(st, rng)
-    start, final = classes.count(truthful), classes.count(run.ballots)
-    winner_truthful = classes.winner(start, tie_rng)
-    winner_final = classes.winner(final, tie_rng)
-    measured = metrics.campaign_measures(
-        setup.welfare_U,
-        truthful,
-        run.ballots,
-        classes.scores(start),
-        classes.scores(final),
-        winner_truthful,
-        winner_final,
-    )
-    return run, measured
+        self.turns_taken += 1
+        return self.ballot if self.turns_taken == self.turn else b
 
 
 def _replays(
-    setup: _Setup, start: np.random.Generator, run: campaign.Campaign, winner: int
+    setup: Setup, start: np.random.Generator, run: campaign.Campaign, winner: int
 ) -> tuple[int, int]:
     """``(helped, hurt)``: replay every strategic change of ``run`` from the same random state
     ``start``, with that voter sincere at that turn, and compare her utility of the winners."""
     helped = hurt = 0
     for t, i in np.argwhere(run.strategic):
-        _, replay = _play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
-        u = setup.U[i]
-        helped += int(u[winner] > u[replay.winner_final])
-        hurt += int(u[winner] < u[replay.winner_final])
+        _, replay = play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
+        own_utilities = setup.U[i]
+        helped += int(own_utilities[winner] > own_utilities[replay.winner_final])
+        hurt += int(own_utilities[winner] < own_utilities[replay.winner_final])
     return helped, hurt
 
 
-def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
-    """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
-    voters = _electorate(st, rng)
-    U = voters.utilities  # every voter acts on the electorate's utilities
-    G = graphs.make_graph(
-        st.topology, st.n, st.degree, rng, spatial=voters.spatial, **st.graph_params
-    )
-    truthful_rankings = profiles.from_utilities(U)
-    W = weights.make_weights(st.weighting, G, rng, rankings=truthful_rankings, **st.weight_params)
-    classes = rules.ballot_classes(st.rule, st.m)
-    truthful = classes.of(truthful_rankings)
-    welfare_U = _welfare_utilities(st.outcome_utility, voters)
-    setup = _Setup(st, W, U, truthful, classes, welfare_U)
-
-    start = copy.deepcopy(rng) if st.replay else None
-    run, measured = _play(setup, rng)
-    outcomes = metrics.winner_measures(welfare_U, measured.winner_truthful, measured.winner_final)
-    res = Trial(
-        updates=run.updates,
-        strategic_changes=run.strategic_changes,
-        rounds=run.rounds,
-        last_change=run.last_change,
-        converged=run.converged,
-        outcomes=outcomes,
-        **asdict(measured),
-    )
-    if start is not None:
-        res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
-    if keep:
-        res.extra = {
-            "graph": G,
-            "W": W,
-            "spatial": voters.spatial,
-            "U": U,
-            "welfare_U": welfare_U,
-            "truthful": truthful,
-            "history": run.history,
-        }
-    return res
+def _ballot_of(
+    i: int,
+    seen_ballots: campaign.Ballots,
+    own_ballot: int,
+    *,
+    ballots: Sequence[Callable[[campaign.Ballots, int], int]],
+) -> int:
+    """Voter i's new ballot from her own ballot function, in the form ``run_campaign`` calls."""
+    return ballots[i](seen_ballots, own_ballot)

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, get_args
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -86,8 +86,6 @@ def run_campaign(
 
     - turns follow `turn_order` (default: index order); under `sequential`, later voters may see earlier changes in the same round.
     """
-    if update not in get_args(Update):
-        raise ValueError(f"unknown update {update!r}")
     n = len(start)
     if turn_order is None:
         turn_order = np.arange(n)
