@@ -66,9 +66,12 @@ class TestChoose:
     def test_otherwise_takes_the_first_best(self):
         assert voter.choose(np.array([1.0, 3.0, 3.0]), fallback=0) == 1
 
-    def test_treats_scores_within_atol_as_equal_and_compares_strictly_without_it(self):
+    def test_treats_scores_within_atol_as_equal(self):
         scores = np.array([0.3, 0.1 + 0.2])  # 0.30000000000000004
         assert voter.choose(scores, fallback=0, atol=1e-12) == 0
+
+    def test_compares_strictly_without_atol(self):
+        scores = np.array([0.3, 0.1 + 0.2])  # 0.30000000000000004
         assert voter.choose(scores, fallback=0) == 1
 
     def test_among_the_best_takes_the_lowest_cost(self):

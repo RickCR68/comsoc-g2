@@ -91,7 +91,7 @@ class TestBaseline:
     def test_takes_changes_to_any_field(self):
         assert settings.baseline(rule="borda", n=40).rule == "borda"
 
-    def test_runs(self):
+    def test_runs_a_trial(self):
         trial_settings = settings.baseline(n=30, scenario_count=10)
         assert trial.run_trial(trial_settings, np.random.default_rng(0)).rounds >= 1
 

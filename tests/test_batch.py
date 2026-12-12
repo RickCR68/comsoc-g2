@@ -121,7 +121,8 @@ class TestProgress:
         bar.step()
         assert out.getvalue().endswith("2/2 trials, 0:00:00 elapsed, about 0:00:00 left\n")
 
-    def test_updates_at_most_every_second_and_always_at_the_end(self, monkeypatch):
+    @pytest.fixture
+    def four_trials(self, monkeypatch):
         # a clock that starts at 10 s; the last of four trials ends 3725 s (1:02:05) later
         clock = iter([10.0, 10.5, 11.0, 11.5, 3735.0])
         monkeypatch.setattr(batch, "time", SimpleNamespace(perf_counter=clock.__next__))
@@ -129,7 +130,11 @@ class TestProgress:
         bar = batch.Progress(4, stream=out)
         for _ in range(4):
             bar.step()
-        assert out.getvalue() == (
-            "\r2/4 trials, 0:00:01 elapsed, about 0:00:01 left"
-            "\r4/4 trials, 1:02:05 elapsed, about 0:00:00 left\n"
-        )
+        return out.getvalue()
+
+    def test_updates_at_most_every_second(self, four_trials):
+        # trials 1 and 3 end within a second of the start or of the last update
+        assert [line.split(" ")[0] for line in four_trials.split("\r")[1:]] == ["2/4", "4/4"]
+
+    def test_always_reports_the_last_trial(self, four_trials):
+        assert four_trials.endswith("\r4/4 trials, 1:02:05 elapsed, about 0:00:00 left\n")

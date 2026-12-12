@@ -16,13 +16,13 @@ class TestScores:
         [("plurality", [2, 2, 1]), ("borda", [4, 6, 5]), ("veto", [2, 4, 4])],
         ids=["plurality", "borda", "veto"],
     )
-    def test_of_a_positional_rule(self, rule, expected):
+    def test_of_a_positional_rule_add_up_the_points_of_each_ballot(self, rule, expected):
         assert rules.scores(BALLOTS, rule).tolist() == expected
 
     def test_are_plurality_scores_by_default(self):
         assert rules.scores(BALLOTS).tolist() == [2, 2, 1]
 
-    def test_of_copeland_count_pairwise_wins_and_half_ties(self):
+    def test_of_copeland_count_pairwise_wins(self):
         # 1 beats 0 and 2, and 2 beats 0, each 3 to 2
         assert rules.scores(BALLOTS, "copeland").tolist() == [0.0, 2.0, 1.0]
 
@@ -86,7 +86,7 @@ class TestBallotClasses:
     @pytest.mark.parametrize(
         ("rule", "size"), [("plurality", 4), ("veto", 4), ("borda", 24), ("copeland", 24)]
     )
-    def test_count_for_four_alternatives(self, rule, size):
+    def test_are_one_per_candidate_or_one_per_ranking(self, rule, size):
         assert rules.ballot_classes(rule, 4).size == size
 
     def test_count_the_ballots_of_each_class(self):

@@ -122,7 +122,7 @@ class TestRunTrial:
         assert np.array_equal(setup.truthful, setup.utilities.argmax(axis=1))
 
     class TestStopping:
-        def test_stops_after_the_set_number_of_quiet_rounds(self):
+        def test_passes_quiet_rounds_to_the_campaign(self):
             r = run(trial.Settings(n=40, quiet_rounds=3, topology_params={"pr": 0.2}))
             assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
 
@@ -139,13 +139,13 @@ class TestRunTrial:
             )
             return (request.param, *run_with_course(trial_settings, 3))
 
-        def test_count_strategic_changes_as_changes_away_from_the_truthful_ballot(self, r):
+        def test_report_the_strategic_changes_of_its_course(self, r):
             _, r, course = r
             history, truthful = course.history, course.setup.truthful
             moved = history[1:] != history[:-1]
             assert r.strategic_changes == (moved & (history[1:] != truthful)).sum() <= r.updates
 
-        def test_record_the_last_round_with_a_change(self, r):
+        def test_report_the_last_round_with_a_change_in_its_course(self, r):
             _, r, _ = r
             # the paper's rule stops after one quiet round
             assert r.last_change == (r.rounds - 1 if r.converged else r.rounds) and r.updates > 0
@@ -419,7 +419,7 @@ class TestElectorate:
         assert np.array_equal(profiles.from_utilities(bent), profiles.from_utilities(plain))
 
 
-class TestVoteFunction:
+class TestVoteFunctions:
     def setup_of(self, **kw):
         trial_settings = trial.Settings(n=30, topology_params={"pr": 0.2}, **kw)
         return course_of(trial_settings).setup

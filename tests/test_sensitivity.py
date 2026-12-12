@@ -127,7 +127,7 @@ class TestRun:
         real = res.indices[res.indices.factor != "dummy"]
         assert (real.S1_low <= real.S1_high).all() and (real.ST_low <= real.ST_high).all()
 
-    def test_times_itself(self, study_and_result):
+    def test_records_its_running_time_in_seconds(self, study_and_result):
         _, res = study_and_result
         assert 0 < res.seconds < 600
 
