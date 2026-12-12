@@ -26,8 +26,8 @@ from typing import Literal, assert_never, get_args
 import numpy as np
 import numpy.typing as npt
 
+from ..types import Profile, RNGLike
 from .profiles import positions, swap_distances
-from .types import Profile, RNGLike
 
 Rule = Literal["plurality", "borda", "veto", "copeland"]
 # how the election breaks a tie for first: the lowest index, or uniformly among the tied

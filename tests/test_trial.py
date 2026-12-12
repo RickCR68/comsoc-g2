@@ -14,7 +14,11 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, metrics, profiles, rules, trial, voter
+from wnv import trial
+from wnv.dynamics import voter
+from wnv.scenario import graphs, profiles, rules
+from wnv.trial import metrics
+from wnv.trial import run as trial_run
 
 REF = [  # the D code's index quirks (`prob_d`) are not modelled: same numbers within noise
     d
@@ -280,7 +284,7 @@ class TestPlay:
         )
         setup = run(dataclasses.replace(trial_settings, max_rounds=3), seed).extra["setup"]
         winners = {
-            trial.play(
+            trial_run.play(
                 dataclasses.replace(
                     setup,
                     trial_settings=dataclasses.replace(
@@ -306,11 +310,11 @@ class TestPlay:
         @pytest.fixture(scope="class")
         @classmethod
         def actual(cls, setup):
-            election_, _ = trial.play(setup, np.random.default_rng(5))
+            election_, _ = trial_run.play(setup, np.random.default_rng(5))
             return election_
 
         def replay(self, setup, who, turn):
-            election_, _ = trial.play(setup, np.random.default_rng(5), sincere=(who, turn))
+            election_, _ = trial_run.play(setup, np.random.default_rng(5), sincere=(who, turn))
             return election_
 
         def test_of_a_sincere_turn_is_the_same_election(self, setup, actual):
@@ -332,30 +336,30 @@ class TestPlay:
 class TestTurnOrder:
     def test_random_is_a_permutation_that_differs_per_run(self):
         trial_settings = settings("ER", 0.1, n=30, turn_order="random")
-        a = trial.turn_order(trial_settings, np.random.default_rng(0))
-        b = trial.turn_order(trial_settings, np.random.default_rng(1))
+        a = trial_run.turn_order(trial_settings, np.random.default_rng(0))
+        b = trial_run.turn_order(trial_settings, np.random.default_rng(1))
         assert sorted(a) == list(range(30)) and not np.array_equal(a, b)
 
 
 class TestElectorate:
     def test_of_the_spatial_culture_is_the_papers_voters_with_their_positions(self):
-        utilities, spatial = trial.electorate(trial.Settings(n=40), np.random.default_rng(3))
+        utilities, spatial = trial_run.electorate(trial.Settings(n=40), np.random.default_rng(3))
         paper = profiles.tl_spatial(40, 4, np.random.default_rng(3))
         assert np.array_equal(utilities, paper.utilities())
         assert np.array_equal(spatial.voters, paper.voters)
 
     def test_of_an_ordinal_culture_has_normalised_borda_utilities_and_no_positions(self):
         trial_settings = trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
-        utilities, spatial = trial.electorate(trial_settings, np.random.default_rng(3))
+        utilities, spatial = trial_run.electorate(trial_settings, np.random.default_rng(3))
         rankings = profiles.make_profile("mallows", 40, 4, np.random.default_rng(3), norm_phi=0.2)
         assert np.array_equal(utilities, profiles.rank_utilities(rankings))
         assert spatial is None
 
     def test_utility_exponent_changes_the_utilities_but_not_the_rankings(self):
         trial_settings = trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
-        plain, _ = trial.electorate(trial_settings, np.random.default_rng(3))
+        plain, _ = trial_run.electorate(trial_settings, np.random.default_rng(3))
         bent_settings = dataclasses.replace(trial_settings, utility_exponent=2.0)
-        bent, _ = trial.electorate(bent_settings, np.random.default_rng(3))
+        bent, _ = trial_run.electorate(bent_settings, np.random.default_rng(3))
         assert not np.array_equal(bent, plain)
         assert np.array_equal(profiles.from_utilities(bent), profiles.from_utilities(plain))
 
@@ -368,7 +372,7 @@ class TestVoteFunction:
     def test_gives_each_tl_voter_her_own_utilities_and_truthful_ballot(self):
         setup = self.setup_of()
         trial_settings, utilities, truthful = setup.trial_settings, setup.utilities, setup.truthful
-        vote = trial.vote_function(setup, np.random.default_rng(1))
+        vote = trial_run.vote_function(setup, np.random.default_rng(1))
         seen_ballots = np.where(
             np.arange(trial_settings.n) % 3 == 0, -1, np.arange(trial_settings.n) % trial_settings.m
         )
@@ -391,7 +395,7 @@ class TestVoteFunction:
     def test_gives_each_of_our_voters_her_own_utilities_and_swaps(self):
         setup = self.setup_of(voter_type="exact", rule="veto")
         trial_settings, utilities, classes = setup.trial_settings, setup.utilities, setup.classes
-        vote = trial.vote_function(setup, np.random.default_rng(1))
+        vote = trial_run.vote_function(setup, np.random.default_rng(1))
         swaps = classes.swaps(profiles.from_utilities(utilities))
         seen_ballots = np.where(
             np.arange(trial_settings.n) % 3 == 0, -1, np.arange(trial_settings.n) % trial_settings.m

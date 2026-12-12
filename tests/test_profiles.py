@@ -5,7 +5,7 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from wnv import profiles
+from wnv.scenario import profiles
 
 
 def _is_profile(rankings, n, m):

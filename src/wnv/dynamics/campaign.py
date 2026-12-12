@@ -16,7 +16,7 @@ from typing import Literal
 import numpy as np
 import numpy.typing as npt
 
-from .types import WeightMatrix
+from ..types import WeightMatrix
 
 Ballots = npt.NDArray[np.int_]
 # `sequential`: one voter at a time, each observing at her turn; `simultaneous`: everyone

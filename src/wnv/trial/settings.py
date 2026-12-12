@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
-from . import campaign, graphs, profiles, rules, voter, weights
+from ..dynamics import campaign, voter
+from ..scenario import graphs, profiles, rules, weights
 
 # sequential turn order: by index (the paper) or drawn per run
 TurnOrder = Literal["index", "random"]

@@ -20,7 +20,9 @@ from typing import Any, assert_never
 
 import numpy as np
 
-from . import campaign, graphs, metrics, profiles, rules, voter, weights
+from ..dynamics import campaign, voter
+from ..scenario import graphs, profiles, rules, weights
+from . import metrics
 
 # re-exported, so callers write `trial.Settings` (the `as` form is how mypy sees a re-export)
 from .settings import OPTIONS as OPTIONS  # noqa: PLC0414

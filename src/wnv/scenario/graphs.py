@@ -25,8 +25,8 @@ import networkx as nx
 import numpy as np
 import numpy.typing as npt
 
+from ..types import RNGLike
 from .profiles import Spatial
-from .types import RNGLike
 
 PaperGraph = Literal["tl_er", "tl_her", "tl_ba", "tl_hba"]
 Shape = Literal["ws", "sbm", "regular"]

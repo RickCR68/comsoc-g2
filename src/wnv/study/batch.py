@@ -20,7 +20,7 @@ from typing import Any, TextIO
 
 import numpy as np
 
-from . import trial
+from .. import trial
 
 
 def job_key(label: str, settings: dict[str, Any], rep: int) -> str:

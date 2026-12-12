@@ -20,7 +20,7 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
-from .types import Utilities
+from ..types import Utilities
 
 
 def social_welfare(utilities: Utilities) -> npt.NDArray[np.float64]:

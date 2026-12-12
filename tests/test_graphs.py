@@ -4,7 +4,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, profiles
+from wnv.scenario import graphs, profiles
 
 N, K = 200, 8
 POSITIONS = np.random.default_rng(1).integers(0, 100, size=N)

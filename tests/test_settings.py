@@ -3,7 +3,8 @@ import dataclasses
 import numpy as np
 import pytest
 
-from wnv import settings, trial
+from wnv import trial
+from wnv.trial import settings
 
 
 class TestSettings:

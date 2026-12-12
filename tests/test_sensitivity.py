@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from wnv import sensitivity
+from wnv.study import sensitivity
 
 FACTORS = {"mean_degree": (4.0, 8.0), "mean_weight": (0.2, 0.8), "dummy": (0.0, 1.0)}
 

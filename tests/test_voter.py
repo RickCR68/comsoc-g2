@@ -4,7 +4,8 @@ from functools import partial
 import numpy as np
 import pytest
 
-from wnv import profiles, rules, voter
+from wnv.dynamics import voter
+from wnv.scenario import profiles, rules
 
 OWN_UTILITIES = np.array([1.0, 2 / 3, 1 / 3, 0.0])  # Borda utilities of the ranking 0 > 1 > 2 > 3
 PLURALITY = rules.ballot_classes("plurality", 4)

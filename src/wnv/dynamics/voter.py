@@ -28,7 +28,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import multinomial
 
-from .rules import BallotClasses, TieBreak, win_shares
+from ..scenario.rules import BallotClasses, TieBreak, win_shares
 from .ties import poll_ties
 
 # `tl`: Tsang & Larson's voter (plurality only); `sampled`, `exact`: our best response, with

@@ -5,7 +5,7 @@ from functools import partial
 import numpy as np
 import pytest
 
-from wnv import campaign
+from wnv.dynamics import campaign
 
 OBSERVATION_WEIGHTS = np.array([[0, 1, 0], [0, 0, 0.5], [1, 1, 0]], dtype=float)
 

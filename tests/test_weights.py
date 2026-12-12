@@ -4,7 +4,7 @@ import networkx as nx
 import numpy as np
 import pytest
 
-from wnv import graphs, profiles, weights
+from wnv.scenario import graphs, profiles, weights
 
 
 @pytest.fixture

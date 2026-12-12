@@ -5,7 +5,8 @@ import io
 import pandas as pd
 import pytest
 
-from wnv import batch, trial
+from wnv import trial
+from wnv.study import batch
 
 CELLS = [
     ("ER", trial.Settings(n=40, topology_params={"pr": 0.15})),

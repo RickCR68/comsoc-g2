@@ -4,7 +4,8 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from wnv import metrics, profiles, rules
+from wnv.scenario import profiles, rules
+from wnv.trial import metrics
 
 BALLOTS = np.array([[0, 1, 2], [0, 2, 1], [1, 2, 0], [2, 1, 0], [1, 2, 0]])
 

@@ -27,7 +27,7 @@ from typing import Any, Literal, assert_never, get_args
 import numpy as np
 import numpy.typing as npt
 
-from .types import Profile, RNGLike, Utilities
+from ..types import Profile, RNGLike, Utilities
 
 Culture = Literal["tl_spatial", "ic", "mallows"]
 

@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from wnv import metrics, profiles
+from wnv.scenario import profiles
+from wnv.trial import metrics
 
 # Three voters, three alternatives; alternative 1 is best overall, 0 is voter 0's favourite.
 UTILITIES = np.array([[1.0, 0.5, 0.0], [0.0, 1.0, 0.5], [0.5, 1.0, 0.0]])

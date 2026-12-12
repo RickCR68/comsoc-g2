@@ -28,8 +28,8 @@ import networkx as nx
 import numpy as np
 from scipy.optimize import brentq
 
+from ..types import Profile, RNGLike, WeightMatrix
 from .profiles import swap_distances
-from .types import Profile, RNGLike, WeightMatrix
 
 Scheme = Literal["constant", "beta", "attention", "homophily"]
 MIN_WEIGHT = 1e-3  # floor on a drawn weight, so a draw that underflows never deletes its arc

@@ -5,7 +5,7 @@ Trials:
     - replicate r has the same seed at every point, so all points see the same electorates.
 
 Command line:
-    - `uv run python -m wnv.sensitivity configs/sa_baseline.toml` (`--workers`: 4 by default).
+    - `uv run python -m wnv.study.sensitivity configs/sa_baseline.toml` (`--workers`: 4 by default).
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ import numpy.typing as npt
 import pandas as pd
 from scipy import stats
 
-from . import batch, trial
+from .. import trial
+from . import batch
 
 # the factors a study can vary; `dummy` changes nothing (a pipeline check)
 Factor = Literal["mean_degree", "mean_weight", "log10_concentration", "dummy"]

@@ -5,7 +5,7 @@ import itertools
 import numpy as np
 import pytest
 
-from wnv import ties
+from wnv.dynamics import ties
 
 
 def brute_force(N, s):

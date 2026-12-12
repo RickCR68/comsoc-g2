@@ -88,7 +88,7 @@ In a check notebook, cells tagged `long` are the runs that take minutes; the smo
 ## Sensitivity analysis
 
 ```bash
-uv run python -m wnv.sensitivity configs/sa_baseline.toml
+uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
 ```
 
 It runs 4 worker processes by default (`--workers`); the notebooks read theirs from `WNV_WORKERS`, also 4 by default.
