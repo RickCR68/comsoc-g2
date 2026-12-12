@@ -42,6 +42,25 @@ class TestTies:
         _, near_tie_probs = ties.tie_matrices(5, s)
         assert np.allclose(near_tie_probs, brute_force(5, s)[1])
 
+    @pytest.mark.parametrize(
+        "n_others, shares",
+        [
+            (1, [1, 0, 0]),
+            (5, [0.5, 0, 0.5]),
+            (4, [0, 0, 0.6, 0.4]),
+            (1, [0.4, 0, 0.2, 0.2, 0.2]),
+            (4, [0.5, 0.5, 0, 0, 0]),
+        ],
+        ids=["m = 3, one voter", "m = 3", "m = 4", "m = 5, one voter", "m = 5, others at zero"],
+    )
+    def test_with_shares_of_zero_match_brute_force(self, n_others, shares):
+        s = np.array(shares, float)
+        expected = brute_force(n_others, s)
+        assert all(
+            np.allclose(got, want)
+            for got, want in zip(ties.tie_matrices(n_others, s), expected, strict=True)
+        )
+
     def test_of_a_poll_are_cached(self):
         tie_probs, _ = ties.poll_ties(59, (3, 1, 0, 2))
         assert ties.poll_ties(59, (3, 1, 0, 2))[0] is tie_probs

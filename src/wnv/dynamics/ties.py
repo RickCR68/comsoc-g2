@@ -10,7 +10,7 @@ from functools import cache
 
 import numpy as np
 import numpy.typing as npt
-from scipy.special import bdtr, gammaln
+from scipy.special import bdtr, gammaln, xlogy
 
 
 def tie_matrices(
@@ -93,16 +93,15 @@ def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) 
                 break
             if r > L * (k - 1):
                 continue
-            with np.errstate(divide="ignore"):
-                lp = (
-                    gammaln(n_others + 1)
-                    - gammaln(a + 1)
-                    - gammaln(k + 1)
-                    - gammaln(r + 1)
-                    + a * np.log(vote_shares[i])
-                    + k * np.log(vote_shares[j])
-                    + (r * np.log(rest) if r else 0.0)
-                )
+            lp = (
+                gammaln(n_others + 1)
+                - gammaln(a + 1)
+                - gammaln(k + 1)
+                - gammaln(r + 1)
+                + xlogy(a, vote_shares[i])
+                + xlogy(k, vote_shares[j])
+                + xlogy(r, rest)
+            )
             if np.isfinite(lp):
                 total += np.exp(lp) * _p_all_at_most(r, k - 1, q)
         return total
@@ -118,18 +117,18 @@ def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) 
         - gammaln(av + 1)
         - gammaln(kv + 1)
         - gammaln(rv + 1)
-        + av * np.log(vote_shares[i])
-        + kv * np.log(vote_shares[j])
+        + xlogy(av, vote_shares[i])
+        + xlogy(kv, vote_shares[j])
     )
     if L == 0:
         lp, inner = np.where(rv == 0, lp, -np.inf), np.ones_like(lp)
     else:
-        lp = lp + rv * np.log(rest)
+        lp = lp + xlogy(rv, rest)
         if L == 1:
             inner = (rv <= cv).astype(float)
         else:
             # P(cap >= count of the first other >= rv - cap), by `bdtr`, the binomial cdf
-            q0 = vote_shares[others[0]] / rest
+            q0 = vote_shares[others[0]] / rest if rest > 0 else 0.0
             lo = np.maximum(0, rv - cv) - 1
             below = np.where(lo < 0, 0.0, bdtr(np.maximum(lo, 0), rv, q0))
             inner = np.clip(bdtr(np.minimum(rv, cv), rv, q0) - below, 0.0, 1.0)
