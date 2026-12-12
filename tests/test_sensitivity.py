@@ -14,10 +14,10 @@ def tiny(**kw):
 class TestStudy:
     def test_sets_the_settings_each_factor_controls(self):
         st = tiny().settings_at([6.0, 0.3, 0.5])
-        assert st.degree == 6.0 and st.weight_params == {"mean": 0.3}
-        assert st.graph_params == {} and st.n == 20
+        assert st.mean_out_degree == 6.0 and st.weighting_params == {"mean": 0.3}
+        assert st.topology_params == {} and st.n == 20
         c = sensitivity.FACTORS["log10_concentration"](st, 1.0)
-        assert c.weight_params == {"mean": 0.3, "concentration": 10.0}
+        assert c.weighting_params == {"mean": 0.3, "concentration": 10.0}
 
     def test_rejects_an_unknown_factor(self):
         with pytest.raises(ValueError, match="unknown factors"):

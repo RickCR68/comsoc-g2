@@ -56,9 +56,13 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     """Run one trial; in its campaign voter i observes neighbour j with probability ``W[i, j]``
     each turn."""
     U, spatial = electorate(st, rng)  # every voter acts on the electorate's utilities
-    G = graphs.make_graph(st.topology, st.n, st.degree, rng, spatial=spatial, **st.graph_params)
+    G = graphs.make_graph(
+        st.topology, st.n, st.mean_out_degree, rng, spatial=spatial, **st.topology_params
+    )
     truthful_rankings = profiles.from_utilities(U)
-    W = weights.make_weights(st.weighting, G, rng, rankings=truthful_rankings, **st.weight_params)
+    W = weights.make_weights(
+        st.weighting, G, rng, rankings=truthful_rankings, **st.weighting_params
+    )
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
     match st.outcome_utility:  # the utilities every welfare measure uses
@@ -148,14 +152,14 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
     st, U, classes = setup.st, setup.U, setup.classes
     voter_settings = voter.VoterSettings(
         n=st.n,
-        counts_own_ballot=st.include_self,
-        poll_smoothing=st.smoothing,
+        counts_own_ballot=st.counts_own_ballot,
+        poll_smoothing=st.poll_smoothing,
         switch_threshold=st.switch_threshold,
         tie_break=st.tie_break,
     )
     scenarios: voter.Scenarios
     memo: dict[tuple[bytes, bytes], np.ndarray] | None
-    match st.voter:
+    match st.voter_type:
         case "tl":
             ballots = [
                 partial(
@@ -169,13 +173,13 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
             ]
             return partial(_ballot_of, ballots=ballots)
         case "sampled":
-            scenarios = partial(voter.sampled, scenario_count=st.samples, rng=rng)
+            scenarios = partial(voter.sampled, scenario_count=st.scenario_count, rng=rng)
             memo = {} if st.resample == "per_information" else None
         case "exact":
             # the exact voter's outcomes depend only on the view, so they are always reused
             scenarios, memo = voter.exact, {}
         case _:
-            assert_never(st.voter)
+            assert_never(st.voter_type)
     swaps = classes.swaps(setup.rankings)  # her cost of each ballot
     ballots = [
         partial(
@@ -194,13 +198,13 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
 
 def turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
     """The sequential turn order; a random one is drawn from ``rng``."""
-    match st.order:
+    match st.turn_order:
         case "index":
             return np.arange(st.n)
         case "random":
             return rng.permutation(st.n)
         case _:
-            assert_never(st.order)
+            assert_never(st.turn_order)
 
 
 @dataclass

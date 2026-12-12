@@ -29,11 +29,13 @@ TIES = {"none": {"weighs_near_ties": False}, "lex": {}, "prob": {"tie_break": "r
 def settings(graph, param, **kw):
     """Settings from the reference data's names (graph "ER", generator parameter)."""
     params = {"pr": param} if graph in ("ER", "hER") else {"attach": int(param)}
-    return trial.Settings(topology=f"tl_{graph.lower()}", graph_params=params, **kw)
+    return trial.Settings(topology=f"tl_{graph.lower()}", topology_params=params, **kw)
 
 
 def replay_setup(**kw):
-    st = trial.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2}, **kw)
+    st = trial.Settings(
+        n=30, voter_type="sampled", scenario_count=20, topology_params={"pr": 0.2}, **kw
+    )
     return trial.run_trial(st, np.random.default_rng(0), keep=True).extra["setup"]
 
 
@@ -67,7 +69,7 @@ class TestRunTrial:
         ids=["beta", "attention", "homophily"],
     )
     def test_runs_every_weighting_scheme_on_the_trial_graph(self, weighting, params):
-        st = settings("ER", 0.1, n=60, weighting=weighting, weight_params=params)
+        st = settings("ER", 0.1, n=60, weighting=weighting, weighting_params=params)
         r = trial.run_trial(st, np.random.default_rng(1), keep=True)
         W, A = r.extra["setup"].W, nx.to_numpy_array(r.extra["graph"])
         assert np.array_equal(W > 0, A > 0) and W.max() <= 1 and W[A > 0].mean() < 1
@@ -76,7 +78,7 @@ class TestRunTrial:
 
     @pytest.mark.parametrize("topology", get_args(graphs.Topology))
     def test_runs_every_topology_with_default_parameters(self, topology):
-        st = trial.Settings(n=40, topology=topology, degree=6)
+        st = trial.Settings(n=40, topology=topology, mean_out_degree=6)
         assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
 
     @pytest.mark.parametrize("culture", get_args(profiles.Culture))
@@ -86,7 +88,7 @@ class TestRunTrial:
             culture=culture,
             culture_params=CULTURE_PARAMS.get(culture, {}),
             weighting="homophily",
-            weight_params={},
+            weighting_params={},
         )
         row = batch.run_cells([("cell", st)], reps=1)[0]
         assert row["culture"] == culture and 0 <= row["frac_strategic"] <= 1
@@ -111,7 +113,7 @@ class TestRunTrial:
 
     class TestStopping:
         def test_stops_after_the_set_number_of_quiet_rounds(self):
-            st = trial.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2})
+            st = trial.Settings(n=40, quiet_rounds=3, topology_params={"pr": 0.2})
             r = trial.run_trial(st, np.random.default_rng(0))
             assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
 
@@ -119,7 +121,11 @@ class TestRunTrial:
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_count_strategic_changes_the_last_change_and_margins(self, rule):
             st = trial.Settings(
-                n=40, rule=rule, voter="sampled", samples=20, graph_params={"pr": 0.2}
+                n=40,
+                rule=rule,
+                voter_type="sampled",
+                scenario_count=20,
+                topology_params={"pr": 0.2},
             )
             r = trial.run_trial(st, np.random.default_rng(3), keep=True)
             history, truthful = r.extra["history"], r.extra["setup"].truthful
@@ -148,7 +154,9 @@ class TestRunTrial:
             assert replay.history[t + 1, i] == setup.truthful[i] != run.history[t + 1, i]
 
         def test_counts_the_strategic_changes_that_helped_or_hurt(self):
-            st = trial.Settings(n=30, voter="sampled", samples=20, graph_params={"pr": 0.2})
+            st = trial.Settings(
+                n=30, voter_type="sampled", scenario_count=20, topology_params={"pr": 0.2}
+            )
             off = trial.run_trial(st, np.random.default_rng(1))
             assert off.replays_helped is off.replays_hurt is None
             on = trial.run_trial(dataclasses.replace(st, replay=True), np.random.default_rng(1))
@@ -158,7 +166,7 @@ class TestRunTrial:
 
     class TestOrder:
         def test_random_is_one_permutation_per_run(self):
-            st = settings("ER", 0.1, n=30, order="random")
+            st = settings("ER", 0.1, n=30, turn_order="random")
             a, b = (
                 trial.turn_order(st, np.random.default_rng(0)),
                 trial.turn_order(st, np.random.default_rng(1)),
@@ -168,7 +176,7 @@ class TestRunTrial:
         def test_random_changes_the_course_of_a_sequential_election(self):
             index = trial.run_trial(settings("ER", 0.1, n=60), np.random.default_rng(4), keep=True)
             shuffled = trial.run_trial(
-                settings("ER", 0.1, n=60, order="random"), np.random.default_rng(4), keep=True
+                settings("ER", 0.1, n=60, turn_order="random"), np.random.default_rng(4), keep=True
             )
             assert np.array_equal(
                 index.extra["setup"].W, shuffled.extra["setup"].W
@@ -200,9 +208,9 @@ class TestRunTrial:
         def test_all_use_the_chosen_utilities(self, kind):
             st = trial.Settings(
                 n=40,
-                voter="sampled",
-                samples=20,
-                graph_params={"pr": 0.2},
+                voter_type="sampled",
+                scenario_count=20,
+                topology_params={"pr": 0.2},
                 outcome_utility=kind,
             )
             r = trial.run_trial(st, np.random.default_rng(0), keep=True)
@@ -223,7 +231,12 @@ class TestRunTrial:
         @pytest.mark.parametrize("rule", get_args(rules.Rule))
         def test_sampled_runs_under_every_rule(self, rule):
             st = trial.Settings(
-                n=30, rule=rule, voter="sampled", samples=20, culture="ic", graph_params={"pr": 0.2}
+                n=30,
+                rule=rule,
+                voter_type="sampled",
+                scenario_count=20,
+                culture="ic",
+                topology_params={"pr": 0.2},
             )
             r = trial.run_trial(st, np.random.default_rng(0), keep=True)
             classes = rules.ballot_classes(rule, 4)
@@ -233,13 +246,15 @@ class TestRunTrial:
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_exact_runs_under_rules_with_few_classes(self, rule):
             st = trial.Settings(
-                n=30, rule=rule, voter="exact", culture="ic", graph_params={"pr": 0.2}
+                n=30, rule=rule, voter_type="exact", culture="ic", topology_params={"pr": 0.2}
             )
             r = trial.run_trial(st, np.random.default_rng(0))
             assert r.rounds >= 1
 
         def test_sampled_acts_on_the_electorates_utilities(self):
-            st = trial.Settings(n=30, voter="sampled", samples=10, graph_params={"pr": 0.2})
+            st = trial.Settings(
+                n=30, voter_type="sampled", scenario_count=10, topology_params={"pr": 0.2}
+            )
             r = trial.run_trial(st, np.random.default_rng(0), keep=True)
             assert np.array_equal(r.extra["setup"].U, r.extra["spatial"].utilities())
 
@@ -248,18 +263,22 @@ class TestRunTrial:
             st = trial.Settings(
                 n=30,
                 rule="borda",
-                voter="sampled",
-                samples=20,
+                voter_type="sampled",
+                scenario_count=20,
                 resample=resample,
                 culture="ic",
-                graph_params={"pr": 0.2},
+                topology_params={"pr": 0.2},
             )
             assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
 
-        @pytest.mark.parametrize("voter", ["tl", "sampled"])
-        def test_a_threshold_of_her_whole_range_keeps_everyone_truthful(self, voter):
+        @pytest.mark.parametrize("voter_type", ["tl", "sampled"])
+        def test_a_threshold_of_her_whole_range_keeps_everyone_truthful(self, voter_type):
             st = trial.Settings(
-                n=40, voter=voter, samples=20, switch_threshold=1.0, graph_params={"pr": 0.2}
+                n=40,
+                voter_type=voter_type,
+                scenario_count=20,
+                switch_threshold=1.0,
+                topology_params={"pr": 0.2},
             )
             r = trial.run_trial(st, np.random.default_rng(0))
             assert (r.frac_strategic, r.updates) == (0.0, 0)
@@ -269,13 +288,15 @@ class TestPlay:
     @pytest.mark.parametrize("seed", range(10))
     def test_breaks_ties_with_draws_that_the_voter_and_turn_order_do_not_change(self, seed):
         # small impartial-culture electorates often tie for first already in the truthful profile
-        st = trial.Settings(n=6, culture="ic", tie_break="random", graph_params={"pr": 0.5})
+        st = trial.Settings(n=6, culture="ic", tie_break="random", topology_params={"pr": 0.5})
         setup = trial.run_trial(
             dataclasses.replace(st, max_rounds=3), np.random.default_rng(seed), keep=True
         ).extra["setup"]
         winners = {
             trial.play(
-                dataclasses.replace(setup, st=dataclasses.replace(setup.st, voter=v, order=o)),
+                dataclasses.replace(
+                    setup, st=dataclasses.replace(setup.st, voter_type=v, turn_order=o)
+                ),
                 np.random.default_rng(seed),
             )[1].winner_truthful
             for v in ("tl", "sampled")
@@ -310,12 +331,12 @@ class TestElectorate:
 
 class TestVoteFunction:
     def setup_of(self, **kw):
-        st = trial.Settings(n=30, graph_params={"pr": 0.2}, **kw)
+        st = trial.Settings(n=30, topology_params={"pr": 0.2}, **kw)
         return trial.run_trial(st, np.random.default_rng(0), keep=True).extra["setup"]
 
     def voter_settings(self, st):
         return voter.VoterSettings(
-            st.n, st.include_self, st.smoothing, st.switch_threshold, st.tie_break
+            st.n, st.counts_own_ballot, st.poll_smoothing, st.switch_threshold, st.tie_break
         )
 
     def test_gives_each_tl_voter_her_own_utilities_and_truthful_ballot(self):
@@ -334,7 +355,7 @@ class TestVoteFunction:
             )
 
     def test_gives_each_of_our_voters_her_own_utilities_and_swaps(self):
-        setup = self.setup_of(voter="exact", rule="veto")
+        setup = self.setup_of(voter_type="exact", rule="veto")
         st, classes = setup.st, setup.classes
         vote = trial.vote_function(setup, np.random.default_rng(1))
         swaps = classes.swaps(profiles.from_utilities(setup.U))

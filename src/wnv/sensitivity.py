@@ -24,10 +24,10 @@ from scipy import stats
 from . import batch, trial
 
 FACTORS: dict[str, Callable[[trial.Settings, float], trial.Settings]] = {
-    "mean_degree": lambda st, v: replace(st, degree=v),
-    "mean_weight": lambda st, v: replace(st, weight_params={**st.weight_params, "mean": v}),
+    "mean_degree": lambda st, v: replace(st, mean_out_degree=v),
+    "mean_weight": lambda st, v: replace(st, weighting_params={**st.weighting_params, "mean": v}),
     "log10_concentration": lambda st, v: replace(
-        st, weight_params={**st.weight_params, "concentration": 10.0**v}
+        st, weighting_params={**st.weighting_params, "concentration": 10.0**v}
     ),
     "dummy": lambda st, v: st,
 }
@@ -62,7 +62,7 @@ class Study:
 
     def settings_at(self, x: npt.ArrayLike) -> trial.Settings:
         """Settings at one sample point ``x`` (one value per factor, in order)."""
-        st = trial.Settings(**{"graph_params": {}, "weight_params": {}, **self.settings})
+        st = trial.Settings(**{"topology_params": {}, "weighting_params": {}, **self.settings})
         for name, value in zip(self.factors, np.asarray(x, dtype=float), strict=True):
             st = FACTORS[name](st, float(value))
         return st

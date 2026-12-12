@@ -20,9 +20,9 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
 | `topology` | `tl_er`, `tl_her`, `tl_ba`, `tl_hba`, `ws`, `sbm`, `regular` | `tl_er` | T&L | An arc i → j means i observes j; undirected shapes have both arcs. |
-| `degree`, `graph_params` | mean degree; exact generator parameters | 8, none | T&L | Without `graph_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
+| `mean_out_degree`, `topology_params` | mean degree; exact generator parameters | 8, none | T&L | Without `topology_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
 | connectivity | (fixed) | general shapes: redrawn until connected; `tl_*`: drawn once | T&L thesis, D code | The general shapes have all n voters in one component (thesis §2.5.1); the `tl_*` graphs are drawn once, as in the D code, so they may be disconnected. |
-| `weighting`, `weight_params` | `constant`, `beta`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. `beta`, `attention` and `homophily` take a `mean`, so schemes compare at the same average weight (Justus's experiment 4); `attention` gives each voter `1 / out-degree` on her arcs (a fixed attention budget, as in Kempe et al. 2003's weighted cascade), rescaled to that mean by `weights.calibrate_mean`. Voters with few neighbours are capped at 1, so their budget is smaller: at mean 0.5 none on WS or BA and 11% on the paper's ER (n = 100); at mean 0.75, 2% on WS, 26% on ER and 62% on BA, where the scheme no longer means an equal budget. `homophily` gives arc i → j the similarity of their true rankings (1 − Kendall tau distance / (m(m−1)/2)) to the power `strength`, rescaled to the mean: similar voters observe each other more (the weights' counterpart of the paper's homophilic graphs). |
+| `weighting`, `weighting_params` | `constant`, `beta`, `attention`, `homophily` | `constant`, p = 1 | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. `beta`, `attention` and `homophily` take a `mean`, so schemes compare at the same average weight (Justus's experiment 4); `attention` gives each voter `1 / out-degree` on her arcs (a fixed attention budget, as in Kempe et al. 2003's weighted cascade), rescaled to that mean by `weights.calibrate_mean`. Voters with few neighbours are capped at 1, so their budget is smaller: at mean 0.5 none on WS or BA and 11% on the paper's ER (n = 100); at mean 0.75, 2% on WS, 26% on ER and 62% on BA, where the scheme no longer means an equal budget. `homophily` gives arc i → j the similarity of their true rankings (1 − Kendall tau distance / (m(m−1)/2)) to the power `strength`, rescaled to the mean: similar voters observe each other more (the weights' counterpart of the paper's homophilic graphs). |
 
 ## Campaign and election
 
@@ -30,7 +30,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 |---|---|---|---|---|
 | `rule` | `plurality`, `veto`, `borda`, `copeland` | `plurality` | T&L | Ballots are the rule's ballot classes (4, 4, 24, 24 for m = 4). |
 | `update` | `sequential`, `simultaneous` | `sequential` | T&L | |
-| `order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. Under `simultaneous` it only orders the observation draws, so it doesn't change the dynamics. |
+| `turn_order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. Under `simultaneous` it only orders the observation draws, so it doesn't change the dynamics. |
 | `tie_break` | `lex`, `random` | `lex` | T&L | Known to both voters: under `random` our voter counts a tie as a shared chance to win, and the `tl` voter uses the thesis's formula for random tie-breaking (Table 1's `prob`). The D code always breaks the election's ties by index; in 180 paper trials no count was ever tied for first, so the replication is unchanged. |
 | memory | (fixed) | last ballot seen of each neighbour | ours | Identical to the paper at w = 1. Planned: forgetting. |
 
@@ -38,12 +38,12 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
-| `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` only for few classes and small n. |
+| `voter_type` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` only for few classes and small n. |
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
 | `weighs_near_ties` | `True`, `False` | `True` | T&L thesis, D code | The `tl` voter also weighs near ties (a candidate one vote short), by the thesis's formula for the election's `tie_break` (§5.1.2); `False` weighs ties only, the D code's default (`--ties=none`). The D code's own lexicographic and probabilistic modes differ from the thesis in their index conventions and are not modelled: the reference port found the same numbers within noise for all of them, and its Table 1 uses the thesis's formulas, as notebook 01 does. |
-| `include_self` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
-| `smoothing` | ≥ 0 | 1 | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
-| `samples` | positive integer | 100 | draft | Sampled profiles per vote. |
+| `counts_own_ballot` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
+| `poll_smoothing` | ≥ 0 | 1 | T&L | +1 per candidate. Our voter spreads `poll_smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
+| `scenario_count` | positive integer | 100 | draft | Sampled profiles per vote. |
 | `resample` | `per_turn`, `per_information` | `per_turn` | ours | New samples at every vote, or once per view (the same information gives the same vote). With `per_turn`, near-indifferent voters flip on sampling noise: 0–50% of runs converged against 80–100% with `per_information` (10 seeds × 4 rules). Open for our experiments. |
 | `switch_threshold` | ≥ 0 | 0 | T&L (any strict gain) | Switch only for a gain above this share of her utility range. The `tl` voter compares with her truthful ballot (as the paper), ours with her current one. |
 | rounding | (fixed) | 1e-9 of her utility range | ours | Our voter treats smaller differences as ties: floating-point rounding (0.1 + 0.2 > 0.3) made tied ballots look better. The `tl` voter keeps strict comparisons, as the D code. |
@@ -65,7 +65,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 
 ## Open decisions
 
-- `include_self` and `resample` for our voter in the experiments.
+- `counts_own_ballot` and `resample` for our voter in the experiments.
 - `utility_exponent` for the experiments: the default follows each culture (2 spatial, 1 ordinal); earlier draft-setup runs used 1 − d on the spatial culture.
 - `outcome_utility` for the report (the draft measures normalised Borda welfare).
 - Raw or normalised φ for the draft's Mallows values.

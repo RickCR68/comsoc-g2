@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
-from . import campaign, graphs, profiles, rules, weights
-from .voter import Resample, VoterType  # the field `Settings.voter` hides the module there
+from . import campaign, graphs, profiles, rules, voter, weights
 
 # sequential turn order: by index (the paper) or drawn per run
 TurnOrder = Literal["index", "random"]
@@ -34,21 +33,21 @@ class Settings:
     rule: rules.Rule = "plurality"
     """Voting rule of the election (``rules.Rule``); ballots are its ballot classes."""
     topology: graphs.Topology = "tl_er"
-    degree: float = 8
-    graph_params: dict[str, Any] = field(default_factory=dict)
+    mean_out_degree: float = 8
+    topology_params: dict[str, Any] = field(default_factory=dict)
     """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
-    without them the generator derives its parameters from ``degree``."""
+    without them the generator derives its parameters from ``mean_out_degree``."""
     weighting: weights.Scheme = "constant"
-    weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
+    weighting_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
     """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: campaign.Update = "sequential"
-    order: TurnOrder = "index"
-    voter: VoterType = "tl"
+    turn_order: TurnOrder = "index"
+    voter_type: voter.VoterType = "tl"
     """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
     or ``"exact"`` (the fields below up to ``tie_break``)."""
-    samples: int = 100
+    scenario_count: int = 100
     """Sampled profiles per vote of the sampled voter."""
-    resample: Resample = "per_turn"
+    resample: voter.Resample = "per_turn"
     """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
     so the same information always gives the same vote (``"per_information"``)."""
     tie_break: rules.TieBreak = "lex"
@@ -56,11 +55,11 @@ class Settings:
     weighs_near_ties: bool = True
     """The ``"tl"`` voter also weighs near ties, by the thesis's formula for ``tie_break``;
     ``False`` weighs ties only, as the D code does by default."""
-    include_self: bool = True
+    counts_own_ballot: bool = True
     """Count the voter's own current ballot in her poll (both voters; the paper does)."""
-    smoothing: float = 1.0
-    """Poll smoothing: +``smoothing`` per candidate (the paper); our voter spreads
-    ``smoothing * m`` over the ballot classes."""
+    poll_smoothing: float = 1.0
+    """Poll smoothing: +``poll_smoothing`` per candidate (the paper); our voter spreads
+    ``poll_smoothing * m`` over the ballot classes."""
     switch_threshold: float = 0.0
     """A voter switches only for a gain above this share of her utility range (0: any gain,
     the paper)."""
@@ -80,7 +79,7 @@ class Settings:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
         if self.utility_exponent is not None and self.utility_exponent <= 0:
             raise ValueError("utility_exponent must be positive")
-        if self.voter == "tl" and self.rule != "plurality":
+        if self.voter_type == "tl" and self.rule != "plurality":
             raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
 
 

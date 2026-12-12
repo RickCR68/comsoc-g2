@@ -7,8 +7,8 @@ import pandas as pd
 from wnv import batch, trial
 
 CELLS = [
-    ("ER", trial.Settings(n=40, graph_params={"pr": 0.15})),
-    ("BA", trial.Settings(n=40, topology="tl_ba", graph_params={"attach": 3})),
+    ("ER", trial.Settings(n=40, topology_params={"pr": 0.15})),
+    ("BA", trial.Settings(n=40, topology="tl_ba", topology_params={"attach": 3})),
 ]
 
 
@@ -45,7 +45,7 @@ class TestRunCellsWithACheckpoint:
 class TestJobKey:
     def test_tells_apart_one_label_with_other_settings(self):
         st = CELLS[0][1]
-        other = trial.Settings(n=40, graph_params={"pr": 0.2})
+        other = trial.Settings(n=40, topology_params={"pr": 0.2})
         assert batch.job_key("ER", vars(st), 0) != batch.job_key("ER", vars(other), 0)
 
 
