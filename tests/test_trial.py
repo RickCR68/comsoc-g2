@@ -36,7 +36,15 @@ def settings(graph, param, **kw):
 
 
 def run(trial_settings, seed=0):
-    return trial.run_trial(trial_settings, np.random.default_rng(seed), keep=True)
+    return trial.run_trial(trial_settings, np.random.default_rng(seed))
+
+
+def run_with_course(trial_settings, seed=0):
+    return trial.run_trial_with_course(trial_settings, np.random.default_rng(seed))
+
+
+def course_of(trial_settings, seed=0):
+    return run_with_course(trial_settings, seed)[1]
 
 
 CULTURE_PARAMS = {"mallows": {"norm_phi": 0.5}}
@@ -59,19 +67,17 @@ class TestReplication:
     @pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
     def test_uses_the_paper_graph_as_the_default_weights(self, graph, param):
         # the default weighting puts 1 on every arc, so the trials above are weighted runs
-        r = run(settings(graph, param, n=60))
-        assert np.array_equal(
-            r.extra["setup"].observation_weights, nx.to_numpy_array(r.extra["graph"])
-        )
+        course = course_of(settings(graph, param, n=60))
+        assert np.array_equal(course.setup.observation_weights, nx.to_numpy_array(course.graph))
 
 
 class TestRunTrial:
     def test_weights_the_trial_graph_with_the_chosen_scheme(self):
         trial_settings = settings("ER", 0.1, n=60, weighting="beta", weighting_params={"mean": 0.3})
-        r = run(trial_settings, seed=1)
+        course = course_of(trial_settings, seed=1)
         observation_weights, adjacency = (
-            r.extra["setup"].observation_weights,
-            nx.to_numpy_array(r.extra["graph"]),
+            course.setup.observation_weights,
+            nx.to_numpy_array(course.graph),
         )
         assert (
             np.array_equal(observation_weights > 0, adjacency > 0)
@@ -79,14 +85,13 @@ class TestRunTrial:
         )
 
     def test_weights_by_homophily_on_the_voters_truthful_rankings(self):
-        r = run(trial.Settings(n=30, weighting="homophily", topology_params={"pr": 0.2}))
-        setup = r.extra["setup"]
-        expected = weights.make_weights("homophily", r.extra["graph"], rankings=setup.rankings)
-        assert np.array_equal(setup.observation_weights, expected)
+        course = course_of(trial.Settings(n=30, weighting="homophily", topology_params={"pr": 0.2}))
+        expected = weights.make_weights("homophily", course.graph, rankings=course.setup.rankings)
+        assert np.array_equal(course.setup.observation_weights, expected)
 
-    def test_keeps_no_inputs_or_course_unless_asked(self):
-        r = trial.run_trial(trial.Settings(n=30), np.random.default_rng(0))
-        assert r.extra == {}
+    def test_gives_the_same_trial_with_or_without_its_course(self):
+        trial_settings = trial.Settings(n=30, topology_params={"pr": 0.2})
+        assert run_with_course(trial_settings)[0] == run(trial_settings)
 
     @pytest.mark.parametrize("topology", get_args(graphs.Topology))
     def test_runs_every_topology_with_default_parameters(self, topology):
@@ -111,8 +116,10 @@ class TestRunTrial:
             run(trial.Settings(n=40, culture="ic", topology="tl_her"))
 
     def test_with_an_ordinal_culture_starts_with_each_voters_top_choice(self):
-        r = run(trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2}))
-        assert np.array_equal(r.extra["setup"].truthful, r.extra["setup"].utilities.argmax(axis=1))
+        setup = course_of(
+            trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
+        ).setup
+        assert np.array_equal(setup.truthful, setup.utilities.argmax(axis=1))
 
     class TestStopping:
         def test_stops_after_the_set_number_of_quiet_rounds(self):
@@ -130,23 +137,23 @@ class TestRunTrial:
                 scenario_count=20,
                 topology_params={"pr": 0.2},
             )
-            return request.param, run(trial_settings, 3)
+            return (request.param, *run_with_course(trial_settings, 3))
 
         def test_count_strategic_changes_as_changes_away_from_the_truthful_ballot(self, r):
-            _, r = r
-            history, truthful = r.extra["history"], r.extra["setup"].truthful
+            _, r, course = r
+            history, truthful = course.history, course.setup.truthful
             moved = history[1:] != history[:-1]
             assert r.strategic_changes == (moved & (history[1:] != truthful)).sum() <= r.updates
 
         def test_record_the_last_round_with_a_change(self, r):
-            _, r = r
+            _, r, _ = r
             # the paper's rule stops after one quiet round
             assert r.last_change == (r.rounds - 1 if r.converged else r.rounds) and r.updates > 0
 
         def test_give_the_winners_lead_on_the_truthful_and_final_ballots(self, r):
-            rule, r = r
+            rule, r, course = r
             classes = rules.ballot_classes(rule, 4)
-            ballots = [r.extra["setup"].truthful, r.extra["history"][-1]]
+            ballots = [course.setup.truthful, course.history[-1]]
             for b, margin in zip(ballots, [r.margin_truthful, r.margin_final], strict=True):
                 top = np.sort(classes.scores(classes.count(b)))
                 assert margin == top[-1] - top[-2]
@@ -183,12 +190,12 @@ class TestRunTrial:
             assert (on.strategic_changes, on.replays_helped, on.replays_hurt) == (18, 2, 3)
 
     def test_a_random_order_changes_the_course_of_a_sequential_election(self):
-        index = run(settings("ER", 0.1, n=60), 4)
-        shuffled = run(settings("ER", 0.1, n=60, turn_order="random"), 4)
+        index = course_of(settings("ER", 0.1, n=60), 4)
+        shuffled = course_of(settings("ER", 0.1, n=60, turn_order="random"), 4)
         assert np.array_equal(
-            index.extra["setup"].observation_weights, shuffled.extra["setup"].observation_weights
+            index.setup.observation_weights, shuffled.setup.observation_weights
         )  # same electorate, graph
-        assert not np.array_equal(index.extra["history"], shuffled.extra["history"])
+        assert not np.array_equal(index.history, shuffled.history)
 
     class TestRandomTieBreaking:
         def test_is_reproducible_from_the_seed(self):
@@ -199,8 +206,8 @@ class TestRunTrial:
                 tie_break="random",
                 topology_params={"pr": 0.2},
             )
-            a, b = run(trial_settings, 1), run(trial_settings, 1)
-            assert np.array_equal(a.extra["history"], b.extra["history"])
+            (a, a_course), (b, b_course) = (run_with_course(trial_settings, 1) for _ in range(2))
+            assert np.array_equal(a_course.history, b_course.history)
             assert a.winner_final == b.winner_final
 
     class TestOutcomes:
@@ -221,21 +228,20 @@ class TestRunTrial:
                 topology_params={"pr": 0.2},
                 outcome_utility=kind,
             )
-            r = run(trial_settings)
-            paper = r.extra["spatial"].utilities()
+            r, course = run_with_course(trial_settings)
+            paper = course.spatial.utilities()
             utilities = (
                 paper
                 if kind == "paper"
                 else profiles.rank_utilities(profiles.from_utilities(paper))
             )
-            assert np.array_equal(r.extra["setup"].welfare_utilities, utilities)
+            assert np.array_equal(course.setup.welfare_utilities, utilities)
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(utilities)))
             assert r.poh == metrics.price_of_honesty(utilities, r.winner_truthful, r.winner_final)
             assert r.pos == metrics.price_of_stability(utilities, r.winner_final)
-            assert r.winner_measures == metrics.winner_measures(
-                utilities, r.winner_truthful, r.winner_final
-            )
-            assert r.winner_measures["final_regret"] > 0  # the utilities matter in this trial
+            winner_measures = metrics.winner_measures(utilities, r.winner_truthful, r.winner_final)
+            assert dataclasses.asdict(winner_measures).items() <= dataclasses.asdict(r).items()
+            assert r.final_regret > 0  # the utilities matter in this trial
 
     class TestVoters:
         class TestSampled:
@@ -250,25 +256,25 @@ class TestRunTrial:
                     culture="ic",
                     topology_params={"pr": 0.2},
                 )
-                return request.param, run(trial_settings)
+                return request.param, course_of(trial_settings), run(trial_settings)
 
             def test_votes_with_the_rules_ballot_classes(self, r):
-                rule, r = r
+                rule, course, _ = r
                 classes = rules.ballot_classes(rule, 4)
-                assert r.extra["history"].max() < classes.size
+                assert course.history.max() < classes.size
 
             def test_elects_the_rules_winner_of_the_final_ballots(self, r):
-                rule, r = r
+                rule, course, r = r
                 classes = rules.ballot_classes(rule, 4)
-                final = classes.count(r.extra["history"][-1])
+                final = classes.count(course.history[-1])
                 assert r.winner_final == classes.winner(final)
 
             def test_acts_on_the_electorates_utilities(self):
                 trial_settings = trial.Settings(
                     n=30, voter_type="sampled", scenario_count=10, topology_params={"pr": 0.2}
                 )
-                r = run(trial_settings)
-                assert np.array_equal(r.extra["setup"].utilities, r.extra["spatial"].utilities())
+                course = course_of(trial_settings)
+                assert np.array_equal(course.setup.utilities, course.spatial.utilities())
 
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_exact_runs_under_rules_with_few_classes(self, rule):
@@ -297,7 +303,7 @@ class TestPlay:
         trial_settings = trial.Settings(
             n=6, culture="ic", tie_break="random", topology_params={"pr": 0.5}
         )
-        setup = run(dataclasses.replace(trial_settings, max_rounds=3), seed).extra["setup"]
+        setup = course_of(dataclasses.replace(trial_settings, max_rounds=3), seed).setup
         winners = {
             trial.run.play(
                 dataclasses.replace(
@@ -322,7 +328,7 @@ class TestPlay:
             trial_settings = trial.Settings(
                 n=6, culture="ic", switch_threshold=1.0, topology_params={"pr": 0.5}
             )
-            return run(trial_settings, 1).extra["setup"]
+            return course_of(trial_settings, 1).setup
 
         def winners(self, setup, tie_break):
             tie_settings = dataclasses.replace(setup.trial_settings, tie_break=tie_break)
@@ -343,7 +349,7 @@ class TestPlay:
             trial_settings = trial.Settings(
                 n=30, voter_type="sampled", scenario_count=20, topology_params={"pr": 0.2}
             )
-            return run(trial_settings).extra["setup"]
+            return course_of(trial_settings).setup
 
         @pytest.fixture(scope="class")
         @classmethod
@@ -416,7 +422,7 @@ class TestElectorate:
 class TestVoteFunction:
     def setup_of(self, **kw):
         trial_settings = trial.Settings(n=30, topology_params={"pr": 0.2}, **kw)
-        return run(trial_settings).extra["setup"]
+        return course_of(trial_settings).setup
 
     def views(self, trial_settings, classes):
         """Twenty views (-1: not seen) with an own ballot each, enough to reach near ties and equal ballots."""

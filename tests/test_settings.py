@@ -93,6 +93,6 @@ class TestBaseline:
     def test_keeps_its_random_draws(self):
         # the voter, the turn order and random tie-breaking each draw from a fixed child stream
         trial_settings = settings.baseline(n=40, scenario_count=20, tie_break="random")
-        r = trial.run_trial(trial_settings, np.random.default_rng(2026), keep=True)
+        r, course = trial.run_trial_with_course(trial_settings, np.random.default_rng(2026))
         assert (r.rounds, r.updates, r.strategic_changes, r.last_change) == (53, 13, 12, 3)
-        assert r.extra["history"].sum() == 3863
+        assert course.history.sum() == 3863

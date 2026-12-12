@@ -119,6 +119,5 @@ def _seed(label: str, rep: int) -> np.random.Generator:
 
 def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
     label, trial_settings, rep = job
-    r = trial.run_trial(trial_settings, _seed(label, rep))
-    fields = {k: v for k, v in r.__dict__.items() if k not in ("winner_measures", "extra")}
-    return {"label": label, "rep": rep, **asdict(trial_settings), **fields, **r.winner_measures}
+    measures = trial.run_trial(trial_settings, _seed(label, rep))
+    return {"label": label, "rep": rep, **asdict(trial_settings), **asdict(measures)}

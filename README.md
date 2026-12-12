@@ -55,7 +55,7 @@ observation_weights = weights.make_weights("beta", paper_network, rng=1, mean=0.
 # One trial of the paper's model on such a weighted network
 trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, quiet_rounds=50, max_rounds=1000)
 r = trial.run_trial(trial_settings, np.random.default_rng(0))
-print(r.frac_strategic, r.winner_measures["final_regret"])
+print(r.frac_strategic, r.final_regret)
 ```
 
 ## Experiments
@@ -111,7 +111,7 @@ The package `src/wnv/` has four folders, each importing only from the ones above
 - `trial/`: one trial: `settings`, `run`, `metrics`;
 - `study/`: many trials: `batch`, `summary`, `sensitivity`.
 
-`types.py` holds the array types they share; `trial.Settings`, `trial.baseline`, `trial.OPTIONS` and `trial.run_trial` are the public path.
+`types.py` holds the array types they share; `trial.Settings`, `trial.baseline`, `trial.OPTIONS`, `trial.run_trial` and `trial.run_trial_with_course` are the public path.
 
 ## Glossary
 

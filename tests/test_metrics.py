@@ -102,20 +102,21 @@ class TestWinnerMeasures:
         return metrics.winner_measures(UTILITIES, 0, 1)
 
     def test_says_whether_a_condorcet_winner_exists(self, measures):
-        assert measures["cw_exists"] and measures["weak_cw_exists"]
+        assert measures.cw_exists and measures.weak_cw_exists
 
     def test_says_which_winner_is_the_condorcet_winner(self, measures):
-        assert (
-            not measures["truthful_is_cw"]
-            and measures["final_is_cw"]
-            and measures["final_is_weak_cw"]
-        )
+        assert not measures.truthful_is_cw and measures.final_is_cw and measures.final_is_weak_cw
 
-    def test_gives_each_winners_regret(self, measures):
-        assert measures["final_regret"] == 0.0 and measures["truthful_worst_voter_regret"] == 1.0
+    def test_gives_each_winners_mean_and_worst_voter_regret(self, measures):
+        assert measures.truthful_regret == pytest.approx(
+            1 / 3
+        )  # welfare 2.5 against 1.5, over 3 voters
+        assert measures.truthful_worst_voter_regret == 1.0  # voter 1 gets 0 instead of 1
+        assert measures.final_regret == 0.0
+        assert measures.final_worst_voter_regret == 0.5  # voter 0 gets 0.5 instead of 1
 
     def test_gives_the_shares_better_and_worse_off_and_the_largest_loss(self, measures):
-        assert (measures["share_worse"], measures["share_better"], measures["max_loss"]) == (
+        assert (measures.share_worse, measures.share_better, measures.max_loss) == (
             1 / 3,
             2 / 3,
             0.5,
@@ -127,16 +128,16 @@ class TestWinnerMeasures:
 
         def test_find_a_condorcet_winner_whichever_alternative_it_is(self):
             measures = metrics.winner_measures(self.ZERO_WINS, 0, 1)
-            assert measures["cw_exists"] and measures["weak_cw_exists"]
-            assert measures["truthful_is_cw"] and measures["truthful_is_weak_cw"]
+            assert measures.cw_exists and measures.weak_cw_exists
+            assert measures.truthful_is_cw and measures.truthful_is_weak_cw
 
         def test_find_no_condorcet_winner_of_either_kind_in_a_cycle(self):
             measures = metrics.winner_measures(CYCLE, 0, 1)
-            assert not measures["cw_exists"] and not measures["weak_cw_exists"]
+            assert not measures.cw_exists and not measures.weak_cw_exists
 
         def test_count_a_voter_who_likes_both_winners_equally_as_neither_better_nor_worse_off(self):
             measures = metrics.winner_measures(self.ZERO_WINS, 1, 2)
-            assert (measures["share_worse"], measures["share_better"]) == (1 / 3, 1 / 3)
+            assert (measures.share_worse, measures.share_better) == (1 / 3, 1 / 3)
 
 
 class TestMargin:

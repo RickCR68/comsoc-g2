@@ -15,8 +15,9 @@ from __future__ import annotations
 import copy
 from dataclasses import asdict, dataclass
 from functools import partial
-from typing import Any, assert_never
+from typing import assert_never
 
+import networkx as nx
 import numpy as np
 
 from ..dynamics import campaign, voter
@@ -26,8 +27,8 @@ from .settings import Settings
 
 
 @dataclass(frozen=True)
-class Trial(metrics.CampaignMeasures):
-    """Outcome of one trial: the paper's measures, the course of the campaign and our outcome measures."""
+class Trial(metrics.WinnerMeasures, metrics.CampaignMeasures):
+    """Outcome of one trial, as one row of a batch: the paper's measures, our outcome measures and the campaign's counts."""
 
     updates: int
     strategic_changes: int  # ballot changes to a ballot other than the voter's truthful one
@@ -38,9 +39,6 @@ class Trial(metrics.CampaignMeasures):
     # without `Settings.replay`)
     replays_helped: int | None
     replays_hurt: int | None  # strategic changes whose voter prefers her replay's winner
-    winner_measures: dict[str, Any]  # `metrics.winner_measures` of both winners
-    # the trial's inputs and course, with `run_trial(..., keep=True)` (else empty)
-    extra: dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -56,8 +54,25 @@ class Setup:
     welfare_utilities: np.ndarray
 
 
-def run_trial(trial_settings: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
+@dataclass(frozen=True)
+class Course:
+    """A trial's inputs and course, to look into one trial."""
+
+    setup: Setup
+    graph: nx.DiGraph
+    spatial: profiles.Spatial | None  # the positions of the spatial culture, else `None`
+    history: np.ndarray  # the campaign's ballots, as `campaign.Campaign.history`
+
+
+def run_trial(trial_settings: Settings, rng: np.random.Generator) -> Trial:
     """Run one trial; in its campaign, voter i observes neighbour j with probability `observation_weights[i, j]` each turn."""
+    return run_trial_with_course(trial_settings, rng)[0]
+
+
+def run_trial_with_course(
+    trial_settings: Settings, rng: np.random.Generator
+) -> tuple[Trial, Course]:
+    """`run_trial`, with the trial's `Course`."""
     # every voter acts on the electorate's utilities
     utilities, spatial = electorate(trial_settings, rng)
     network = graphs.make_graph(
@@ -100,18 +115,13 @@ def run_trial(trial_settings: Settings, rng: np.random.Generator, keep: bool = F
     helped, hurt = (
         _replays(setup, start, run, measured.winner_final) if start is not None else (None, None)
     )
-    extra = (
-        {
-            "setup": setup,
-            "graph": network,
-            "spatial": spatial,
-            "history": run.history,
-        }
-        if keep
-        else {}
-    )
-    return Trial(
+    outcome = Trial(
         **asdict(measured),
+        **asdict(
+            metrics.winner_measures(
+                welfare_utilities, measured.winner_truthful, measured.winner_final
+            )
+        ),
         updates=run.updates,
         strategic_changes=run.strategic_changes,
         rounds=run.rounds,
@@ -119,11 +129,8 @@ def run_trial(trial_settings: Settings, rng: np.random.Generator, keep: bool = F
         converged=run.converged,
         replays_helped=helped,
         replays_hurt=hurt,
-        winner_measures=metrics.winner_measures(
-            welfare_utilities, measured.winner_truthful, measured.winner_final
-        ),
-        extra=extra,
     )
+    return outcome, Course(setup, network, spatial, run.history)
 
 
 def play(

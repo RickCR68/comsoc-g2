@@ -1,5 +1,6 @@
 """Checkpointed batches must give the same trials as uninterrupted ones."""
 
+import dataclasses
 import io
 from types import SimpleNamespace
 
@@ -46,12 +47,13 @@ class TestRunCells:
     def test_gives_one_row_per_trial_with_its_label_and_settings(self, rows):
         assert len(rows) == 4 and rows[0]["label"] == "ER" and rows[0]["n"] == 40
 
-    def test_flattens_the_outcome_measures_into_the_row(self, rows):
-        assert (
-            "final_regret" in rows[0]
-            and "winner_measures" not in rows[0]
-            and "extra" not in rows[0]
-        )
+    def test_has_a_column_for_every_setting_and_measure(self, rows):
+        columns = ["label", "rep"] + [
+            f.name
+            for record in (trial.Settings, trial.run.Trial)
+            for f in dataclasses.fields(record)
+        ]
+        assert list(rows[0]) == columns
 
 
 class TestRunCellsWithACheckpoint:

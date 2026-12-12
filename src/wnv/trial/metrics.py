@@ -13,7 +13,6 @@ In order:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -89,26 +88,47 @@ def weak_condorcet_winners(utilities: Utilities) -> npt.NDArray[np.int_]:
     return np.flatnonzero(~(majority.T > majority).any(axis=1))
 
 
+@dataclass(frozen=True)
+class WinnerMeasures:
+    """Regret and Condorcet measures of the truthful and final winners, and who lost."""
+
+    cw_exists: bool
+    weak_cw_exists: bool
+    truthful_regret: float
+    truthful_worst_voter_regret: float
+    truthful_is_cw: bool
+    truthful_is_weak_cw: bool
+    final_regret: float
+    final_worst_voter_regret: float
+    final_is_cw: bool
+    final_is_weak_cw: bool
+    share_worse: float  # voters who like the final winner less than the truthful one
+    share_better: float  # voters who like it more
+    max_loss: float  # the largest loss of utility of a voter, 0 if nobody lost
+
+
 def winner_measures(
     utilities: Utilities, winner_truthful: int, winner_final: int
-) -> dict[str, Any]:
+) -> WinnerMeasures:
     """Regret and Condorcet measures of the truthful and final winners, and who lost."""
     condorcet_winner_index = condorcet_winner(utilities)
     weak_condorcet_winner_indices = weak_condorcet_winners(utilities)
-    out: dict[str, Any] = {
-        "cw_exists": condorcet_winner_index >= 0,
-        "weak_cw_exists": len(weak_condorcet_winner_indices) > 0,
-    }
-    for name, winner in (("truthful", winner_truthful), ("final", winner_final)):
-        out[f"{name}_regret"] = regret(utilities, winner)
-        out[f"{name}_worst_voter_regret"] = float(voter_regrets(utilities, winner).max())
-        out[f"{name}_is_cw"] = winner == condorcet_winner_index
-        out[f"{name}_is_weak_cw"] = bool(np.isin(winner, weak_condorcet_winner_indices))
     delta = utilities[:, winner_final] - utilities[:, winner_truthful]
-    out["share_worse"] = float((delta < 0).mean())
-    out["share_better"] = float((delta > 0).mean())
-    out["max_loss"] = float(max(0.0, -delta.min()))
-    return out
+    return WinnerMeasures(
+        cw_exists=condorcet_winner_index >= 0,
+        weak_cw_exists=len(weak_condorcet_winner_indices) > 0,
+        truthful_regret=regret(utilities, winner_truthful),
+        truthful_worst_voter_regret=float(voter_regrets(utilities, winner_truthful).max()),
+        truthful_is_cw=winner_truthful == condorcet_winner_index,
+        truthful_is_weak_cw=bool(np.isin(winner_truthful, weak_condorcet_winner_indices)),
+        final_regret=regret(utilities, winner_final),
+        final_worst_voter_regret=float(voter_regrets(utilities, winner_final).max()),
+        final_is_cw=winner_final == condorcet_winner_index,
+        final_is_weak_cw=bool(np.isin(winner_final, weak_condorcet_winner_indices)),
+        share_worse=float((delta < 0).mean()),
+        share_better=float((delta > 0).mean()),
+        max_loss=float(max(0.0, -delta.min())),
+    )
 
 
 def margin(scores: npt.ArrayLike) -> float:
