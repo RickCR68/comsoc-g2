@@ -8,12 +8,6 @@ from wnv import metrics, profiles
 U = np.array([[1.0, 0.5, 0.0], [0.0, 1.0, 0.5], [0.5, 1.0, 0.0]])
 
 
-class TestBordaUtilities:
-    def test_give_one_to_the_top_and_zero_to_the_bottom(self):
-        P = np.array([[0, 1, 2], [2, 1, 0]])
-        assert metrics.borda_utilities(P).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
-
-
 class TestRegret:
     def test_of_the_average_voter_and_of_each_voter(self):
         assert metrics.regret(U, 1) == 0.0
@@ -36,10 +30,10 @@ class TestPrices:
 class TestCondorcet:
     def test_finds_strict_and_weak_winners(self):
         assert metrics.condorcet_winner(U) == 1
-        cycle = metrics.borda_utilities(np.array([[0, 1, 2], [1, 2, 0], [2, 0, 1]]))
+        cycle = profiles.borda_utilities(np.array([[0, 1, 2], [1, 2, 0], [2, 0, 1]]))
         assert metrics.condorcet_winner(cycle) == -1
         assert len(metrics.weak_condorcet_winners(cycle)) == 0
-        split = metrics.borda_utilities(np.array([[0, 1, 2], [1, 0, 2]]))  # 0 and 1 tie
+        split = profiles.borda_utilities(np.array([[0, 1, 2], [1, 0, 2]]))  # 0 and 1 tie
         assert metrics.condorcet_winner(split) == -1
         assert metrics.weak_condorcet_winners(split).tolist() == [0, 1]
 
@@ -80,19 +74,3 @@ class TestSummarise:
         s = metrics.summarise(runs)
         assert s["expected_regret"] == pytest.approx(0.2) and s["worst_regret"] == 0.4
         assert s["condorcet_efficiency"] == 0.5 and s["p_condorcet_winner"] == pytest.approx(2 / 3)
-
-
-class TestUtilities:
-    def test_with_gamma_one_are_borda(self):
-        prof = np.array([[2, 0, 1, 3], [0, 1, 2, 3]])
-        U = metrics.utilities(profiles.rank_distances(prof), gamma=1)
-        assert np.allclose(U, metrics.borda_utilities(prof))
-
-    def test_with_gamma_two_are_the_papers_up_to_an_affine_map(self):
-        sp = profiles.tl_spatial(50, 4, np.random.default_rng(3))
-        paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
-        assert np.allclose(metrics.utilities(sp.distances, gamma=2), 1 + paper / sp.span**2)
-
-    def test_need_a_positive_gamma(self):
-        with pytest.raises(ValueError, match="gamma"):
-            metrics.utilities(np.zeros((1, 2)), gamma=0)

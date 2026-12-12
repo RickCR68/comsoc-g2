@@ -9,6 +9,7 @@ import copy
 import dataclasses
 import json
 from pathlib import Path
+from typing import get_args
 
 import networkx as nx
 import numpy as np
@@ -76,7 +77,7 @@ class TestRunTrial:
         st = trial.Settings(n=40, topology=topology, degree=6)
         assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
 
-    @pytest.mark.parametrize("culture", sorted(profiles.CULTURES))
+    @pytest.mark.parametrize("culture", get_args(profiles.Culture))
     def test_runs_every_culture_through_run_cells(self, culture):
         st = trial.Settings(
             n=40,
@@ -238,7 +239,7 @@ class TestRunTrial:
             paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
             U = {
                 "paper": paper,
-                "borda": metrics.borda_utilities(profiles.from_utilities(paper)),
+                "borda": profiles.borda_utilities(profiles.from_utilities(paper)),
                 "voter": r.extra["U"],
             }[kind]
             assert np.array_equal(r.extra["welfare_U"], U)

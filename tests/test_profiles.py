@@ -1,5 +1,6 @@
 import itertools
 from collections import Counter
+from typing import get_args
 
 import numpy as np
 import pytest
@@ -13,24 +14,23 @@ def _is_profile(P, n, m):
 
 
 def _kt_to(P, center):
-    stacked = np.vstack([np.asarray(center)[None, :], P])
-    pairs = np.column_stack([np.zeros(len(P), int), np.arange(1, len(P) + 1)])
-    return profiles.kendall_tau_pairs(stacked, pairs)
-
-
-class TestCultures:
-    @pytest.mark.parametrize("m", [1, 2, 5, 10])
-    def test_return_valid_profiles(self, m):
-        _is_profile(profiles.impartial_culture(50, m, rng=0), 50, m)
-        _is_profile(profiles.mallows(50, m, rng=0, norm_phi=0.4), 50, m)
-        _is_profile(profiles.euclidean(50, m, rng=0), 50, m)
+    return profiles.swap_distances(P, np.asarray(center)[None, :])[:, 0]
 
 
 class TestMakeProfile:
-    def test_builds_a_registered_culture_and_rejects_others(self):
-        _is_profile(profiles.make_profile("mallows", 20, 4, rng=0, norm_phi=0.5), 20, 4)
-        with pytest.raises(ValueError, match="culture"):
-            profiles.make_profile("nope", 20, 4)
+    def test_rejects_an_unknown_culture_and_names_the_known_ones(self):
+        with pytest.raises(ValueError, match="unknown culture 'euclidean'.*mallows"):
+            profiles.make_profile("euclidean", 20, 4)
+
+    @pytest.mark.parametrize("culture", get_args(profiles.Culture))
+    @pytest.mark.parametrize("m", [1, 2, 5, 10])
+    def test_draws_a_valid_profile_for_every_culture(self, culture, m):
+        params = {"norm_phi": 0.4} if culture == "mallows" else {}
+        _is_profile(profiles.make_profile(culture, 50, m, rng=0, **params), 50, m)
+
+    def test_rejects_a_parameter_of_another_culture(self):
+        with pytest.raises(TypeError, match="norm_phi"):
+            profiles.make_profile("ic", 20, 4, norm_phi=0.5)
 
 
 class TestMallows:
@@ -60,11 +60,16 @@ class TestMallows:
         observed = _kt_to(P, np.arange(m)).mean()
         assert observed == pytest.approx(norm_phi * m * (m - 1) / 4, rel=0.05)
 
-    def test_needs_exactly_one_dispersion(self):
-        with pytest.raises(ValueError):
-            profiles.mallows(5, 3)
-        with pytest.raises(ValueError):
-            profiles.mallows(5, 3, phi=0.5, norm_phi=0.5)
+    @pytest.mark.parametrize(
+        "dispersion", [{}, {"phi": 0.5, "norm_phi": 0.5}], ids=["none", "both"]
+    )
+    def test_needs_exactly_one_dispersion(self, dispersion):
+        with pytest.raises(ValueError, match="exactly one"):
+            profiles.mallows(5, 3, **dispersion)
+
+    def test_rejects_a_phi_outside_zero_and_one(self):
+        with pytest.raises(ValueError, match="phi must be"):
+            profiles.mallows(5, 3, phi=1.5)
 
 
 class TestPhiFromNormPhi:
@@ -75,53 +80,19 @@ class TestPhiFromNormPhi:
         assert np.all(np.diff(phis) > 0)
 
 
-class TestMallowsMixtures:
-    def test_draw_around_each_centre_and_per_block(self):
+class TestMallowsByBlock:
+    def test_draws_each_block_around_its_centre(self):
         m = 5
         rev = list(range(m))[::-1]
-        P = profiles.mallows_mixture(400, m, rng=0, norm_phi=0.0, centers=[range(m), rev])
-        _is_profile(P, 400, m)
-        assert {tuple(r) for r in P} == {tuple(range(m)), tuple(rev)}
         blocks = np.repeat([0, 1], 50)
         Q = profiles.mallows_by_block(blocks, m, rng=0, norm_phi=0.0, centers=[range(m), rev])
         assert np.all(Q[:50] == np.arange(m)) and np.all(Q[50:] == rev)
 
 
-class TestPreflib:
-    def test_round_trips_a_soc_file(self, tmp_path):
-        f = tmp_path / "toy.soc"
-        f.write_text(
-            "# FILE NAME: toy.soc\n# DATA TYPE: soc\n# NUMBER ALTERNATIVES: 3\n"
-            "# ALTERNATIVE NAME 1: Apple\n# ALTERNATIVE NAME 2: Banana\n"
-            "# ALTERNATIVE NAME 3: Cherry\n"
-            "5: 1,2,3\n3: 3,1,2\n"
-        )
-        orders, counts, names = profiles.load_preflib(f)
-        assert names == ["Apple", "Banana", "Cherry"]
-        assert orders.tolist() == [[0, 1, 2], [2, 0, 1]]
-        assert counts.tolist() == [5, 3]
-        P = profiles.resample(orders, counts, 1000, rng=0)
-        _is_profile(P, 1000, 3)
-        assert (P[:, 0] == 0).mean() == pytest.approx(5 / 8, abs=0.05)
-
-    def test_rejects_ties(self, tmp_path):
-        f = tmp_path / "ties.soi"
-        f.write_text("# NUMBER ALTERNATIVES: 3\n2: 1,{2,3}\n")
-        with pytest.raises(ValueError):
-            profiles.load_preflib(f)
-
-
-class TestRestrict:
-    def test_keeps_the_order_of_the_chosen_alternatives(self):
-        P = np.array([[3, 0, 2, 1], [1, 2, 3, 0]])
-        assert profiles.restrict(P, [1, 3]).tolist() == [[1, 0], [0, 1]]
-
-
-class TestKendallTauPairs:
-    def test_counts_the_swaps_between_two_rankings(self):
-        prof = np.array([[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]])
-        d = profiles.kendall_tau_pairs(prof, np.array([[0, 1], [0, 2], [0, 0]]))
-        assert d.tolist() == [6, 1, 0]
+class TestSwapDistances:
+    def test_count_the_pairs_two_rankings_order_differently(self):
+        rankings = np.array([[0, 1, 2], [2, 1, 0], [1, 0, 2]])
+        assert profiles.swap_distances(rankings[:1], rankings).tolist() == [[0, 3, 1]]
 
 
 class TestFromUtilities:
@@ -131,17 +102,46 @@ class TestFromUtilities:
 
 
 class TestTlSpatial:
+    def test_utilities_are_minus_the_squared_distance(self):
+        sp = profiles.Spatial(voters=np.array([0, 10]), candidates=np.array([5, 20]), span=100)
+        assert sp.utilities().tolist() == [[-25.0, -400.0], [-25.0, -100.0]]
+
+    SP = profiles.tl_spatial(169, 4, np.random.default_rng(7))
+
     def test_draws_candidates_then_voters_like_the_paper(self):
-        sp = profiles.tl_spatial(169, 4, np.random.default_rng(7))
         rng = np.random.default_rng(7)
-        assert np.array_equal(sp.candidates, rng.integers(0, 100, size=4))
-        assert np.array_equal(sp.voters, rng.integers(0, 100, size=169))
-        U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
-        assert np.array_equal(sp.profile, profiles.from_utilities(U))
-        assert np.array_equal(profiles.make_profile("tl_spatial", 169, 4, 7), sp.profile)
+        assert np.array_equal(self.SP.candidates, rng.integers(0, 100, size=4))
+        assert np.array_equal(self.SP.voters, rng.integers(0, 100, size=169))
+
+    def test_ranks_the_nearest_candidates_first(self):
+        P = profiles.make_profile("tl_spatial", 169, 4, 7)
+        d = np.abs(self.SP.voters[:, None] - self.SP.candidates[None, :])
+        assert np.array_equal(np.take_along_axis(d, P, axis=1), np.sort(d, axis=1))
 
 
 class TestRankDistances:
     def test_give_each_place_as_a_share_of_the_last(self):
         d = profiles.rank_distances(np.array([[2, 0, 1]]))
         assert d.tolist() == [[0.5, 1.0, 0.0]]
+
+
+class TestBordaUtilities:
+    def test_give_one_to_the_top_and_zero_to_the_bottom(self):
+        P = np.array([[0, 1, 2], [2, 1, 0]])
+        assert profiles.borda_utilities(P).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
+
+
+class TestUtilities:
+    def test_with_gamma_one_are_borda(self):
+        prof = np.array([[2, 0, 1, 3], [0, 1, 2, 3]])
+        U = profiles.utilities(profiles.rank_distances(prof), gamma=1)
+        assert np.allclose(U, profiles.borda_utilities(prof))
+
+    def test_with_gamma_two_are_the_papers_up_to_an_affine_map(self):
+        sp = profiles.tl_spatial(50, 4, np.random.default_rng(3))
+        paper = sp.utilities()
+        assert np.allclose(profiles.utilities(sp.distances, gamma=2), 1 + paper / sp.span**2)
+
+    def test_need_a_positive_gamma(self):
+        with pytest.raises(ValueError, match="gamma"):
+            profiles.utilities(np.zeros((1, 2)), gamma=0)

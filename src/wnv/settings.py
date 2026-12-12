@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import profiles
+
 
 @dataclass
 class Settings:
@@ -12,7 +14,7 @@ class Settings:
 
     n: int = 169
     m: int = 4
-    culture: str = "tl_spatial"
+    culture: profiles.Culture = "tl_spatial"
     """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)

@@ -13,7 +13,7 @@ import networkx as nx
 import numpy as np
 import numpy.typing as npt
 
-from .profiles import kendall_tau_pairs
+from .profiles import swap_distances
 from .types import Profile, RNGLike, WeightMatrix
 
 W_MIN = 1e-3
@@ -119,7 +119,8 @@ def homophily(
 ) -> WeightMatrix:
     """``base * similarity ** strength``, similarity from the Kendall-tau distance of rankings."""
     m = profile.shape[1]
-    sim = 1.0 - kendall_tau_pairs(profile, arcs(G)) / (m * (m - 1) / 2)
+    pairs = arcs(G)
+    sim = 1.0 - swap_distances(profile, profile)[pairs[:, 0], pairs[:, 1]] / (m * (m - 1) / 2)
     return _on_arcs(G, base * sim**strength)
 
 

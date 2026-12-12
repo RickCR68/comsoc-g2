@@ -11,7 +11,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
 | `n`, `m` | voters, alternatives | 169, 4 | T&L | Draft: 100 voters. |
-| `culture` | `tl_spatial`, `ic`, `mallows`, `mallows_mixture`, `euclidean` | `tl_spatial` | T&L | Voters and candidates at integer positions on `[0, span)`, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
+| `culture` | `tl_spatial`, `ic`, `mallows` | `tl_spatial` | T&L | Voters and candidates at integer positions on `[0, span)`, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give Borda utilities. |
 | `culture_params` | e.g. `norm_phi` | | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
 | `span` | positive integer | 100 | T&L | |
 

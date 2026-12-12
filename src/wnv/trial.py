@@ -106,17 +106,16 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     """Draw the voters before the graph, as in the D code."""
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
-        U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
-        return _Electorate(U, sp.distances, sp)
+        return _Electorate(sp.utilities(), sp.distances, sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(metrics.borda_utilities(profile), profiles.rank_distances(profile))
+    return _Electorate(profiles.borda_utilities(profile), profiles.rank_distances(profile))
 
 
 def _utilities(st: Settings, voters: _Electorate) -> np.ndarray:
     """The T&L voter keeps the paper's utilities; ours has ``1 - delta**gamma``."""
     if st.voter == "tl":
         return voters.paper_utilities
-    return metrics.utilities(voters.distances, st.gamma)
+    return profiles.utilities(voters.distances, st.gamma)
 
 
 def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndarray:
@@ -124,7 +123,7 @@ def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndar
     if kind == "paper":
         return voters.paper_utilities
     if kind == "borda":
-        return metrics.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+        return profiles.borda_utilities(profiles.from_utilities(voters.paper_utilities))
     if kind == "voter":
         return U
     raise ValueError(f"unknown outcome utility {kind!r}")
