@@ -40,21 +40,40 @@ Prefix commands with `uv run`, or point your editor at `.venv/bin/python` (`.ven
 ```python
 import numpy as np
 
-from wnv import graphs, tsang, weights
+from wnv import trial
+from wnv.scenario import graphs, weights
 
-G = graphs.make_graph("ws", 100, 8, rng=1)  # 100 voters, mean degree 8
-W = weights.make_weights("beta", G, rng=1, mean=0.3, concentration=2)  # W[i, j] = P(i sees j)
-print(graphs.describe(G), weights.describe(W))
+network = graphs.make_graph("ws", 100, 8, rng=1)  # 100 voters, mean out-degree 8
+# observation_weights[i, j]: the chance that voter i sees voter j's ballot in a round
+observation_weights = weights.make_weights("beta", network, rng=1, mean=0.3, concentration=2)
+print(f"mean weight: {observation_weights[observation_weights > 0].mean():.2f}")
 
 # Tsang & Larson's directed ER, with the paper's exact parameters, weighted the same way
-P = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12])
-W = weights.make_weights("beta", P, rng=1, mean=0.3)
+paper_network = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12])
+observation_weights = weights.make_weights("beta", paper_network, rng=1, mean=0.3)
 
-# One election of the paper's model on such a weighted graph
-st = tsang.Settings(weighting="beta", weight_params={"mean": 0.3}, stopping="adaptive")
-trial = tsang.run_trial(st, np.random.default_rng(0))
-print(trial.frac_strategic, trial.outcomes["final_regret"])
+# One trial of the paper's model on such a weighted network
+trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, quiet_rounds=50, max_rounds=1000)
+r = trial.run_trial(trial_settings, np.random.default_rng(0))
+print(r.frac_strategic, r.final_regret)
 ```
+
+## Experiments
+
+```python
+import pandas as pd
+
+from wnv import trial
+from wnv.study import batch
+
+if __name__ == "__main__":
+    cells = [(rule, trial.baseline(rule=rule)) for rule in ["plurality", "borda"]]
+    rows = batch.run_cells(cells, reps=50, workers=4, checkpoint="results/raw/rules.jsonl")
+    print(pd.DataFrame(rows).groupby("label")[["frac_strategic", "rounds", "poh"]].mean())
+```
+
+`trial.baseline()` is our setup, `trial.Settings()` the paper's; both take changes to any setting in `docs/MODEL.md`.
+Each row is one trial; with a `checkpoint`, an interrupted run resumes where it stopped.
 
 ## Notebooks
 
@@ -66,18 +85,66 @@ uv run jupyter lab
 - `notebooks/experiments/`: the runs behind the report. The paper reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800) and the sensitivity analysis.
 
 Check notebooks are committed with their outputs, so they can be read on GitHub; experiment notebooks without, since their results belong in `results/`.
+In a check notebook, cells tagged `long` are the runs that take minutes; the smoke cell above each one runs the same code on a few trials, so a change can be checked in seconds without them.
 
 ## Sensitivity analysis
 
 ```bash
-uv run python -m wnv.sensitivity configs/sa_baseline.toml --workers 8
+uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
 ```
+
+It runs 4 worker processes by default (`--workers`); the notebooks read theirs from `WNV_WORKERS`, also 4 by default.
+Up to the number of physical cores is fastest: on a 4-core laptop with 8 threads, 8 workers ran slower than 4.
 
 A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
 
 ## Modelling choices
 
 `docs/MODEL.md` lists every modelling choice: its setting, the options, the default and where it comes from, and the open decisions.
+
+## Layout
+
+The package `src/wnv/` has four folders, each importing only from the ones above it:
+
+- `scenario/`: what an election is made of: `graphs`, `weights`, `profiles`, `rules`;
+- `dynamics/`: how the ballots change: `voter`, `ties`, `campaign`;
+- `trial/`: one trial: `settings`, `run`, `metrics`;
+- `study/`: many trials: `batch`, `summary`, `sensitivity`.
+
+`types.py` holds the array types they share; `trial.Settings`, `trial.baseline`, `trial.OPTIONS`, `trial.run_trial` and `trial.run_trial_with_course` are the public path.
+
+## Glossary
+
+The levels of the model, from the smallest:
+
+- **turn**: one voter observes her neighbours and may change her ballot;
+- **round**: every voter takes one turn;
+- **campaign**: rounds until `quiet_rounds` rounds in a row without a change, or `max_rounds`;
+- **election**: the count of the ballots under the rule, on the truthful ballots and on the final ones;
+- **trial**: one electorate, network, set of weights and campaign, with its measures (a replicate);
+- **cell**: one `Settings`, run for several trials;
+- **study**: many cells, such as a sensitivity analysis.
+
+Names in the code, with the report's symbol where it has one; `probs` is short for probabilities:
+
+| Code | Report | Meaning |
+|---|---|---|
+| `n`, `m` | $n$, $m$ | the number of voters and of candidates |
+| `network` | | the directed graph; the arc i → j means "i observes j" |
+| `adjacency` | | its arcs as a 0/1 matrix |
+| `observation_weights` | $w_{ij}$ | the chance that voter i sees voter j's ballot in a round |
+| `mean_out_degree` | $\bar k$ | how many voters each voter observes, on average |
+| `rankings` (a `Profile`) | $\succ_i$ | the voters' true rankings, best first |
+| `utilities` | $u_i(a)$ | voter i's utility for candidate a |
+| `utility_exponent` | | the shape of the utilities: the power of the distance, or of the rank (γ in `docs/MODEL.md`) |
+| `own_utilities` | | one voter's row of `utilities` |
+| `welfare` | $SW(a)$ | the social welfare of each candidate |
+| `winner_truthful`, `winner_final`, `winner_optimal` | $w_0$, $w_T$, $w^\ast$ | the winners on the truthful and on the final ballots, and the welfare-optimal candidate |
+| `tie_probs`, `near_tie_probs` | | the chance that two candidates tie for first, or that one is a vote behind the leader (the thesis's $T(y, x)$) |
+| `win_probs` | | the chance each candidate wins, for each ballot she may cast |
+| `n_classes` | | the number of ballot classes: ballots the rule counts the same |
+
+`docs/MODEL.md` describes every setting of `trial.Settings`.
 
 ## Tests
 
@@ -88,6 +155,7 @@ uv run ruff format # OPTIONAL: it tidies the code;
 ```
 
 The tests check that we still reproduce the paper and that results stay consistent as we build our own models.
+They run in a random order (pytest-randomly), so a test that depends on another shows up; the header gives the seed (`Using --randomly-seed=N`, hidden by `-q`), and `uv run pytest --randomly-seed=N` repeats that order.
 Run them before pushing changes to the model; to add one, drop a `test_*.py` file in `tests/`.
 
 # Development
@@ -102,7 +170,7 @@ Run them before pushing changes to the model; to add one, drop a `test_*.py` fil
 - [x] Our best-response voter (sampled and exact)
 - [x] Sensitivity analysis (a baseline study)
 - [ ] The draft's network shapes and visibility weights
-- [ ] Convergence and replay measures
+- [x] Convergence and replay measures (cycle detection to come)
 - [ ] Experiments and report
 
 ## Odds and ends

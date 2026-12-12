@@ -1,5 +1,5 @@
 # Baseline Sobol' study of the weighted Tsang & Larson model on the paper's directed ER graph.
-#   uv run python -m wnv.sensitivity configs/sa_baseline.toml --workers 8
+#   uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
 # Trials: n_base * (factors + 2) points x replicates = 64 * 6 * 4 = 1536.
 name = "sa_baseline"
 n_base = 64        # power of two
@@ -7,10 +7,11 @@ replicates = 4     # trials per point, same seeds at every point
 seed = 2026
 outputs = ["frac_strategic", "poh", "pos", "rounds", "final_regret", "final_is_cw", "converged"]
 
-[settings]         # fixed tsang.Settings fields (n = 169, m = 4 by default, as in the paper)
+[settings]         # fixed trial.Settings fields (n = 169, m = 4 by default, as in the paper)
 topology = "tl_er"
 weighting = "beta"
-stopping = "adaptive"
+quiet_rounds = 50  # too few at low mean weights: raise before the final run (MODEL.md, open decisions)
+max_rounds = 1000
 
 [factors]          # name = [low, high], sampled uniformly
 mean_degree = [8, 28]               # the paper's range

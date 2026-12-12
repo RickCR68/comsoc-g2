@@ -1,0 +1,22 @@
+# Look of the notebooks' figures; each setup cell loads it with plt.style.use("../wnv.mplstyle").
+
+figure.dpi: 110
+
+# recessive axes: no top or right spines, a light grid, grey ticks
+axes.spines.top: False
+axes.spines.right: False
+axes.edgecolor: 9c9c9c
+axes.titlecolor: 191919
+axes.grid: True
+axes.axisbelow: True
+grid.color: e6e6e6
+grid.linewidth: 0.8
+xtick.color: 666666
+ytick.color: 666666
+xtick.labelsize: 8
+ytick.labelsize: 8
+legend.frameon: False
+
+# categorical colours, in this order ("C0", "C1", ...); blues for weights and shares
+axes.prop_cycle: cycler("color", ["257de0", "f47230", "00b894", "f2a600", "ee7fac", "008a17", "6a4ce2", "ec4647"])
+image.cmap: Blues

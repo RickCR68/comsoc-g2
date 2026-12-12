@@ -1,7 +1,18 @@
+# Python: the environment uv builds, and compiled bytecode
 .venv/
 __pycache__/
 *.py[cod]
-.ipynb_checkpoints/
+
+# tool caches (mypy, pytest and ruff also put a catch-all .gitignore in their own)
+.mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+# Jupyter autosaves
+.ipynb_checkpoints/
+
+# raw trials from the experiments; the summaries in results/ are committed
 results/raw/
+
+# coverage.py data
+.coverage

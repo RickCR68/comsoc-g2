@@ -1,38 +1,104 @@
 """Tie and near-tie probabilities of the T&L voter."""
 
 import itertools
+import math
 
 import numpy as np
-from scipy.stats import binom
+import pytest
 
-from wnv import ties
+from wnv.dynamics import ties
 
 
-class TestTies:
-    def test_match_brute_force_enumeration(self):
-        """Exact tie probabilities vs enumerating all outcomes of N = 6 voters, m = 3."""
-        s = np.array([0.5, 0.3, 0.2])
-        N, m = 6, 3
-        T_bf = np.zeros((m, m))
-        for votes in itertools.product(range(m), repeat=N):
-            c = np.bincount(votes, minlength=m)
-            p = np.prod(s[list(votes)])
-            top = np.flatnonzero(c == c.max())
-            if len(top) == 2:
-                T_bf[top[0], top[1]] += p
-                T_bf[top[1], top[0]] += p
-        T, _ = ties.tie_matrices(N, s)
-        assert np.allclose(T, T_bf)
+def brute_force(N, s):
+    """Tie and near-tie probabilities by enumerating every count of N votes, with its multinomial probability."""
+    m = len(s)
+    tie_probs, near_tie_probs = np.zeros((m, m)), np.zeros((m, m))
+    for c in itertools.product(range(N + 1), repeat=m):
+        if sum(c) != N:
+            continue
+        c = np.array(c)
+        p = math.factorial(N) / math.prod(math.factorial(k) for k in c) * np.prod(s**c)
+        for i in range(m):
+            for j in range(m):
+                rest = np.delete(c, [i, j])
+                if i != j and c[i] == c[j] and (rest < c[j]).all():
+                    tie_probs[i, j] += p
+                if i != j and c[i] == c[j] - 1 and (rest <= c[j] - 1).all():
+                    near_tie_probs[i, j] += p
+    return tie_probs, near_tie_probs
 
-    def test_use_a_binomial_cdf_that_matches_scipy_at_the_edges(self):
-        n = np.arange(0, 40)
-        for p in [0.0, 0.3, 1.0]:
-            for k in [np.full_like(n, -1), n // 2, n, n + 2]:
-                assert np.allclose(ties._binom_cdf(k, n, p), binom.cdf(k, n, p), rtol=0, atol=1e-13)
 
-    def test_are_memoised_per_poll(self):
-        T, P = ties.poll_ties(59, (3, 1, 0, 2))
-        assert ties.poll_ties(59, (3, 1, 0, 2))[0] is T  # second call is a cache hit
+def matches_brute_force(n_others, shares):
+    s = np.array(shares, float)
+    expected = brute_force(n_others, s)
+    return all(
+        np.allclose(got, want)
+        for got, want in zip(ties.tie_matrices(n_others, s), expected, strict=True)
+    )
+
+
+# (other voters, vote shares), one per path through `tie_matrices`
+PATHS = {
+    "m = 2: no other candidate": (3, [0.6, 0.4]),
+    "m = 3: one other candidate": (5, [0.5, 0.3, 0.2]),
+    "m = 4: two others, closed form": (5, [0.4, 0.3, 0.2, 0.1]),
+    "m = 5: three others, one-step DP": (5, [0.3, 0.25, 0.2, 0.15, 0.1]),
+    "m = 6: four others, three-step DP": (5, [0.25, 0.2, 0.2, 0.15, 0.1, 0.1]),
+    "m = 5, 7 voters: DP with a cap of two": (7, [0.3, 0.25, 0.2, 0.15, 0.1]),
+}
+
+FEW_VOTERS = {
+    "m = 2, no other voter: 0-0 is a tie for first": (0, [0.6, 0.4]),
+    "m = 2, 1 other voter": (1, [0.6, 0.4]),
+    "m = 5, 2 other voters": (2, [0.3, 0.25, 0.2, 0.15, 0.1]),
+}
+
+
+class TestTieMatrices:
+    @pytest.mark.parametrize("n_others, shares", PATHS.values(), ids=PATHS.keys())
+    def test_of_two_leaders_match_brute_force(self, n_others, shares):
+        s = np.array(shares)
+        tie_probs, _ = ties.tie_matrices(n_others, s)
+        assert np.allclose(tie_probs, brute_force(n_others, s)[0])
+
+    @pytest.mark.parametrize("n_others, shares", PATHS.values(), ids=PATHS.keys())
+    def test_one_vote_behind_the_leader_match_brute_force(self, n_others, shares):
+        s = np.array(shares)
+        _, near_tie_probs = ties.tie_matrices(n_others, s)
+        assert np.allclose(near_tie_probs, brute_force(n_others, s)[1])
+
+    @pytest.mark.parametrize("n_others, shares", FEW_VOTERS.values(), ids=FEW_VOTERS.keys())
+    def test_with_few_other_voters_match_brute_force(self, n_others, shares):
+        assert matches_brute_force(n_others, shares)
+
+    @pytest.mark.parametrize(
+        "n_others, shares",
+        [
+            (4, [0, 0, 0.6, 0.4]),
+            (1, [0.4, 0, 0.2, 0.2, 0.2]),
+            (5, np.array([4, 1, 0, 2, 2]) / 9),
+            (4, np.array([0, 1, 0, 4, 4]) / 9),
+        ],
+        ids=[
+            "m = 4, closed form",
+            "m = 5, one voter, DP",
+            "m = 5, one other at zero",
+            "m = 5, a leader and an other at zero",
+        ],
+    )
+    def test_with_shares_of_zero_match_brute_force(self, n_others, shares):
+        assert matches_brute_force(n_others, shares)
+
+
+class TestPollTies:
+    def test_are_cached(self):
+        tie_probs, _ = ties.poll_ties(59, (3, 1, 0, 2))
+        assert ties.poll_ties(59, (3, 1, 0, 2))[0] is tie_probs
+
+    def test_are_those_of_the_polls_smoothed_shares(self):
+        tie_probs, near_tie_probs = ties.poll_ties(59, (3, 1, 0, 2))
         s = np.array([3, 1, 0, 2]) + 1.0
-        T0, P0 = ties.tie_matrices(59, s / s.sum())
-        assert np.array_equal(T, T0) and np.array_equal(P, P0)
+        expected_tie_probs, expected_near_tie_probs = ties.tie_matrices(59, s / s.sum())
+        assert np.array_equal(tie_probs, expected_tie_probs) and np.array_equal(
+            near_tie_probs, expected_near_tie_probs
+        )
