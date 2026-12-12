@@ -15,7 +15,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import gammaln
 
-from .rules import BallotClasses
+from .rules import BallotClasses, TieBreak, win_shares
 from .ties import poll_ties
 
 
@@ -44,17 +44,6 @@ such differences are floating-point rounding, not a preference."""
 
 
 # ------------------------------------------------------------------- our voter
-
-
-def win_shares(scores: np.ndarray, tie_break: str) -> np.ndarray:
-    """``(..., m)``: each alternative's chance to win for scores ``(..., m)``: the lowest index
-    wins ties (``"lex"``), or a uniformly random one among the tied (``"random"``)."""
-    best = scores == scores.max(axis=-1, keepdims=True)
-    if tie_break == "lex":
-        return np.asarray(best & (best.cumsum(axis=-1) == 1), dtype=float)
-    if tie_break == "random":
-        return np.asarray(best / best.sum(axis=-1, keepdims=True), dtype=float)
-    raise ValueError(f"unknown tie_break {tie_break!r}")
 
 
 Scenarios = Callable[[int, np.ndarray], tuple[np.ndarray, np.ndarray]]
@@ -125,7 +114,7 @@ def outcome_matrix(
     p: np.ndarray,
     classes: BallotClasses,
     unseen: int,
-    tie_break: str,
+    tie_break: TieBreak,
     scenarios: Scenarios,
 ) -> np.ndarray:
     """``(B, m)``: the chance each alternative wins if she casts ballot class b, when the
@@ -139,7 +128,7 @@ Outcomes = Callable[[np.ndarray, np.ndarray], np.ndarray]
 """``(observed, p) -> Q``: the outcome matrix of a view (the ballots she saw, and her poll)."""
 
 
-def outcomes(classes: BallotClasses, n: int, tie_break: str, scenarios: Scenarios) -> Outcomes:
+def outcomes(classes: BallotClasses, n: int, tie_break: TieBreak, scenarios: Scenarios) -> Outcomes:
     """The outcome matrix of each view among ``n`` voters, computed afresh every time."""
 
     def view(observed: np.ndarray, p: np.ndarray) -> np.ndarray:

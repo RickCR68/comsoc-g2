@@ -152,7 +152,7 @@ class TestRunTrial:
             assert r.last_change == (r.rounds - 1 if r.converged else r.rounds) and r.updates > 0
             classes = rules.ballot_classes(rule, 4)
             for ballots, margin in [(truthful, r.margin_truthful), (history[-1], r.margin_final)]:
-                top = np.sort(classes.scores(np.bincount(ballots, minlength=classes.size)))
+                top = np.sort(classes.scores(classes.count(ballots)))
                 assert margin == top[-1] - top[-2]
 
     class TestReplay:
@@ -252,7 +252,7 @@ class TestRunTrial:
             with pytest.raises(ValueError, match="plurality"):
                 trial.run_trial(trial.Settings(n=30, rule="borda"), np.random.default_rng(0))
 
-        @pytest.mark.parametrize("rule", sorted(rules.RULES))
+        @pytest.mark.parametrize("rule", get_args(rules.Rule))
         def test_sampled_runs_under_every_rule(self, rule):
             st = trial.Settings(
                 n=30, rule=rule, voter="sampled", samples=20, culture="ic", graph_params={"pr": 0.2}
@@ -260,9 +260,7 @@ class TestRunTrial:
             r = trial.run_trial(st, np.random.default_rng(0), keep=True)
             classes = rules.ballot_classes(rule, 4)
             assert r.extra["history"].max() < classes.size and r.rounds >= 1
-            assert r.winner_final == classes.winner(
-                np.bincount(r.extra["history"][-1], minlength=classes.size)
-            )
+            assert r.winner_final == classes.winner(classes.count(r.extra["history"][-1]))
 
         @pytest.mark.parametrize("rule", ["plurality", "veto"])
         def test_exact_runs_under_rules_with_few_classes(self, rule):

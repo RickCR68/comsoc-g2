@@ -64,13 +64,6 @@ class TestChoose:
         assert voter.choose(np.array([1.0, 3.0, 3.5]), fallback=1, threshold=0.5) == 1
 
 
-class TestWinShares:
-    def test_gives_a_tie_to_the_lowest_index_or_splits_it_evenly(self):
-        scores = np.array([[2.0, 2.0, 1.0, 0.0]])
-        assert voter.win_shares(scores, "lex").tolist() == [[1.0, 0.0, 0.0, 0.0]]
-        assert voter.win_shares(scores, "random").tolist() == [[0.5, 0.5, 0.0, 0.0]]
-
-
 class TestOutcomeMatrix:
     def test_gives_who_wins_for_each_of_her_ballots(self):
         # nobody unseen, seen: three for 2, two for 1 (the compromise case)

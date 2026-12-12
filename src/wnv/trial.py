@@ -130,9 +130,8 @@ def _paper_metrics(
 ) -> dict[str, Any]:
     """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
     w_opt = int(np.argmax(metrics.social_welfare(U)))
-    start = np.bincount(truthful, minlength=classes.size)
+    start, final = classes.count(truthful), classes.count(ballots)
     w_truth = classes.winner(start, tie_rng)
-    final = np.bincount(ballots, minlength=classes.size)
     w_game = classes.winner(final, tie_rng)
     srt = np.sort(classes.scores(final))[::-1]
     return {

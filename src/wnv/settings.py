@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import graphs, profiles, weights
+from . import graphs, profiles, rules, weights
 
 
 @dataclass
@@ -18,8 +18,8 @@ class Settings:
     """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
-    rule: str = "plurality"
-    """Voting rule of the election (``rules.RULES``); ballots are its ballot classes."""
+    rule: rules.Rule = "plurality"
+    """Voting rule of the election (``rules.Rule``); ballots are its ballot classes."""
     topology: graphs.Topology = "tl_er"
     degree: float = 8
     graph_params: dict[str, Any] = field(default_factory=dict)
@@ -39,7 +39,7 @@ class Settings:
     resample: str = "per_turn"
     """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
     so the same information always gives the same vote (``"per_information"``)."""
-    tie_break: str = "lex"
+    tie_break: rules.TieBreak = "lex"
     """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
     ties: str = "lex"
     """The T&L voter's tie formula (see :func:`voter.ratings`)."""

@@ -1,3 +1,6 @@
+import itertools
+from typing import get_args
+
 import numpy as np
 import pytest
 
@@ -35,6 +38,33 @@ class TestWinner:
         assert cw >= 0 and rules.winner(P, "copeland") == cw
 
 
+class TestWinShares:
+    TIED = np.array([[2.0, 2.0, 1.0, 0.0]])
+
+    def test_gives_a_tie_to_the_lowest_index_under_lex(self):
+        assert rules.win_shares(self.TIED, "lex").tolist() == [[1.0, 0.0, 0.0, 0.0]]
+
+    def test_splits_a_tie_evenly_under_random(self):
+        assert rules.win_shares(self.TIED, "random").tolist() == [[0.5, 0.5, 0.0, 0.0]]
+
+
+class TestContributions:
+    def test_of_a_positional_rule_are_the_scores_of_each_alternatives_position(self):
+        assert rules.contributions(np.array([[2, 0, 1]]), "borda").tolist() == [[1, 0, 2]]
+
+
+class TestPairwise:
+    def test_marks_each_pair_the_ranking_puts_in_that_order(self):
+        # 0 > 2 > 1: 0 above 1 and 2, 2 above 1
+        assert rules.pairwise(np.array([[0, 2, 1]])).tolist() == [[0, 1, 1, 0, 0, 0, 0, 1, 0]]
+
+
+class TestCopeland:
+    def test_gives_half_a_point_per_pairwise_tie(self):
+        totals = rules.pairwise(np.array([[0, 1, 2], [2, 1, 0]])).sum(axis=0)  # every pair ties
+        assert rules.copeland(totals).tolist() == [1.0, 1.0, 1.0]
+
+
 class TestBallotClasses:
     @pytest.mark.parametrize(
         ("rule", "size"), [("plurality", 4), ("veto", 4), ("borda", 24), ("copeland", 24)]
@@ -42,31 +72,28 @@ class TestBallotClasses:
     def test_count_for_four_alternatives(self, rule, size):
         assert rules.ballot_classes(rule, 4).size == size
 
-    @pytest.mark.parametrize("rule", sorted(rules.RULES))
-    def test_give_the_same_winner_as_the_ballots(self, rule):
-        P = profiles.impartial_culture(30, 4, np.random.default_rng(1))
-        bc = rules.ballot_classes(rule, 4)
-        counts = np.bincount(bc.of(P), minlength=bc.size)
-        assert bc.winner(counts) == rules.winner(P, rule)
+    def test_count_the_ballots_of_each_class(self):
+        assert rules.ballot_classes("plurality", 3).count([0, 0, 1, 2, 1]).tolist() == [2, 2, 1]
 
-    @pytest.mark.parametrize("rule", sorted(rules.RULES))
+    @pytest.mark.parametrize("rule", get_args(rules.Rule))
     def test_score_one_more_ballot_of_each_class(self, rule):
         bc = rules.ballot_classes(rule, 4)
         counts = np.random.default_rng(2).integers(0, 5, size=(3, bc.size))  # three count vectors
         plus = counts[:, None, :] + np.eye(bc.size, dtype=int)  # one more ballot of class b
         assert np.array_equal(bc.scores_with_one_more(counts), bc.scores(plus))
 
-    def test_keep_the_closest_ranking_with_the_fewest_swaps(self):
-        truthful = np.array([2, 0, 3, 1])
-        plur = rules.ballot_classes("plurality", 4).closest(truthful)
-        # move the new top (or bottom) to the front (or end), keep the rest in truthful order
-        assert {tuple(r) for r in plur} == {(2, 0, 3, 1), (0, 2, 3, 1), (3, 2, 0, 1), (1, 2, 0, 3)}
-        veto = rules.ballot_classes("veto", 4).closest(truthful)
-        assert {tuple(r) for r in veto} == {(0, 3, 1, 2), (2, 3, 1, 0), (2, 0, 1, 3), (2, 0, 3, 1)}
-        borda = rules.ballot_classes("borda", 4)  # one ranking per class
-        assert sorted(map(tuple, borda.closest(truthful))) == sorted(map(tuple, borda.rankings))
-
     def test_under_plurality_are_the_candidates(self):
         bc = rules.ballot_classes("plurality", 4)
-        assert bc.of(bc.rankings).tolist() == bc.rankings[:, 0].tolist()
+        rankings = np.array(list(itertools.permutations(range(4))))
+        assert bc.of(rankings).tolist() == rankings[:, 0].tolist()
         assert np.array_equal(bc.contributions, np.eye(4))
+
+    class TestTally:
+        def test_keeps_the_totals_of_a_positional_rule_as_its_scores(self):
+            totals = np.array([[3.0, 1.0, 0.0], [0.0, 2.0, 2.0]])
+            assert np.array_equal(rules.ballot_classes("borda", 3).tally(totals), totals)
+
+        def test_turns_pairwise_totals_into_copeland_scores_for_any_leading_axes(self):
+            totals = rules.pairwise(np.array([[0, 1, 2], [0, 2, 1]])).sum(axis=0)  # 0 beats both
+            tally = rules.ballot_classes("copeland", 3).tally(np.stack([totals, totals]))
+            assert tally.tolist() == [[2.0, 0.5, 0.5]] * 2
