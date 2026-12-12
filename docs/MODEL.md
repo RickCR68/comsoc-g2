@@ -3,8 +3,10 @@
 Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`), not a fixed decision.
 Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_tsang.py` checks this against the team's verified port).
 "Draft" is our draft paper; "ours" is a choice or finding of this project.
+`trial.Settings()` is the T&L paper's setup; `trial.baseline()` ours (100 voters, small-world graph with 600 links, weights 0.5, our sampled voter reusing its scenarios per view, random order, 50 quiet rounds within 1000), and both take changes to any field.
 
 Keep this file in step with `Settings`: a new setting, a changed default or a new finding gets a line here in the same commit.
+`Settings` rejects unknown option values when it is created (`trial.OPTIONS`).
 
 ## Electorate
 
@@ -53,8 +55,8 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
-| `quiet_rounds` | positive integer | 1 | T&L, draft | The paper stops after one quiet round; the draft after "a specified number". Below weight 1 a quiet round can mean nobody has looked yet: with constant weights under plurality, 50 quiet rounds leaves at most 8% of elections changing after the stop down to w = 0.05 (100 leaves none); with low-mean `beta` weights no window up to 100 is enough (study in #28). The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
-| `max_rounds` | positive integer | 25 | T&L | The cap on rounds; a run that hits it is not `converged`. |
+| `quiet_rounds` | positive integer | 1 | T&L, draft | The paper stops after one quiet round; the draft after "a specified number" (`baseline()`: 50). Below weight 1 a quiet round can mean nobody has looked yet: with constant weights under plurality, 50 quiet rounds leaves at most 8% of elections changing after the stop down to w = 0.05 (100 leaves none); with low-mean `beta` weights no window up to 100 is enough (study in #28). The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
+| `max_rounds` | positive integer | 25 | T&L | The cap on rounds; a run that hits it is not `converged`. `baseline()`: 1000. |
 | rounds | (fixed) | include the final quiet rounds | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
 | strategic changes | (fixed) | changes to a ballot other than her truthful one | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |
 | last change | (fixed) | the last round with a ballot change, 0 if none | draft | The draft's "ballot stabilisation". |

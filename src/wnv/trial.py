@@ -17,7 +17,9 @@ from typing import Any, assert_never
 import numpy as np
 
 from . import campaign, graphs, metrics, profiles, rules, voter, weights
+from .settings import OPTIONS as OPTIONS  # noqa: PLC0414
 from .settings import Settings as Settings  # noqa: PLC0414
+from .settings import baseline as baseline  # noqa: PLC0414
 
 
 @dataclass(frozen=True)

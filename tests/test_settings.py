@@ -1,8 +1,9 @@
 import dataclasses
 
+import numpy as np
 import pytest
 
-from wnv import settings
+from wnv import settings, trial
 
 
 class TestSettings:
@@ -53,3 +54,34 @@ class TestSettings:
     def test_rejects_the_tl_voter_under_another_rule(self):
         with pytest.raises(ValueError, match="plurality"):
             settings.Settings(rule="borda")
+
+
+class TestBaseline:
+    def test_is_our_main_setup(self):
+        st = settings.baseline()
+        assert (
+            st.n,
+            st.mean_out_degree,
+            st.weighting_params,
+            st.voter_type,
+            st.resample,
+            st.turn_order,
+        ) == (100, 6, {"p": 0.5}, "sampled", "per_information", "random")
+
+    def test_stops_after_50_quiet_rounds_or_1000_rounds(self):
+        st = settings.baseline()
+        assert (st.quiet_rounds, st.max_rounds) == (50, 1000)
+
+    def test_takes_changes_to_any_field(self):
+        assert settings.baseline(rule="borda", n=40).rule == "borda"
+
+    def test_runs(self):
+        st = settings.baseline(n=30, scenario_count=10)
+        assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+
+    def test_keeps_its_random_draws(self):
+        # the voter, the turn order and random tie-breaking each draw from a fixed child stream
+        st = settings.baseline(n=40, scenario_count=20, tie_break="random")
+        r = trial.run_trial(st, np.random.default_rng(2026), keep=True)
+        assert (r.rounds, r.updates, r.strategic_changes, r.last_change) == (53, 13, 12, 3)
+        assert r.extra["history"].sum() == 3863

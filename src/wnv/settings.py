@@ -89,3 +89,24 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     for name, hint in get_type_hints(Settings).items()
     if get_origin(hint) is Literal
 }
+
+
+def baseline(**changes: Any) -> Settings:
+    """Our model's main setup, with `changes` to any field.
+
+    - 100 voters on a small-world graph with 600 links, every weight 0.5;
+    - our sampled best response, reusing its scenarios while her view stays the same, and a random turn order;
+    - 50 quiet rounds, at most 1000 rounds (the draft stops after "a specified number" of quiet rounds).
+    """
+    setup: dict[str, Any] = {
+        "n": 100,
+        "topology": "ws",
+        "mean_out_degree": 6,
+        "weighting_params": {"p": 0.5},
+        "voter_type": "sampled",
+        "resample": "per_information",
+        "turn_order": "random",
+        "quiet_rounds": 50,
+        "max_rounds": 1000,
+    }
+    return Settings(**(setup | changes))
