@@ -1,6 +1,7 @@
 """Exact tie and near-tie probabilities for the Myerson-Weber voter (Myerson & Weber 1993).
 
-Ported from Tsang's D code (statistics.d, tierange.d) via the team's verified Python port.
+Source:
+    - ported from Tsang's D code (statistics.d, tierange.d) via the team's verified Python port.
 """
 
 from __future__ import annotations
@@ -12,20 +13,12 @@ import numpy.typing as npt
 from scipy.special import bdtr, gammaln
 
 
-def _binom_cdf(k: np.ndarray, n: np.ndarray, p: float) -> np.ndarray:
-    """P(Binomial(n, p) <= k), as ``scipy.stats.binom.cdf`` but without its per-call overhead."""
-    return np.asarray(np.where(k < 0, 0.0, bdtr(np.clip(k, 0, n), n, p)), dtype=float)
-
-
 def _p_all_at_most(r: int, cap: int, q: np.ndarray) -> float:
-    """P(each count of a multinomial(r, q) is <= cap), q summing to 1 (small DP)."""
-    if r < 0 or cap < 0:
-        return 0.0
+    """P(each count of a multinomial(r, q) is <= cap), q summing to 1 (small DP).
+
+    - the caller ensures `0 <= r <= len(q) * cap`.
+    """
     L = len(q)
-    if L == 0:
-        return 1.0 if r == 0 else 0.0
-    if r > L * cap:
-        return 0.0
     f = np.zeros(r + 1)
     f[r] = 1.0
     tail = float(np.sum(q))
@@ -52,47 +45,47 @@ def _p_all_at_most(r: int, cap: int, q: np.ndarray) -> float:
     return float(f[: cap + 1].sum())
 
 
-def _pair_sum(N: int, s: np.ndarray, i: int, j: int, gap: int) -> float:
+def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) -> float:
     """Sum over the leader's count k of P(i has k - gap, j has k, others below the cap)."""
-    others = [z for z in range(len(s)) if z not in (i, j)]
+    others = [z for z in range(len(vote_shares)) if z not in (i, j)]
     L = len(others)
-    rest = float(s[others].sum())
+    rest = float(vote_shares[others].sum())
     if L > 2:  # general case: DP for the others
-        q = s[others] / rest if rest > 0 else s[others]
+        q = vote_shares[others] / rest if rest > 0 else vote_shares[others]
         total = 0.0
-        for k in range(1, N + 1):
-            a, r = k - gap, N - 2 * k + gap
+        for k in range(1, n_others + 1):
+            a, r = k - gap, n_others - 2 * k + gap
             if r < 0 or a < 0:
                 break
             if r > L * (k - 1):
                 continue
             with np.errstate(divide="ignore"):
                 lp = (
-                    gammaln(N + 1)
+                    gammaln(n_others + 1)
                     - gammaln(a + 1)
                     - gammaln(k + 1)
                     - gammaln(r + 1)
-                    + a * np.log(s[i])
-                    + k * np.log(s[j])
+                    + a * np.log(vote_shares[i])
+                    + k * np.log(vote_shares[j])
                     + (r * np.log(rest) if r else 0.0)
                 )
             if np.isfinite(lp):
                 total += np.exp(lp) * _p_all_at_most(r, k - 1, q)
         return total
     # at most two other candidates: closed form, vectorised over k
-    kk = np.arange(1, N + 1)
-    aa, rr, cc = kk - gap, N - 2 * kk + gap, kk - 1
+    kk = np.arange(1, n_others + 1)
+    aa, rr, cc = kk - gap, n_others - 2 * kk + gap, kk - 1
     ok = (rr >= 0) & (aa >= 0) & (rr <= L * cc)
     kv, av, rv, cv = kk[ok], aa[ok], rr[ok], cc[ok]
     if len(kv) == 0:
         return 0.0
     lp = (
-        gammaln(N + 1)
+        gammaln(n_others + 1)
         - gammaln(av + 1)
         - gammaln(kv + 1)
         - gammaln(rv + 1)
-        + av * np.log(s[i])
-        + kv * np.log(s[j])
+        + av * np.log(vote_shares[i])
+        + kv * np.log(vote_shares[j])
     )
     if L == 0:
         lp, inner = np.where(rv == 0, lp, -np.inf), np.ones_like(lp)
@@ -101,40 +94,43 @@ def _pair_sum(N: int, s: np.ndarray, i: int, j: int, gap: int) -> float:
         if L == 1:
             inner = (rv <= cv).astype(float)
         else:
-            q0 = s[others[0]] / rest
-            inner = np.clip(
-                _binom_cdf(np.minimum(rv, cv), rv, q0)
-                - _binom_cdf(np.maximum(0, rv - cv) - 1, rv, q0),
-                0.0,
-                1.0,
-            )
+            # P(cap >= count of the first other >= rv - cap), by `bdtr`, the binomial cdf
+            q0 = vote_shares[others[0]] / rest
+            lo = np.maximum(0, rv - cv) - 1
+            below = np.where(lo < 0, 0.0, bdtr(np.maximum(lo, 0), rv, q0))
+            inner = np.clip(bdtr(np.minimum(rv, cv), rv, q0) - below, 0.0, 1.0)
     return float(np.sum(np.exp(lp) * inner))
 
 
-def tie_matrices(N: int, s: npt.ArrayLike, pivots: bool = True) -> tuple[np.ndarray, np.ndarray]:
-    """Exact tie and near-tie probabilities for ``N`` other voters with vote probabilities ``s``.
+def tie_matrices(
+    n_others: int, vote_shares: npt.ArrayLike, weighs_near_ties: bool = True
+) -> tuple[np.ndarray, np.ndarray]:
+    """Exact tie and near-tie probabilities for the `n_others` other voters, who vote by `vote_shares`.
 
-    ``T[i, j]``: ``i`` and ``j`` tie for first, everyone else strictly below (symmetric).
-    ``P[u, w]``: underdog ``u`` is one vote behind the unique leader ``w``.
+    - `tie_probs[i, j]`: `i` and `j` tie for first, everyone else strictly below (symmetric);
+    - `near_tie_probs[u, w]`: underdog `u` is one vote behind the unique leader `w`.
     """
-    s = np.asarray(s, float)
-    m = len(s)
-    T, P = np.zeros((m, m)), np.zeros((m, m))
+    vote_shares = np.asarray(vote_shares, float)
+    m = len(vote_shares)
+    tie_probs, near_tie_probs = np.zeros((m, m)), np.zeros((m, m))
     for i in range(m):
         for j in range(m):
             if i == j:
                 continue
             if i < j:
-                T[i, j] = T[j, i] = _pair_sum(N, s, i, j, 0)
-            if pivots:
-                P[i, j] = _pair_sum(N, s, i, j, 1)
-    return T, P
+                tie_probs[i, j] = tie_probs[j, i] = _pair_sum(n_others, vote_shares, i, j, 0)
+            if weighs_near_ties:
+                near_tie_probs[i, j] = _pair_sum(n_others, vote_shares, i, j, 1)
+    return tie_probs, near_tie_probs
 
 
 @cache
 def poll_ties(
-    n_others: int, counts: tuple[int, ...], smoothing: float = 1.0, pivots: bool = True
+    n_others: int,
+    counts: tuple[int, ...],
+    poll_smoothing: float = 1.0,
+    weighs_near_ties: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Tie matrices for a poll with these counts (memoised: the same polls recur constantly)."""
-    s = np.asarray(counts, float) + smoothing
-    return tie_matrices(n_others, s / s.sum(), pivots)
+    smoothed_counts = np.asarray(counts, float) + poll_smoothing
+    return tie_matrices(n_others, smoothed_counts / smoothed_counts.sum(), weighs_near_ties)
