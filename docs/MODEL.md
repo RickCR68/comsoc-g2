@@ -1,6 +1,6 @@
 # Modelling choices
 
-Every choice with more than one reasonable answer is a setting of a run (`tsang.Settings`), not a fixed decision.
+Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`), not a fixed decision.
 Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_tsang.py` checks this against the team's verified port).
 "Draft" is our draft paper; "ours" is a choice or finding of this project.
 

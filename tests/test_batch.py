@@ -4,11 +4,11 @@ import io
 
 import pandas as pd
 
-from wnv import batch, tsang
+from wnv import batch, trial
 
 CELLS = [
-    ("ER", tsang.Settings(n=40, graph_params={"pr": 0.15})),
-    ("BA", tsang.Settings(n=40, topology="tl_ba", graph_params={"attach": 3})),
+    ("ER", trial.Settings(n=40, graph_params={"pr": 0.15})),
+    ("BA", trial.Settings(n=40, topology="tl_ba", graph_params={"attach": 3})),
 ]
 
 
@@ -19,33 +19,33 @@ def frame(rows):
 class TestRunCellsWithACheckpoint:
     def test_resumes_with_the_same_trials_as_an_uninterrupted_run(self, tmp_path):
         path = tmp_path / "exp.jsonl"
-        full = tsang.run_cells(CELLS, reps=3)
-        tsang.run_cells(CELLS, reps=3, checkpoint=path)
+        full = batch.run_cells(CELLS, reps=3)
+        batch.run_cells(CELLS, reps=3, checkpoint=path)
         lines = path.read_text(encoding="utf-8").splitlines()
         path.write_text(
             "\n".join(lines[:2]) + "\n" + lines[2][:40], encoding="utf-8"
         )  # cut mid-line
 
-        resumed = tsang.run_cells(CELLS, reps=3, checkpoint=path)
+        resumed = batch.run_cells(CELLS, reps=3, checkpoint=path)
         pd.testing.assert_frame_equal(frame(resumed), frame(full), check_dtype=False)
         assert len(batch.Checkpoint(path).done) == 6
 
     def test_does_not_rerun_finished_trials(self, tmp_path, monkeypatch):
         path = tmp_path / "exp.jsonl"
-        first = tsang.run_cells(CELLS, reps=2, checkpoint=path)
-        monkeypatch.setattr(tsang, "_work", lambda job: (_ for _ in ()).throw(AssertionError(job)))
-        assert tsang.run_cells(CELLS, reps=2, checkpoint=path) == first
+        first = batch.run_cells(CELLS, reps=2, checkpoint=path)
+        monkeypatch.setattr(batch, "_work", lambda job: (_ for _ in ()).throw(AssertionError(job)))
+        assert batch.run_cells(CELLS, reps=2, checkpoint=path) == first
 
     def test_gives_the_same_trials_with_one_worker_or_several(self, tmp_path):
-        one = tsang.run_cells(CELLS, reps=2, checkpoint=tmp_path / "one.jsonl")
-        two = tsang.run_cells(CELLS, reps=2, workers=2, checkpoint=tmp_path / "two.jsonl")
+        one = batch.run_cells(CELLS, reps=2, checkpoint=tmp_path / "one.jsonl")
+        two = batch.run_cells(CELLS, reps=2, workers=2, checkpoint=tmp_path / "two.jsonl")
         assert one == two
 
 
 class TestJobKey:
     def test_tells_apart_one_label_with_other_settings(self):
         st = CELLS[0][1]
-        other = tsang.Settings(n=40, graph_params={"pr": 0.2})
+        other = trial.Settings(n=40, graph_params={"pr": 0.2})
         assert batch.job_key("ER", vars(st), 0) != batch.job_key("ER", vars(other), 0)
 
 

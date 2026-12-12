@@ -11,10 +11,14 @@ import hashlib
 import json
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TextIO
 
 import numpy as np
+
+from . import trial
 
 
 def job_key(label: str, settings: dict[str, Any], rep: int) -> str:
@@ -81,3 +85,55 @@ def _clock(seconds: float) -> str:
     m, s = divmod(round(seconds), 60)
     h, m = divmod(m, 60)
     return f"{h}:{m:02d}:{s:02d}"
+
+
+# ------------------------------------------------------------------ many trials
+
+
+def _seed(label: str, rep: int) -> np.random.Generator:
+    h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
+    return np.random.default_rng(np.random.SeedSequence([h, rep]))
+
+
+def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
+    label, st, rep = job
+    r = trial.run_trial(st, _seed(label, rep))
+    fields = {k: v for k, v in r.__dict__.items() if k not in ("outcomes", "extra")}
+    return {"label": label, "rep": rep, **asdict(st), **fields, **r.outcomes}
+
+
+def run_cells(
+    cells: list[tuple[str, trial.Settings]],
+    reps: int,
+    workers: int = 1,
+    checkpoint: str | Path | None = None,
+    progress: bool = False,
+) -> list[dict[str, Any]]:
+    """Run ``reps`` trials of every ``(label, Settings)`` cell; one dict per trial.
+
+    Seeds depend only on (label, repetition), so results do not depend on ``workers``. With a
+    ``checkpoint`` file every finished trial is saved there, and trials already in it are read
+    back instead of rerun, so an interrupted batch resumes with the same numbers. ``progress``
+    prints the number of trials done and an estimate of the time left.
+    """
+    jobs = [(lab, st, r) for lab, st in cells for r in range(reps)]
+    keys = [job_key(lab, asdict(st), r) for lab, st, r in jobs]
+    saved = Checkpoint(checkpoint) if checkpoint is not None else None
+    rows: dict[str, dict[str, Any]] = dict(saved.done) if saved else {}
+    todo = [(k, job) for k, job in zip(keys, jobs, strict=True) if k not in rows]
+    bar = Progress(len(todo)) if progress and todo else None
+
+    def finish(key: str, row: dict[str, Any]) -> None:
+        rows[key] = saved.add(key, row) if saved else row
+        if bar:
+            bar.step()
+
+    if workers <= 1:
+        for key, job in todo:
+            finish(key, _work(job))
+    else:
+        with ProcessPoolExecutor(workers) as pool:
+            futures = {pool.submit(_work, job): key for key, job in todo}
+            for future in as_completed(futures):
+                finish(futures[future], future.result())
+    return [rows[k] for k in keys]

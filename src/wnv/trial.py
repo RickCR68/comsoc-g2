@@ -9,15 +9,13 @@ with every weight 1 (the default) this is the paper.
 from __future__ import annotations
 
 import copy
-import hashlib
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
-from . import batch, election, graphs, profiles, rules, voter, weights, welfare
+from . import campaign, graphs, metrics, profiles, rules, voter, weights
+from .settings import Settings as Settings  # noqa: PLC0414
 
 PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("ER", "seq/lex"): (0.268, 57.9, 1.2312, 1.0795),
@@ -28,73 +26,6 @@ PAPER_TABLE1: dict[tuple[str, str], tuple[float, float, float, float]] = {
     ("BA", "sim/lex"): (0.252, 68.6, 1.2149, 1.0885),
 }
 """The paper's Table 1 (m = 4): share strategic, updates, PoH, PoS."""
-
-
-@dataclass
-class Settings:
-    """One cell of the design."""
-
-    n: int = 169
-    m: int = 4
-    culture: str = "tl_spatial"
-    """``"tl_spatial"`` (the paper's voters and candidates on ``[0, span)``) or a
-    ``profiles.make_profile`` culture, whose voters get Borda utilities."""
-    culture_params: dict[str, Any] = field(default_factory=dict)
-    rule: str = "plurality"
-    """Voting rule of the election (``rules.RULES``); ballots are its ballot classes."""
-    topology: str = "tl_er"
-    degree: float = 8
-    graph_params: dict[str, Any] = field(default_factory=dict)
-    """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
-    without them the generator derives its parameters from ``degree``."""
-    weighting: str = "constant"
-    weight_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
-    """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
-    update: str = "sequential"  # or "simultaneous"
-    order: str = "index"
-    """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
-    voter: str = "tl"
-    """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
-    or ``"exact"`` (the fields below up to ``tie_break``)."""
-    gamma: float = 1.0
-    """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
-    the paper's quadratic utilities, rescaled)."""
-    samples: int = 100
-    """Sampled profiles per vote of the sampled voter."""
-    resample: str = "per_turn"
-    """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
-    so the same information always gives the same vote (``"per_information"``)."""
-    tie_break: str = "lex"
-    """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
-    ties: str = "lex"
-    """The T&L voter's tie formula (see :func:`voter.ratings`)."""
-    include_self: bool = True
-    """Count the voter's own current ballot in her poll (both voters; the paper does)."""
-    smoothing: float = 1.0
-    """Poll smoothing: +``smoothing`` per candidate (the paper); our voter spreads
-    ``smoothing * m`` over the ballot classes."""
-    switch_threshold: float = 0.0
-    """A voter switches only for a gain above this share of her utility range (0: any gain,
-    the paper)."""
-    span: int = 100
-    stopping: str = "paper"
-    """``"paper"``: stop after ``quiet_rounds`` rounds in a row without changes (at most
-    ``max_rounds``). ``"adaptive"``: for weighted runs, where a quiet round can be a false
-    alarm."""
-    quiet_rounds: int = 1
-    """1 in the paper; more lets late observations of earlier changes still count."""
-    max_rounds: int = 25
-    adaptive_max_rounds: int = 200
-    patience: int = 5
-    max_patience: int = 100
-    burn_in: int = 5
-    outcome_utility: str = "paper"
-    """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
-    electorate's: -distance**2, or Borda for ordinal cultures), ``"borda"`` (Borda utilities of
-    the true rankings) or ``"voter"`` (the utilities the voter acts on)."""
-    replay: bool = False
-    """Replay every strategic change with that voter sincere at that turn (one more election
-    per change)."""
 
 
 @dataclass
@@ -125,19 +56,19 @@ class Trial:
     replays_hurt: int | None = None
     """Strategic changes whose voter prefers her sincere replay's winner."""
     outcomes: dict[str, Any] = field(default_factory=dict)
-    """:func:`welfare.compare` of the truthful and final winners."""
+    """:func:`metrics.compare` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
 
 
 # -------------------------------------------------------------------- stopping
 
 
-def _stopping(st: Settings) -> tuple[int, election.Stop]:
+def _stopping(st: Settings) -> tuple[int, campaign.Stop]:
     """Round cap and stop test for ``st.stopping``."""
     if st.stopping == "paper":
-        return st.max_rounds, election.Quiet(st.quiet_rounds)
+        return st.max_rounds, campaign.Quiet(st.quiet_rounds)
     if st.stopping == "adaptive":
-        return st.adaptive_max_rounds, election.Adaptive(st.patience, st.max_patience, st.burn_in)
+        return st.adaptive_max_rounds, campaign.Adaptive(st.patience, st.max_patience, st.burn_in)
     raise ValueError(f"unknown stopping rule {st.stopping!r}")
 
 
@@ -178,14 +109,14 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
         U = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
         return _Electorate(U, sp.distances, sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(welfare.borda_utilities(profile), profiles.rank_distances(profile))
+    return _Electorate(metrics.borda_utilities(profile), profiles.rank_distances(profile))
 
 
 def _utilities(st: Settings, voters: _Electorate) -> np.ndarray:
     """The T&L voter keeps the paper's utilities; ours has ``1 - delta**gamma``."""
     if st.voter == "tl":
         return voters.paper_utilities
-    return welfare.utilities(voters.distances, st.gamma)
+    return metrics.utilities(voters.distances, st.gamma)
 
 
 def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndarray:
@@ -193,7 +124,7 @@ def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndar
     if kind == "paper":
         return voters.paper_utilities
     if kind == "borda":
-        return welfare.borda_utilities(profiles.from_utilities(voters.paper_utilities))
+        return metrics.borda_utilities(profiles.from_utilities(voters.paper_utilities))
     if kind == "voter":
         return U
     raise ValueError(f"unknown outcome utility {kind!r}")
@@ -216,7 +147,7 @@ def _paper_metrics(
     tie_rng: np.random.Generator | None,
 ) -> dict[str, Any]:
     """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
-    w_opt = int(np.argmax(welfare.social_welfare(U)))
+    w_opt = int(np.argmax(metrics.social_welfare(U)))
     start = np.bincount(truthful, minlength=classes.size)
     w_truth = classes.winner(start, tie_rng)
     final = np.bincount(ballots, minlength=classes.size)
@@ -224,8 +155,8 @@ def _paper_metrics(
     srt = np.sort(classes.scores(final))[::-1]
     return {
         "frac_strategic": float((ballots != truthful).mean()),
-        "poh": welfare.price_of_honesty(U, w_truth, w_game),
-        "pos": welfare.price_of_stability(U, w_game),
+        "poh": metrics.price_of_honesty(U, w_truth, w_game),
+        "pos": metrics.price_of_stability(U, w_game),
         "sf_ratio": float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
         "winner_truthful": w_truth,
         "winner_final": w_game,
@@ -246,7 +177,7 @@ def _vote_function(
     truthful: np.ndarray,
     classes: rules.BallotClasses,
     rng: np.random.Generator,
-) -> election.Vote:
+) -> campaign.Vote:
     """The voter of ``st``, as ``run_election`` calls it."""
     if st.voter == "tl":
         if st.rule != "plurality":
@@ -298,12 +229,12 @@ class _Setup:
     welfare_U: np.ndarray
 
 
-def _sincere_at(vote: election.Vote, who: int, turn: int, ballot: int) -> election.Vote:
+def _sincere_at(vote: campaign.Vote, who: int, turn: int, ballot: int) -> campaign.Vote:
     """``vote``, except that voter ``who`` casts ``ballot`` at her ``turn``-th turn (1-based).
     She is still asked, so the voter's own random draws stay as in the actual election."""
     turns = 0
 
-    def forced(i: int, seen: election.Ballots, own: int) -> int:
+    def forced(i: int, seen: campaign.Ballots, own: int) -> int:
         nonlocal turns
         b = vote(i, seen, own)
         if i != who:
@@ -316,7 +247,7 @@ def _sincere_at(vote: election.Vote, who: int, turn: int, ballot: int) -> electi
 
 def _play(
     setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
-) -> tuple[election.Election, dict[str, Any]]:
+) -> tuple[campaign.Election, dict[str, Any]]:
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
@@ -325,7 +256,7 @@ def _play(
         who, turn = sincere
         vote = _sincere_at(vote, who, turn, int(truthful[who]))
     max_rounds, stop = _stopping(st)
-    run = election.run_election(
+    run = campaign.run_election(
         setup.W,
         truthful,
         vote,
@@ -340,7 +271,7 @@ def _play(
 
 
 def _replays(
-    setup: _Setup, start: np.random.Generator, run: election.Election, winner: int
+    setup: _Setup, start: np.random.Generator, run: campaign.Election, winner: int
 ) -> tuple[int, int]:
     """``(helped, hurt)``: replay every strategic change of ``run`` from the same random state
     ``start``, with that voter sincere at that turn, and compare her utility of the winners."""
@@ -372,11 +303,11 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     setup = _Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None
-    run, metrics = _play(setup, rng)
-    outcomes = welfare.compare(
+    run, measured = _play(setup, rng)
+    outcomes = metrics.compare(
         welfare_U,
-        metrics["winner_truthful"],
-        metrics["winner_final"],
+        measured["winner_truthful"],
+        measured["winner_final"],
     )
     res = Trial(
         updates=run.updates,
@@ -385,7 +316,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         last_change=run.last_change,
         converged=run.converged,
         outcomes=outcomes,
-        **metrics,
+        **measured,
     )
     if start is not None:
         res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
@@ -400,55 +331,3 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
             "history": run.history,
         }
     return res
-
-
-# ------------------------------------------------------------------ many trials
-
-
-def _seed(label: str, rep: int) -> np.random.Generator:
-    h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
-    return np.random.default_rng(np.random.SeedSequence([h, rep]))
-
-
-def _work(job: tuple[str, Settings, int]) -> dict[str, Any]:
-    label, st, rep = job
-    r = run_trial(st, _seed(label, rep))
-    fields = {k: v for k, v in r.__dict__.items() if k not in ("outcomes", "extra")}
-    return {"label": label, "rep": rep, **asdict(st), **fields, **r.outcomes}
-
-
-def run_cells(
-    cells: list[tuple[str, Settings]],
-    reps: int,
-    workers: int = 1,
-    checkpoint: str | Path | None = None,
-    progress: bool = False,
-) -> list[dict[str, Any]]:
-    """Run ``reps`` trials of every ``(label, Settings)`` cell; one dict per trial.
-
-    Seeds depend only on (label, repetition), so results do not depend on ``workers``. With a
-    ``checkpoint`` file every finished trial is saved there, and trials already in it are read
-    back instead of rerun, so an interrupted batch resumes with the same numbers. ``progress``
-    prints the number of trials done and an estimate of the time left.
-    """
-    jobs = [(lab, st, r) for lab, st in cells for r in range(reps)]
-    keys = [batch.job_key(lab, asdict(st), r) for lab, st, r in jobs]
-    saved = batch.Checkpoint(checkpoint) if checkpoint is not None else None
-    rows: dict[str, dict[str, Any]] = dict(saved.done) if saved else {}
-    todo = [(k, job) for k, job in zip(keys, jobs, strict=True) if k not in rows]
-    bar = batch.Progress(len(todo)) if progress and todo else None
-
-    def finish(key: str, row: dict[str, Any]) -> None:
-        rows[key] = saved.add(key, row) if saved else row
-        if bar:
-            bar.step()
-
-    if workers <= 1:
-        for key, job in todo:
-            finish(key, _work(job))
-    else:
-        with ProcessPoolExecutor(workers) as pool:
-            futures = {pool.submit(_work, job): key for key, job in todo}
-            for future in as_completed(futures):
-                finish(futures[future], future.result())
-    return [rows[k] for k in keys]

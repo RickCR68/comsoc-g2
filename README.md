@@ -40,7 +40,7 @@ Prefix commands with `uv run`, or point your editor at `.venv/bin/python` (`.ven
 ```python
 import numpy as np
 
-from wnv import graphs, tsang, weights
+from wnv import graphs, trial, weights
 
 G = graphs.make_graph("ws", 100, 8, rng=1)  # 100 voters, mean degree 8
 W = weights.make_weights("beta", G, rng=1, mean=0.3, concentration=2)  # W[i, j] = P(i sees j)
@@ -51,9 +51,9 @@ P = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12
 W = weights.make_weights("beta", P, rng=1, mean=0.3)
 
 # One election of the paper's model on such a weighted graph
-st = tsang.Settings(weighting="beta", weight_params={"mean": 0.3}, stopping="adaptive")
-trial = tsang.run_trial(st, np.random.default_rng(0))
-print(trial.frac_strategic, trial.outcomes["final_regret"])
+st = trial.Settings(weighting="beta", weight_params={"mean": 0.3}, stopping="adaptive")
+result = trial.run_trial(st, np.random.default_rng(0))
+print(result.frac_strategic, result.outcomes["final_regret"])
 ```
 
 ## Notebooks

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from wnv import election
+from wnv import campaign
 
 W = np.array([[0, 1, 0], [0, 0, 0.5], [1, 1, 0]], dtype=float)
 
@@ -20,7 +20,7 @@ class TestRunElection:
             seen_by.setdefault(i, []).append(seen.copy())
             return own
 
-        election.run_election(
+        campaign.run_election(
             W, np.array([0, 1, 2]), vote, np.random.default_rng(0), max_rounds=20, stop=never_stop
         )
         assert all(len(s) == 1 for s in seen_by[0]) and all(len(s) == 2 for s in seen_by[2])
@@ -32,7 +32,7 @@ class TestRunElection:
         def copy_first_neighbour(i, seen, own):
             return int(seen[0]) if seen[0] >= 0 else own
 
-        run = election.run_election(
+        run = campaign.run_election(
             W,
             np.array([0, 1, 2]),
             copy_first_neighbour,
@@ -47,7 +47,7 @@ class TestRunElection:
 
     def test_rejects_an_unknown_update(self):
         with pytest.raises(ValueError, match="update"):
-            election.run_election(
+            campaign.run_election(
                 W,
                 np.zeros(3, int),
                 lambda i, s, o: o,
@@ -62,7 +62,7 @@ class TestRunElection:
             def copy(i, seen, own):
                 return int(seen[0]) if seen[0] >= 0 else own
 
-            run = election.run_election(
+            run = campaign.run_election(
                 W,
                 np.array([0, 1, 2]),
                 copy,
@@ -84,7 +84,7 @@ class TestRunElection:
                 turns.append(i)
                 return own
 
-            election.run_election(
+            campaign.run_election(
                 W,
                 np.zeros(3, int),
                 vote,
@@ -98,16 +98,16 @@ class TestRunElection:
 
 class TestElection:
     def test_derives_changes_strategic_changes_and_the_last_change_from_the_history(self):
-        run = election.Election(
+        run = campaign.Election(
             np.array([[0, 1, 2], [1, 1, 2], [0, 1, 0], [0, 1, 0]]), converged=True
         )
         assert run.changed.tolist() == [[True, False, False], [True, False, True], [False] * 3]
         # voter 0 moves away and back: only the first change is strategic
         assert (run.updates, run.strategic_changes, run.last_change) == (3, 2, 2)
-        assert election.Election(np.array([[0, 1, 2], [0, 1, 2]]), converged=True).last_change == 0
+        assert campaign.Election(np.array([[0, 1, 2], [0, 1, 2]]), converged=True).last_change == 0
 
 
 class TestQuiet:
     def test_stops_after_enough_rounds_in_a_row_without_change(self):
-        stop = election.Quiet(2)
+        stop = campaign.Quiet(2)
         assert [stop(c, t) for t, c in enumerate([0, 3, 0, 1, 0, 0], 1)] == [False] * 5 + [True]
