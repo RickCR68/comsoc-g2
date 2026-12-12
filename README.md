@@ -40,7 +40,8 @@ Prefix commands with `uv run`, or point your editor at `.venv/bin/python` (`.ven
 ```python
 import numpy as np
 
-from wnv import graphs, trial, weights
+from wnv import trial
+from wnv.scenario import graphs, weights
 
 network = graphs.make_graph("ws", 100, 8, rng=1)  # 100 voters, mean out-degree 8
 # observation_weights[i, j]: the chance that voter i sees voter j's ballot in a round
@@ -62,7 +63,8 @@ print(r.frac_strategic, r.winner_measures["final_regret"])
 ```python
 import pandas as pd
 
-from wnv import batch, trial
+from wnv import trial
+from wnv.study import batch
 
 if __name__ == "__main__":
     cells = [(rule, trial.baseline(rule=rule)) for rule in ["plurality", "borda"]]
@@ -109,7 +111,7 @@ The package `src/wnv/` has four folders, each importing only from the ones above
 - `trial/`: one trial: `settings`, `run`, `metrics`;
 - `study/`: many trials: `batch`, `summary`, `sensitivity`.
 
-`types.py` holds the array types they share; `trial.Settings`, `trial.baseline` and `trial.run_trial` are the public path.
+`types.py` holds the array types they share; `trial.Settings`, `trial.baseline`, `trial.OPTIONS` and `trial.run_trial` are the public path.
 
 ## Glossary
 

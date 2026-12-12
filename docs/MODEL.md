@@ -1,6 +1,6 @@
 # Modelling choices
 
-Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`), not a fixed decision.
+Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`); the others are listed as `(fixed)`.
 Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_trial.py` checks this against the team's verified port).
 "Draft" is our draft paper; "ours" is a choice or finding of this project.
 `trial.Settings()` is the T&L paper's setup; `trial.baseline()` ours (100 voters, small-world graph with 600 links, weights 0.5, our sampled voter reusing its scenarios per view, random order, 50 quiet rounds within 1000), and both take changes to any field.
@@ -23,7 +23,7 @@ This file describes the current code; it changes in the same pull request as the
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
 | `topology` | `tl_er`, `tl_her`, `tl_ba`, `tl_hba`, `ws`, `sbm`, `regular` | `tl_er` | factor | T&L | An arc i → j means i observes j; undirected shapes have both arcs. |
-| `mean_out_degree`, `topology_params` | mean out-degree (voters each voter observes); exact generator parameters | 8, none | factor | T&L | Without `topology_params` the generator derives them from `degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
+| `mean_out_degree`, `topology_params` | mean out-degree (voters each voter observes); exact generator parameters | 8, none | factor | T&L | Without `topology_params` the generator derives them from `mean_out_degree` (ER: pr = 8/168, not the paper's 0.045); `graphs.PAPER_PARAMS` has the paper's exact values. |
 | connectivity | (fixed) | general shapes: redrawn until connected; `tl_*`: drawn once | fixed | T&L thesis, D code | The general shapes have all n voters in one component (thesis §2.5.1); the `tl_*` graphs are drawn once, as in the D code, so they may be disconnected. |
 | `weighting`, `weighting_params` | `constant`, `beta`, `attention`, `homophily` | `constant`, p = 1 | factor | T&L (w = 1) | `W[i, j]` = chance i sees j's ballot in a round: the core extension. `beta`, `attention` and `homophily` take a `mean`, so schemes compare at the same average weight (Justus's experiment 4); `attention` gives each voter `1 / out-degree` on her arcs (a fixed attention budget, as in Kempe et al. 2003's weighted cascade), rescaled to that mean by `weights.calibrate_mean`. Voters with few neighbours are capped at 1, so their budget is smaller: at mean 0.5 none on WS or BA and 11% on the paper's ER (n = 100); at mean 0.75, 2% on WS, 26% on ER and 62% on BA, where the scheme no longer means an equal budget. `homophily` gives arc i → j the similarity of their true rankings (1 − Kendall tau distance / (m(m−1)/2)) to the power `strength`, rescaled to the mean: similar voters observe each other more (the weights' counterpart of the paper's homophilic graphs). |
 | `symmetric` (in `weighting_params` of `beta`) | `True`, `False` | `True` | fixed | ours | Reciprocal arcs share one draw; `False` draws each direction on its own. Team decision (30 Nov): measure both. It matters only with reciprocal links and unequal weights (WS, BA); the paper's ER has few reciprocal arcs. Open. |
@@ -42,7 +42,7 @@ This file describes the current code; it changes in the same pull request as the
 
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
-| `voter_type` | `tl`, `sampled`, `exact` | `tl` | factor | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` enumerates every split of the unseen voters: plurality and veto only (Borda and Copeland allow at most 6 unseen voters), and slow beyond about 60 voters (the draft setup at n = 100: 42 s per trial, against 0.7 s sampled). Without sampling noise it is the yardstick for `samples` and `resample`: in a first look it converged in fewer rounds, with fewer strategic voters. |
+| `voter_type` | `tl`, `sampled`, `exact` | `tl` | factor | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` enumerates every split of the unseen voters: plurality and veto only (Borda and Copeland allow at most 6 unseen voters), and slow beyond about 60 voters (the draft setup at n = 100: 42 s per trial, against 0.7 s sampled). Without sampling noise it is the yardstick for `scenario_count` and `resample`: in a first look it converged in fewer rounds, with fewer strategic voters. |
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | fixed | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
 | `weighs_near_ties` | `True`, `False` | `True` | fixed | T&L thesis, D code | The `tl` voter also weighs near ties (a candidate one vote short), by the thesis's formula for the election's `tie_break` (§5.1.2); `False` weighs ties only, the D code's default (`--ties=none`). The D code's own lexicographic and probabilistic modes differ from the thesis in their index conventions and are not modelled: the reference port found the same numbers within noise for all of them, and its Table 1 uses the thesis's formulas, as notebook 01 does. |
 | `counts_own_ballot` | `True`, `False` | `True` | fixed | T&L, draft | Count her own ballot in her poll. For our voter her ballot then shapes both her prediction of the unseen voters and the tally, which made veto runs cycle. Open for our experiments. |
@@ -85,7 +85,7 @@ This file describes the current code; it changes in the same pull request as the
 - `poll_smoothing`: T&L's value, or a factor next to the weights, since it sets how much the voters' prior counts against what they observe (#19).
 - `utility_exponent` for the experiments: the default follows each culture (2 spatial, 1 ordinal); earlier draft-setup runs used 1 − d on the spatial culture (#20).
 - `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
-- Our voter's utility: without `utility_exponent`, spatial voters act on −d² (the draft's γ = 2), no longer 1 − d (γ = 1, the old default, so `draft()` runs changed); findings in #20.
+- Our voter's utility: without `utility_exponent`, spatial voters act on −d² (the draft's γ = 2), no longer 1 − d (γ = 1, the old default, so runs of the old `draft()` setup changed); findings in #20.
 - Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22).
 - Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).

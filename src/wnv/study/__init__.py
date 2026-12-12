@@ -1,1 +1,1 @@
-"""Many trials: batches of cells and sensitivity studies."""
+"""Many trials: batches of cells, their summaries and sensitivity studies."""

@@ -13,6 +13,40 @@ import numpy.typing as npt
 from scipy.special import bdtr, gammaln
 
 
+def tie_matrices(
+    n_others: int, vote_shares: npt.ArrayLike, weighs_near_ties: bool = True
+) -> tuple[np.ndarray, np.ndarray]:
+    """Exact tie and near-tie probabilities for the `n_others` other voters, who vote by `vote_shares`.
+
+    - `tie_probs[i, j]`: `i` and `j` tie for first, everyone else strictly below (symmetric);
+    - `near_tie_probs[u, w]`: underdog `u` is one vote behind the unique leader `w`.
+    """
+    vote_shares = np.asarray(vote_shares, float)
+    m = len(vote_shares)
+    tie_probs, near_tie_probs = np.zeros((m, m)), np.zeros((m, m))
+    for i in range(m):
+        for j in range(m):
+            if i == j:
+                continue
+            if i < j:
+                tie_probs[i, j] = tie_probs[j, i] = _pair_sum(n_others, vote_shares, i, j, 0)
+            if weighs_near_ties:
+                near_tie_probs[i, j] = _pair_sum(n_others, vote_shares, i, j, 1)
+    return tie_probs, near_tie_probs
+
+
+@cache
+def poll_ties(
+    n_others: int,
+    counts: tuple[int, ...],
+    poll_smoothing: float = 1.0,
+    weighs_near_ties: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Tie matrices for a poll with these counts (memoised: the same polls recur constantly)."""
+    smoothed_counts = np.asarray(counts, float) + poll_smoothing
+    return tie_matrices(n_others, smoothed_counts / smoothed_counts.sum(), weighs_near_ties)
+
+
 def _p_all_at_most(r: int, cap: int, q: np.ndarray) -> float:
     """P(each count of a multinomial(r, q) is <= cap), q summing to 1 (small DP).
 
@@ -100,37 +134,3 @@ def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) 
             below = np.where(lo < 0, 0.0, bdtr(np.maximum(lo, 0), rv, q0))
             inner = np.clip(bdtr(np.minimum(rv, cv), rv, q0) - below, 0.0, 1.0)
     return float(np.sum(np.exp(lp) * inner))
-
-
-def tie_matrices(
-    n_others: int, vote_shares: npt.ArrayLike, weighs_near_ties: bool = True
-) -> tuple[np.ndarray, np.ndarray]:
-    """Exact tie and near-tie probabilities for the `n_others` other voters, who vote by `vote_shares`.
-
-    - `tie_probs[i, j]`: `i` and `j` tie for first, everyone else strictly below (symmetric);
-    - `near_tie_probs[u, w]`: underdog `u` is one vote behind the unique leader `w`.
-    """
-    vote_shares = np.asarray(vote_shares, float)
-    m = len(vote_shares)
-    tie_probs, near_tie_probs = np.zeros((m, m)), np.zeros((m, m))
-    for i in range(m):
-        for j in range(m):
-            if i == j:
-                continue
-            if i < j:
-                tie_probs[i, j] = tie_probs[j, i] = _pair_sum(n_others, vote_shares, i, j, 0)
-            if weighs_near_ties:
-                near_tie_probs[i, j] = _pair_sum(n_others, vote_shares, i, j, 1)
-    return tie_probs, near_tie_probs
-
-
-@cache
-def poll_ties(
-    n_others: int,
-    counts: tuple[int, ...],
-    poll_smoothing: float = 1.0,
-    weighs_near_ties: bool = True,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Tie matrices for a poll with these counts (memoised: the same polls recur constantly)."""
-    smoothed_counts = np.asarray(counts, float) + poll_smoothing
-    return tie_matrices(n_others, smoothed_counts / smoothed_counts.sum(), weighs_near_ties)

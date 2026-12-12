@@ -1,7 +1,7 @@
 """wnv.trial must reproduce the draft's verified port of Tsang's D code exactly.
 
-``tests/data/tl_repro_reference.json`` was produced by ``CLS-comsoc-draft/tl_repro``
-(``tlrepro.model.run_trial``, n = 60) with ``np.random.default_rng(seed)``. That port matches
+`tests/data/tl_repro_reference.json` was produced by `CLS-comsoc-draft/tl_repro`
+(`tlrepro.model.run_trial`, n = 60) with `np.random.default_rng(seed)`. That port matches
 the paper's Table 1, so equality here carries the replication over to wnv.
 """
 

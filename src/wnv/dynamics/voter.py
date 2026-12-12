@@ -8,7 +8,7 @@ Every voter takes the same three steps:
 Two voters, which differ only in how they score:
     - `tl_vote`: Tsang & Larson's voter, scoring candidates by prospective ratings (plurality only);
     - `best_response`: ours, scoring ballot classes by the expected utility of the winner;
-        - `sampled` or `exact` gives the splits of the voters she has not seen.
+        - `sampled` or `exact` gives the splits of the voters she has not seen;
     - both take the settings they share as one `VoterSettings`.
 
 Terms:

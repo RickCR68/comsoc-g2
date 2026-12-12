@@ -160,12 +160,11 @@ def variance_split(runs: pd.DataFrame, outputs: list[str]) -> pd.DataFrame:
 
 def main(argv: list[str] | None = None) -> None:
     """Command line: run a study and save its results."""
-    # what the command line accepts (argparse's usual names: `parser`, then `args`)
     parser = argparse.ArgumentParser(description="Run a Sobol' sensitivity study.")
     parser.add_argument("config")
     parser.add_argument("--workers", type=int, default=4)  # processes; up to the physical cores
     parser.add_argument("--out", default="results")
-    args = parser.parse_args(argv)  # the options given on the command line
+    args = parser.parse_args(argv)
     study = Study.from_toml(args.config)
     results_dir, raw_dir = Path(args.out) / "sa", Path(args.out) / "raw" / "sa"
     results_dir.mkdir(parents=True, exist_ok=True)

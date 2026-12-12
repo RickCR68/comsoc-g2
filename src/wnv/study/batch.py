@@ -29,12 +29,6 @@ def job_key(label: str, settings: dict[str, Any], rep: int) -> str:
     return hashlib.sha256(cell.encode()).hexdigest()[:16]
 
 
-def _plain(x: Any) -> Any:
-    if isinstance(x, np.generic):
-        return x.item()
-    raise TypeError(f"cannot store {type(x).__name__} in a checkpoint")
-
-
 class Checkpoint:
     """Finished trials of one experiment, kept in a JSON Lines file."""
 
@@ -82,24 +76,6 @@ class Progress:
             self.stream.flush()
 
 
-def _clock(seconds: float) -> str:
-    m, s = divmod(round(seconds), 60)
-    h, m = divmod(m, 60)
-    return f"{h}:{m:02d}:{s:02d}"
-
-
-def _seed(label: str, rep: int) -> np.random.Generator:
-    h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
-    return np.random.default_rng(np.random.SeedSequence([h, rep]))
-
-
-def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
-    label, trial_settings, rep = job
-    r = trial.run_trial(trial_settings, _seed(label, rep))
-    fields = {k: v for k, v in r.__dict__.items() if k not in ("winner_measures", "extra")}
-    return {"label": label, "rep": rep, **asdict(trial_settings), **fields, **r.winner_measures}
-
-
 def run_cells(
     cells: list[tuple[str, trial.Settings]],
     reps: int,
@@ -128,3 +104,27 @@ def run_cells(
             if progress_line:
                 progress_line.step()
     return [rows[k] for k in keys]
+
+
+def _plain(x: Any) -> Any:
+    if isinstance(x, np.generic):
+        return x.item()
+    raise TypeError(f"cannot store {type(x).__name__} in a checkpoint")
+
+
+def _clock(seconds: float) -> str:
+    m, s = divmod(round(seconds), 60)
+    h, m = divmod(m, 60)
+    return f"{h}:{m:02d}:{s:02d}"
+
+
+def _seed(label: str, rep: int) -> np.random.Generator:
+    h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
+    return np.random.default_rng(np.random.SeedSequence([h, rep]))
+
+
+def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
+    label, trial_settings, rep = job
+    r = trial.run_trial(trial_settings, _seed(label, rep))
+    fields = {k: v for k, v in r.__dict__.items() if k not in ("winner_measures", "extra")}
+    return {"label": label, "rep": rep, **asdict(trial_settings), **fields, **r.winner_measures}
