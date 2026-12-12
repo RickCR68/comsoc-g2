@@ -15,10 +15,18 @@ class TestRegret:
     def test_is_the_average_voters_loss(self):
         assert metrics.regret(UTILITIES, 0) == pytest.approx((2.5 - 1.5) / 3)
 
+    def test_averages_over_the_voters_not_the_alternatives(self):
+        two_voters = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])  # welfare [1, 1, 0]
+        assert metrics.regret(two_voters, 2) == 0.5
+
 
 class TestVoterRegrets:
     def test_give_each_voters_loss(self):
         assert metrics.voter_regrets(UTILITIES, 0).tolist() == [0.0, 1.0, 0.5]
+
+    def test_measure_each_voter_against_her_own_favourite(self):
+        favourites_apart = np.array([[0.5, 0.0], [1.0, 0.25]])
+        assert metrics.voter_regrets(favourites_apart, 1).tolist() == [0.5, 0.75]
 
 
 # the paper's negative utilities: SW = [-14, -5]
@@ -26,13 +34,16 @@ D = -np.array([[1.0, 4.0], [9.0, 1.0], [4.0, 0.0]])
 
 
 class TestWelfareRatio:
-    def test_is_how_many_times_better_the_first_is_for_either_sign(self):
-        assert metrics.welfare_ratio(-1.0, -2.0) == 2.0
-        assert metrics.welfare_ratio(2.0, 1.0) == 2.0
+    @pytest.mark.parametrize("better, worse", [(-1.0, -2.0), (2.0, 1.0), (0.5, 0.25)])
+    def test_is_how_many_times_better_the_first_is_for_either_sign(self, better, worse):
+        assert metrics.welfare_ratio(better, worse) == 2.0
 
-    def test_is_nan_when_the_signs_differ_or_one_is_zero(self):
-        assert np.isnan(metrics.welfare_ratio(1.0, -1.0))
-        assert np.isnan(metrics.welfare_ratio(0.0, -1.0))
+    @pytest.mark.parametrize(
+        "better, worse",
+        [(1.0, -1.0), (-1.0, 0.5), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0), (1.0, 0.0)],
+    )
+    def test_is_nan_when_the_signs_differ_or_one_is_zero(self, better, worse):
+        assert np.isnan(metrics.welfare_ratio(better, worse))
 
 
 class TestPriceOfHonesty:
@@ -85,24 +96,47 @@ class TestMajorityMatrix:
 
 
 class TestWinnerMeasures:
-    # truthful winner 0, final winner 1 (the Condorcet and optimal winner)
-    C = metrics.winner_measures(UTILITIES, 0, 1)
+    @pytest.fixture
+    def measures(self):
+        # truthful winner 0, final winner 1 (the Condorcet and optimal winner)
+        return metrics.winner_measures(UTILITIES, 0, 1)
 
-    def test_says_whether_a_condorcet_winner_exists(self):
-        assert self.C["cw_exists"] and self.C["weak_cw_exists"]
+    def test_says_whether_a_condorcet_winner_exists(self, measures):
+        assert measures["cw_exists"] and measures["weak_cw_exists"]
 
-    def test_says_which_winner_is_the_condorcet_winner(self):
-        assert not self.C["truthful_is_cw"] and self.C["final_is_cw"] and self.C["final_is_weak_cw"]
+    def test_says_which_winner_is_the_condorcet_winner(self, measures):
+        assert (
+            not measures["truthful_is_cw"]
+            and measures["final_is_cw"]
+            and measures["final_is_weak_cw"]
+        )
 
-    def test_gives_each_winners_regret(self):
-        assert self.C["final_regret"] == 0.0 and self.C["truthful_worst_voter_regret"] == 1.0
+    def test_gives_each_winners_regret(self, measures):
+        assert measures["final_regret"] == 0.0 and measures["truthful_worst_voter_regret"] == 1.0
 
-    def test_gives_the_shares_better_and_worse_off_and_the_largest_loss(self):
-        assert (self.C["share_worse"], self.C["share_better"], self.C["max_loss"]) == (
+    def test_gives_the_shares_better_and_worse_off_and_the_largest_loss(self, measures):
+        assert (measures["share_worse"], measures["share_better"], measures["max_loss"]) == (
             1 / 3,
             2 / 3,
             0.5,
         )
+
+    class TestOtherElections:
+        # 0 beats both others; voter 2 likes 1 and 2 equally
+        ZERO_WINS = np.array([[1.0, 0.5, 0.0], [1.0, 0.0, 0.5], [0.0, 1.0, 1.0]])
+
+        def test_find_a_condorcet_winner_whichever_alternative_it_is(self):
+            measures = metrics.winner_measures(self.ZERO_WINS, 0, 1)
+            assert measures["cw_exists"] and measures["weak_cw_exists"]
+            assert measures["truthful_is_cw"] and measures["truthful_is_weak_cw"]
+
+        def test_find_no_condorcet_winner_of_either_kind_in_a_cycle(self):
+            measures = metrics.winner_measures(CYCLE, 0, 1)
+            assert not measures["cw_exists"] and not measures["weak_cw_exists"]
+
+        def test_count_a_voter_who_likes_both_winners_equally_as_neither_better_nor_worse_off(self):
+            measures = metrics.winner_measures(self.ZERO_WINS, 1, 2)
+            assert (measures["share_worse"], measures["share_better"]) == (1 / 3, 1 / 3)
 
 
 class TestMargin:
@@ -111,8 +145,11 @@ class TestMargin:
 
 
 class TestSfRatio:
-    def test_is_third_over_second(self):
-        assert metrics.sf_ratio([5, 2, 1]) == 0.5
+    @pytest.mark.parametrize(
+        "scores, ratio", [([5, 2, 1], 0.5), ([5, 2, 0], 0.0), ([5, 1, 1], 1.0)]
+    )
+    def test_is_third_over_second(self, scores, ratio):
+        assert metrics.sf_ratio(scores) == ratio
 
     def test_is_nan_without_a_third_or_a_supported_second(self):
         assert np.isnan(metrics.sf_ratio([5, 2]))
@@ -126,41 +163,39 @@ class TestEffectiveCandidates:
 
 
 class TestCampaignMeasures:
-    # plurality on UTILITIES: truthful 0, 0, 1 elects 0; voter 1 moves to 1, which elects 1
-    MEASURES = metrics.campaign_measures(
-        UTILITIES,
-        truthful=[0, 0, 1],
-        ballots=[0, 1, 1],
-        scores_truthful=[2, 1, 0],
-        scores_final=[1, 2, 0],
-        winner_truthful=0,
-        winner_final=1,
-    )
-
-    def test_gives_the_truthful_final_and_optimal_winners(self):
-        assert (
-            self.MEASURES.winner_truthful,
-            self.MEASURES.winner_final,
-            self.MEASURES.winner_optimal,
-        ) == (0, 1, 1)
-
-    def test_gives_the_share_of_voters_strategic(self):
-        assert self.MEASURES.frac_strategic == pytest.approx(1 / 3)
-
-    def test_gives_the_prices_of_honesty_and_stability(self):
-        assert (self.MEASURES.poh, self.MEASURES.pos) == (2.5 / 1.5, 1.0)
-
-    def test_gives_the_effective_number_of_candidates(self):
-        # scores 2, 1, 0 before and 1, 2, 0 after: shares 2/3 and 1/3 both times
-        assert (
-            self.MEASURES.effective_truthful
-            == self.MEASURES.effective_final
-            == pytest.approx(9 / 5)
+    @pytest.fixture
+    def measures(self):
+        # plurality on UTILITIES: truthful 0, 0, 1 elects 0; voter 1 moves to 1, which elects 1
+        return metrics.campaign_measures(
+            UTILITIES,
+            truthful=[0, 0, 1],
+            ballots=[0, 1, 1],
+            scores_truthful=[2, 1, 0],
+            scores_final=[1, 2, 0],
+            winner_truthful=0,
+            winner_final=1,
         )
 
-    def test_gives_the_margins_and_the_sf_ratio(self):
+    def test_gives_the_truthful_final_and_optimal_winners(self, measures):
         assert (
-            self.MEASURES.margin_truthful,
-            self.MEASURES.margin_final,
-            self.MEASURES.sf_ratio,
+            measures.winner_truthful,
+            measures.winner_final,
+            measures.winner_optimal,
+        ) == (0, 1, 1)
+
+    def test_gives_the_share_of_voters_strategic(self, measures):
+        assert measures.frac_strategic == pytest.approx(1 / 3)
+
+    def test_gives_the_prices_of_honesty_and_stability(self, measures):
+        assert (measures.poh, measures.pos) == (2.5 / 1.5, 1.0)
+
+    def test_gives_the_effective_number_of_candidates(self, measures):
+        # scores 2, 1, 0 before and 1, 2, 0 after: shares 2/3 and 1/3 both times
+        assert measures.effective_truthful == measures.effective_final == pytest.approx(9 / 5)
+
+    def test_gives_the_margins_and_the_sf_ratio(self, measures):
+        assert (
+            measures.margin_truthful,
+            measures.margin_final,
+            measures.sf_ratio,
         ) == (1.0, 1.0, 0.0)

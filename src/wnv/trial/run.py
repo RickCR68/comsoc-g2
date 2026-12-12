@@ -173,9 +173,9 @@ def electorate(
     - their utilities, shaped by `utility_exponent`: by default the paper's `-d**2`, or normalised Borda for other cultures;
     - the spatial positions (spatial culture only).
     """
+    exponent = trial_settings.utility_exponent
     if trial_settings.culture == "tl_spatial":
         sp = profiles.tl_spatial(trial_settings.n, trial_settings.m, rng)
-        exponent = trial_settings.utility_exponent
         return sp.utilities(2.0 if exponent is None else exponent), sp
     rankings = profiles.make_profile(
         trial_settings.culture,
@@ -184,7 +184,6 @@ def electorate(
         rng,
         **trial_settings.culture_params,
     )
-    exponent = trial_settings.utility_exponent
     return profiles.rank_utilities(rankings, 1.0 if exponent is None else exponent), None
 
 

@@ -134,9 +134,12 @@ class TestBestResponse:
             )
 
     class TestRounding:
-        def test_keeps_her_ballot_on_a_tie_lost_to_rounding(self):
-            # ballots 0 and 1 both give 2/3, but 0 comes out one rounding step higher
-            assert vote([1, 2], own_ballot=1, n=4, counts_own_ballot=False) == 1
+        @pytest.mark.parametrize("scale", [1, 1e6], ids=["range 1", "range 10^6"])
+        def test_keeps_her_ballot_on_a_tie_lost_to_rounding(self, scale):
+            # ballots 0 and 1 both give 2/3, but 0 comes out one rounding step higher; the
+            # tolerance grows with her utility range
+            own_utilities = OWN_UTILITIES * scale
+            assert vote([1, 2], 1, n=4, counts_own_ballot=False, own_utilities=own_utilities) == 1
 
         def test_does_not_make_a_tied_ballot_better(self):
             # ballots 0 and 1 both elect her favourite with probability exactly 3/10, but in
@@ -185,13 +188,13 @@ class TestTlVote:
         "tie_break, weighs_near_ties", [("lex", True), ("random", True), ("lex", False)]
     )
 
-    def tl(self, seen_ballots, tie_break, weighs_near_ties):
+    def tl(self, seen_ballots, tie_break="lex", weighs_near_ties=True, n=10, switch_threshold=0.0):
         return voter.tl_vote(
             np.array(seen_ballots),
             0,
             OWN_UTILITIES,
             0,
-            voter_settings=voter.VoterSettings(10, True, 1.0, 0.0, tie_break),
+            voter_settings=voter.VoterSettings(n, True, 1.0, switch_threshold, tie_break),
             weighs_near_ties=weighs_near_ties,
         )
 
@@ -203,6 +206,23 @@ class TestTlVote:
     @TIES
     def test_keeps_her_truthful_vote_when_her_favourite_leads(self, tie_break, weighs_near_ties):
         assert self.tl([0, 0, 0, 0, 2, 2, 2, 1, -1], tie_break, weighs_near_ties) == 0
+
+    def test_under_lex_ties_counts_her_favourite_one_vote_behind_as_a_chance(self):
+        # with 0 one vote behind 1, her vote makes a tie that 0 wins on index: that near tie
+        # keeps her on 0, while ties alone send her to 1
+        seen_ballots = [1, 1, 1, 3, -1, 1, -1, 1, 3]
+        assert self.tl(seen_ballots) == 0 and self.tl(seen_ballots, weighs_near_ties=False) == 1
+
+    def test_expects_the_other_n_minus_1_voters_to_vote_like_her_poll(self):
+        # nine other voters keep her on 0; eleven, in an election of twelve, make her switch
+        seen_ballots = [1, 1, 1, 1, 1, 2, 2, 2, 3]
+        assert self.tl(seen_ballots, n=10) == 0 and self.tl(seen_ballots, n=12) == 1
+
+    def test_under_random_ties_weighs_each_pivot_half(self):
+        # the compromise gains her about 1% of her utility range under random ties
+        seen_ballots = [2, 2, 2, 2, 1, 1, 1, 1, -1]
+        assert self.tl(seen_ballots, "random", switch_threshold=0.009) == 1
+        assert self.tl(seen_ballots, "random", switch_threshold=0.011) == 0
 
 
 class TestScenarios:

@@ -89,6 +89,17 @@ class TestRunCampaign:
         )
         assert run.converged and run.rounds == 5
 
+    def test_stops_after_the_set_number_of_quiet_rounds_when_nobody_ever_changes(self):
+        run = campaign.run_campaign(
+            OBSERVATION_WEIGHTS,
+            np.zeros(3, int),
+            keep_own,
+            np.random.default_rng(0),
+            max_rounds=30,
+            quiet_rounds=2,
+        )
+        assert run.converged and run.rounds == 2
+
     def test_reports_a_run_that_hits_the_round_cap_as_not_converged(self):
         run = campaign.run_campaign(
             OBSERVATION_WEIGHTS,
@@ -98,7 +109,7 @@ class TestRunCampaign:
             max_rounds=3,
             quiet_rounds=NEVER,
         )
-        assert run.rounds == 3 and not run.converged
+        assert run.rounds == 3 and run.converged is False  # a bool: batch rows average it
 
     class TestSimultaneous:
         def test_voters_respond_to_the_start_of_the_round(self):

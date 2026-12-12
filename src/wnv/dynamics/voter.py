@@ -158,20 +158,22 @@ def best_response(
         - among equally good ballots, the one with the lowest `cost`: the fewest swaps from her truthful ranking (the draft).
     """
     n_classes = classes.size
-    counts = poll(seen_ballots, own_ballot, n_classes, voter_settings.counts_own_ballot)
-    observed = poll(seen_ballots, own_ballot, n_classes, counts_own_ballot=False)
+    # her poll is evidence of how the unseen voters vote, and may include her own ballot; the
+    # ballots she has seen are certain in the count, which never holds her own: she is choosing it
+    poll_counts = poll(seen_ballots, own_ballot, n_classes, voter_settings.counts_own_ballot)
+    seen_counts = poll(seen_ballots, own_ballot, n_classes, counts_own_ballot=False)
     kappa = voter_settings.poll_smoothing * len(own_utilities)
-    p = (counts + kappa / n_classes) / (counts.sum() + kappa)
-    unseen = voter_settings.n - 1 - int(observed.sum())
+    p = (poll_counts + kappa / n_classes) / (poll_counts.sum() + kappa)
+    unseen = voter_settings.n - 1 - int(seen_counts.sum())
     if memo is None:
         win_probs = outcome_matrix(
-            observed, p, classes, unseen, voter_settings.tie_break, scenarios
+            seen_counts, p, classes, unseen, voter_settings.tie_break, scenarios
         )
     else:
-        key = (observed.tobytes(), p.tobytes())
+        key = (seen_counts.tobytes(), p.tobytes())
         if key not in memo:
             memo[key] = outcome_matrix(
-                observed, p, classes, unseen, voter_settings.tie_break, scenarios
+                seen_counts, p, classes, unseen, voter_settings.tie_break, scenarios
             )
         win_probs = memo[key]
     span = np.ptp(own_utilities)

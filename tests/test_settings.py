@@ -52,6 +52,9 @@ class TestSettings:
         with pytest.raises(ValueError, match="utility_exponent"):
             settings.Settings(utility_exponent=utility_exponent)
 
+    def test_accepts_a_utility_exponent_below_one(self):
+        assert settings.Settings(utility_exponent=0.5).utility_exponent == 0.5
+
     def test_rejects_the_tl_voter_under_another_rule(self):
         with pytest.raises(ValueError, match="plurality"):
             settings.Settings(rule="borda")
