@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import graphs, profiles, rules, weights
+from .voter import Resample, VoterType  # the field `Settings.voter` hides the module there
 
 
 @dataclass
@@ -31,12 +32,12 @@ class Settings:
     update: str = "sequential"  # or "simultaneous"
     order: str = "index"
     """Sequential turn order: ``"index"`` (the paper) or ``"random"`` (drawn once per run)."""
-    voter: str = "tl"
+    voter: VoterType = "tl"
     """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
     or ``"exact"`` (the fields below up to ``tie_break``)."""
     samples: int = 100
     """Sampled profiles per vote of the sampled voter."""
-    resample: str = "per_turn"
+    resample: Resample = "per_turn"
     """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
     so the same information always gives the same vote (``"per_information"``)."""
     tie_break: rules.TieBreak = "lex"

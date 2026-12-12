@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -162,6 +163,13 @@ def _vote_function(
     """The voter of ``st``, as ``run_election`` calls it."""
     if st.tie_break not in ("lex", "random"):  # both voters know the election's tie-break
         raise ValueError(f"unknown tie_break {st.tie_break!r}")
+    voter_settings = voter.VoterSettings(
+        n=st.n,
+        counts_own_ballot=st.include_self,
+        poll_smoothing=st.smoothing,
+        switch_threshold=st.switch_threshold,
+        tie_break=st.tie_break,
+    )
     if st.voter == "tl":
         if st.rule != "plurality":
             raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
@@ -170,11 +178,7 @@ def _vote_function(
             own,
             U[i],
             int(truthful[i]),
-            n=st.n,
-            include_self=st.include_self,
-            smoothing=st.smoothing,
-            switch_threshold=st.switch_threshold,
-            tie_break=st.tie_break,
+            voter_settings=voter_settings,
             weighs_near_ties=st.weighs_near_ties,
         )
     if st.voter in ("sampled", "exact"):
@@ -182,23 +186,23 @@ def _vote_function(
             raise ValueError(f"unknown resample {st.resample!r}")
         # the sampled voter draws from a child stream: the observation draws stay voter-independent
         scenarios = (
-            voter.exact if st.voter == "exact" else voter.sampled(st.samples, rng.spawn(1)[0])
+            voter.exact
+            if st.voter == "exact"
+            else partial(voter.sampled, scenario_count=st.samples, rng=rng.spawn(1)[0])
         )
-        outcomes = voter.outcomes(classes, st.n, st.tie_break, scenarios)
         # the exact voter's outcomes depend only on the view, so they are always reused
-        if st.voter == "exact" or st.resample == "per_information":
-            outcomes = voter.memoised(outcomes)
+        memo: dict[tuple[bytes, bytes], np.ndarray] | None
+        memo = {} if st.voter == "exact" or st.resample == "per_information" else None
         swaps = classes.swaps(profiles.from_utilities(U))  # her cost of each ballot
         return lambda i, seen, own: voter.best_response(
             seen,
             own,
             U[i],
             classes,
+            voter_settings=voter_settings,
+            scenarios=scenarios,
+            memo=memo,
             cost=swaps[i],
-            include_self=st.include_self,
-            smoothing=st.smoothing,
-            switch_threshold=st.switch_threshold,
-            outcomes=outcomes,
         )
     raise ValueError(f"unknown voter {st.voter!r}")
 
