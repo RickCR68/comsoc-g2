@@ -7,7 +7,7 @@ Everything starts from `utilities`:
 In order:
     - welfare: social welfare, regret, and the paper's prices of honesty and stability;
     - Condorcet: the majority matrix and the (weak) Condorcet winners;
-    - one trial: `winner_measures` (our outcome measures of the two winners), `campaign_measures` (the paper's measures and the draft's margins);
+    - one trial: `winner_measures` (our outcome measures of the two winners), `campaign_measures` (the paper's measures, the draft's margins and the effective number of candidates);
     - many trials: `summarise`.
 """
 
@@ -128,9 +128,20 @@ def sf_ratio(scores: npt.ArrayLike) -> float:
     return float(top[2] / top[1]) if len(top) >= 3 and top[1] > 0 else float("nan")
 
 
+def effective_candidates(scores: npt.ArrayLike) -> float:
+    """Effective number of candidates: `1 / sum(share**2)` over the score shares (Laakso & Taagepera 1979).
+
+    - 1 when one candidate holds every point, m when all score the same;
+    - falls when the field narrows to a few candidates (Duverger), rises when scores even out.
+    """
+    s = np.asarray(scores, dtype=float)
+    share = s / s.sum()
+    return float(1 / (share**2).sum())
+
+
 @dataclass(frozen=True)
 class CampaignMeasures:
-    """How the campaign changed the election: the measures Tsang & Larson report, with the winners and the draft's margins."""
+    """How the campaign changed the election: the measures Tsang & Larson report, with the winners, the draft's margins and the effective number of candidates."""
 
     frac_strategic: float
     poh: float
@@ -142,6 +153,8 @@ class CampaignMeasures:
     # winner's score minus the runner-up's, on the truthful ballots (plurality: votes)
     margin_truthful: float
     margin_final: float  # the same on the final ballots
+    effective_truthful: float  # effective number of candidates on the truthful ballots
+    effective_final: float  # the same on the final ballots
 
 
 def campaign_measures(
@@ -168,6 +181,8 @@ def campaign_measures(
         winner_optimal=int(np.argmax(social_welfare(utilities))),
         margin_truthful=margin(scores_truthful),
         margin_final=margin(scores_final),
+        effective_truthful=effective_candidates(scores_truthful),
+        effective_final=effective_candidates(scores_final),
     )
 
 

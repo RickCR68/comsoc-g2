@@ -119,6 +119,12 @@ class TestSfRatio:
         assert np.isnan(metrics.sf_ratio([5, 0, 0]))
 
 
+class TestEffectiveCandidates:
+    def test_is_one_for_a_single_scorer_and_m_for_equal_scores(self):
+        assert metrics.effective_candidates([5, 0, 0]) == 1.0
+        assert metrics.effective_candidates([2, 2, 2]) == pytest.approx(3.0)
+
+
 class TestCampaignMeasures:
     # plurality on UTILITIES: truthful 0, 0, 1 elects 0; voter 1 moves to 1, which elects 1
     MEASURES = metrics.campaign_measures(
@@ -143,6 +149,14 @@ class TestCampaignMeasures:
 
     def test_gives_the_prices_of_honesty_and_stability(self):
         assert (self.MEASURES.poh, self.MEASURES.pos) == (2.5 / 1.5, 1.0)
+
+    def test_gives_the_effective_number_of_candidates(self):
+        # scores 2, 1, 0 before and 1, 2, 0 after: shares 2/3 and 1/3 both times
+        assert (
+            self.MEASURES.effective_truthful
+            == self.MEASURES.effective_final
+            == pytest.approx(9 / 5)
+        )
 
     def test_gives_the_margins_and_the_sf_ratio(self):
         assert (
