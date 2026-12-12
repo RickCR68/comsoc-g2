@@ -65,7 +65,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         case "paper":
             welfare_U = U
         case "borda":
-            welfare_U = profiles.borda_utilities(truthful_rankings)
+            welfare_U = profiles.rank_utilities(truthful_rankings)
         case _:
             assert_never(st.outcome_utility)
     setup = Setup(st, W, U, truthful_rankings, truthful, classes, welfare_U)
@@ -131,13 +131,15 @@ def play(
 def electorate(
     st: Settings, rng: np.random.Generator
 ) -> tuple[np.ndarray, profiles.Spatial | None]:
-    """The voters, drawn before the graph as in the D code: their utilities (``-distance**2``,
-    or normalised Borda for other cultures) and, for the spatial culture, the positions."""
+    """The voters, drawn before the graph as in the D code: their utilities, shaped by
+    ``utility_exponent`` (by default the paper's ``-d**2``, or normalised Borda for other
+    cultures), and, for the spatial culture, the positions."""
+    exponent = st.utility_exponent
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng)
-        return sp.utilities(), sp
+        return sp.utilities(2.0 if exponent is None else exponent), sp
     rankings = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return profiles.borda_utilities(rankings), None
+    return profiles.rank_utilities(rankings, 1.0 if exponent is None else exponent), None
 
 
 def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:

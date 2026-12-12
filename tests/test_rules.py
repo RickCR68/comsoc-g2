@@ -38,7 +38,7 @@ class TestWinner:
     def test_under_copeland_is_the_condorcet_winner(self, seed):
         rng = np.random.default_rng(seed)
         rankings = profiles.mallows(51, 4, rng, phi=0.6, center=[2, 0, 3, 1])
-        condorcet_winner = metrics.condorcet_winner(profiles.borda_utilities(rankings))
+        condorcet_winner = metrics.condorcet_winner(profiles.rank_utilities(rankings))
         assert condorcet_winner >= 0 and rules.winner(rankings, "copeland") == condorcet_winner
 
 

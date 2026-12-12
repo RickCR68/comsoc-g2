@@ -210,7 +210,7 @@ class TestRunTrial:
             paper = -((sp.voters[:, None] - sp.candidates[None, :]) ** 2).astype(float)
             U = {
                 "paper": paper,
-                "borda": profiles.borda_utilities(profiles.from_utilities(paper)),
+                "borda": profiles.rank_utilities(profiles.from_utilities(paper)),
             }[kind]
             assert np.array_equal(r.extra["setup"].welfare_U, U)
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))
@@ -295,8 +295,17 @@ class TestElectorate:
         st = trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
         U, spatial = trial.electorate(st, np.random.default_rng(3))
         rankings = profiles.make_profile("mallows", 40, 4, np.random.default_rng(3), norm_phi=0.2)
-        assert np.array_equal(U, profiles.borda_utilities(rankings))
+        assert np.array_equal(U, profiles.rank_utilities(rankings))
         assert spatial is None
+
+    def test_utility_exponent_changes_the_utilities_but_not_the_rankings(self):
+        st = trial.Settings(n=40, culture="mallows", culture_params={"norm_phi": 0.2})
+        plain, _ = trial.electorate(st, np.random.default_rng(3))
+        bent, _ = trial.electorate(
+            dataclasses.replace(st, utility_exponent=2.0), np.random.default_rng(3)
+        )
+        assert not np.array_equal(bent, plain)
+        assert np.array_equal(profiles.from_utilities(bent), profiles.from_utilities(plain))
 
 
 class TestVoteFunction:

@@ -2,7 +2,7 @@
 
 Everything starts from `utilities`:
     - an (n, m) utility matrix, `utilities[i, a]` the utility of voter i for alternative a;
-    - the paper's `-distance**2`, or `profiles.borda_utilities` of a profile.
+    - the paper's `-distance**2`, or `profiles.rank_utilities` of a profile.
 
 In order:
     - welfare: social welfare, regret, and the paper's prices of honesty and stability;

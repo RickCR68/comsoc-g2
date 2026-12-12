@@ -96,6 +96,10 @@ class TestTlSpatial:
         sp = profiles.Spatial(voters=np.array([0, 10]), candidates=np.array([5, 20]), span=100)
         assert sp.utilities().tolist() == [[-25.0, -400.0], [-25.0, -100.0]]
 
+    def test_utility_exponent_sets_the_power_of_the_distance(self):
+        sp = profiles.Spatial(voters=np.array([0]), candidates=np.array([4, 9]), span=100)
+        assert sp.utilities(utility_exponent=0.5).tolist() == [[-2.0, -3.0]]
+
     SP = profiles.tl_spatial(169, 4, np.random.default_rng(7))
 
     def test_draws_candidates_then_voters_like_the_paper(self):
@@ -109,10 +113,14 @@ class TestTlSpatial:
         assert np.array_equal(np.take_along_axis(d, rankings, axis=1), np.sort(d, axis=1))
 
 
-class TestBordaUtilities:
-    def test_give_one_to_the_top_and_zero_to_the_bottom(self):
+class TestRankUtilities:
+    def test_are_normalised_borda_by_default(self):
         rankings = np.array([[0, 1, 2], [2, 1, 0]])
-        assert profiles.borda_utilities(rankings).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
+        assert profiles.rank_utilities(rankings).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
+
+    def test_utility_exponent_bends_them_between_the_top_and_the_bottom(self):
+        rankings = np.array([[0, 1, 2]])
+        assert profiles.rank_utilities(rankings, utility_exponent=2).tolist() == [[1.0, 0.75, 0.0]]
 
 
 class TestSwapDistances:

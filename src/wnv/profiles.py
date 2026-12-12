@@ -10,7 +10,7 @@ Three cultures:
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
 Also here:
-    - Borda utilities, and rankings from utilities, for the voters and the welfare measures.
+    - utilities from rankings, and rankings from utilities, for the voters and the welfare measures.
 
 Adding a culture:
     - write `name(n, m, rng, its parameters) -> Profile`;
@@ -76,9 +76,13 @@ class Spatial:
     candidates: npt.NDArray[np.int_]
     span: int
 
-    def utilities(self) -> Utilities:
-        """(n, m) Tsang & Larson's utilities: minus the squared distance, in position units."""
-        return -((self.voters[:, None] - self.candidates[None, :]) ** 2).astype(float)
+    def utilities(self, utility_exponent: float = 2.0) -> Utilities:
+        """(n, m) utilities: minus the distance to the power `utility_exponent`, in position units.
+
+        - `utility_exponent = 2` is Tsang & Larson's minus the squared distance.
+        """
+        distance = np.abs(self.voters[:, None] - self.candidates[None, :])
+        return -(distance**utility_exponent).astype(float)
 
 
 def mallows(
@@ -177,10 +181,11 @@ def swap_distances(x: Profile, y: Profile) -> npt.NDArray[np.int_]:
     return np.asarray((above_x[:, None, :] != above_y[None, :, :]).sum(axis=-1), dtype=int)
 
 
-def borda_utilities(rankings: Profile) -> Utilities:
-    """Normalised Borda utilities: `(m - 1 - position) / (m - 1)`.
+def rank_utilities(rankings: Profile, utility_exponent: float = 1.0) -> Utilities:
+    """Utilities `1 - (position / (m - 1)) ** utility_exponent` from the rankings.
 
-    - each voter's favourite gets 1, her last choice 0.
+    - each voter's favourite gets 1, her last choice 0;
+    - `utility_exponent = 1` is normalised Borda; a larger one values her lower choices more.
     """
-    m = rankings.shape[1]
-    return np.asarray((m - 1 - positions(rankings)) / (m - 1), dtype=float)
+    top = (rankings.shape[1] - 1) ** utility_exponent
+    return np.asarray((top - positions(rankings) ** utility_exponent) / top, dtype=float)

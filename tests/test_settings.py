@@ -45,6 +45,11 @@ class TestSettings:
         with pytest.raises(ValueError, match=f"unknown {name}"):
             settings.Settings(**{name: "x"})
 
+    @pytest.mark.parametrize("utility_exponent", [0.0, -1.0])
+    def test_rejects_a_utility_exponent_that_is_not_positive(self, utility_exponent):
+        with pytest.raises(ValueError, match="utility_exponent"):
+            settings.Settings(utility_exponent=utility_exponent)
+
     def test_rejects_the_tl_voter_under_another_rule(self):
         with pytest.raises(ValueError, match="plurality"):
             settings.Settings(rule="borda")

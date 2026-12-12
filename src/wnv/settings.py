@@ -11,7 +11,7 @@ from .voter import Resample, VoterType  # the field `Settings.voter` hides the m
 # sequential turn order: by index (the paper) or drawn per run
 TurnOrder = Literal["index", "random"]
 # the utilities of every welfare measure (PoH, PoS, regret, Condorcet): `paper`, the
-# electorate's (-distance**2, or Borda for ordinal cultures); `borda`, Borda utilities of the
+# voters' own, so they follow `utility_exponent`; `borda`, normalised Borda utilities of the
 # true rankings
 OutcomeUtility = Literal["paper", "borda"]
 
@@ -27,6 +27,10 @@ class Settings:
     """``"tl_spatial"`` (the paper's voters and candidates on ``0..99``) or a
     ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
+    # the shape of the utilities: `-d**utility_exponent` for `tl_spatial` (d the distance in
+    # position units), `1 - (position / (m - 1))**utility_exponent` for other cultures; `None`:
+    # the culture's own, 2 for `tl_spatial` (the paper's -d**2) and 1 for others (normalised Borda)
+    utility_exponent: float | None = None
     rule: rules.Rule = "plurality"
     """Voting rule of the election (``rules.Rule``); ballots are its ballot classes."""
     topology: graphs.Topology = "tl_er"
@@ -74,6 +78,8 @@ class Settings:
             value = getattr(self, name)
             if value not in allowed:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
+        if self.utility_exponent is not None and self.utility_exponent <= 0:
+            raise ValueError("utility_exponent must be positive")
         if self.voter == "tl" and self.rule != "plurality":
             raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
 
