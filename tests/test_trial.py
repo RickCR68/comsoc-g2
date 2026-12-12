@@ -183,7 +183,7 @@ class TestRunTrial:
         def test_match_the_winners(self):
             st = settings("ER", 0.1, n=60)
             r = trial.run_trial(st, np.random.default_rng(4), keep=True)
-            expected = metrics.compare(r.extra["U"], r.winner_truthful, r.winner_final)
+            expected = metrics.winner_measures(r.extra["U"], r.winner_truthful, r.winner_final)
             assert r.outcomes == expected
             assert r.outcomes["final_regret"] >= 0
             row = batch.run_cells([("cell", st)], reps=1)[0]
@@ -222,7 +222,7 @@ class TestRunTrial:
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))
             assert r.poh == metrics.price_of_honesty(U, r.winner_truthful, r.winner_final)
             assert r.pos == metrics.price_of_stability(U, r.winner_final)
-            assert r.outcomes == metrics.compare(U, r.winner_truthful, r.winner_final)
+            assert r.outcomes == metrics.winner_measures(U, r.winner_truthful, r.winner_final)
             assert r.outcomes["final_regret"] > 0  # the utilities matter in this trial
 
     class TestVoters:

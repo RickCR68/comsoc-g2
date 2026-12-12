@@ -9,7 +9,7 @@ with every weight 1 (the default) this is the paper.
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import partial
 from typing import Any
 
@@ -57,7 +57,7 @@ class Trial:
     replays_hurt: int | None = None
     """Strategic changes whose voter prefers her sincere replay's winner."""
     outcomes: dict[str, Any] = field(default_factory=dict)
-    """:func:`metrics.compare` of the truthful and final winners."""
+    """:func:`metrics.winner_measures` of the truthful and final winners."""
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -108,37 +108,6 @@ def _tie_rng(st: Settings, rng: np.random.Generator) -> np.random.Generator | No
     if st.tie_break == "random":
         return rng.spawn(1)[0]
     raise ValueError(f"unknown tie_break {st.tie_break!r}")
-
-
-def _paper_metrics(
-    U: np.ndarray,
-    classes: rules.BallotClasses,
-    truthful: np.ndarray,
-    ballots: np.ndarray,
-    tie_rng: np.random.Generator | None,
-) -> dict[str, Any]:
-    """Share strategic, PoH, PoS, SF ratio, the winners and their margins."""
-    w_opt = int(np.argmax(metrics.social_welfare(U)))
-    start, final = classes.count(truthful), classes.count(ballots)
-    w_truth = classes.winner(start, tie_rng)
-    w_game = classes.winner(final, tie_rng)
-    srt = np.sort(classes.scores(final))[::-1]
-    return {
-        "frac_strategic": float((ballots != truthful).mean()),
-        "poh": metrics.price_of_honesty(U, w_truth, w_game),
-        "pos": metrics.price_of_stability(U, w_game),
-        "sf_ratio": float(srt[2] / srt[1]) if len(srt) >= 3 and srt[1] > 0 else float("nan"),
-        "winner_truthful": w_truth,
-        "winner_final": w_game,
-        "winner_optimal": w_opt,
-        "margin_truthful": _margin(classes.scores(start)),
-        "margin_final": _margin(srt),
-    }
-
-
-def _margin(scores: np.ndarray) -> float:
-    top = np.sort(scores)[::-1]
-    return float(top[0] - top[1])
 
 
 def _vote_function(
@@ -225,7 +194,7 @@ def _sincere_at(vote: campaign.Vote, who: int, turn: int, ballot: int) -> campai
 
 def _play(
     setup: _Setup, rng: np.random.Generator, sincere: tuple[int, int] | None = None
-) -> tuple[campaign.Campaign, dict[str, Any]]:
+) -> tuple[campaign.Campaign, metrics.CampaignMeasures]:
     """One election and its metrics; ``sincere = (voter, round)`` forces her truthful ballot
     in that round."""
     st, truthful, classes = setup.st, setup.truthful, setup.classes
@@ -244,7 +213,19 @@ def _play(
         quiet_rounds=st.quiet_rounds,
     )
     tie_rng = _tie_rng(st, rng)
-    return run, _paper_metrics(setup.welfare_U, classes, truthful, run.ballots, tie_rng)
+    start, final = classes.count(truthful), classes.count(run.ballots)
+    winner_truthful = classes.winner(start, tie_rng)
+    winner_final = classes.winner(final, tie_rng)
+    measured = metrics.campaign_measures(
+        setup.welfare_U,
+        truthful,
+        run.ballots,
+        classes.scores(start),
+        classes.scores(final),
+        winner_truthful,
+        winner_final,
+    )
+    return run, measured
 
 
 def _replays(
@@ -256,8 +237,8 @@ def _replays(
     for t, i in np.argwhere(run.strategic):
         _, replay = _play(setup, copy.deepcopy(start), sincere=(int(i), int(t) + 1))
         u = setup.U[i]
-        helped += int(u[winner] > u[replay["winner_final"]])
-        hurt += int(u[winner] < u[replay["winner_final"]])
+        helped += int(u[winner] > u[replay.winner_final])
+        hurt += int(u[winner] < u[replay.winner_final])
     return helped, hurt
 
 
@@ -277,11 +258,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
 
     start = copy.deepcopy(rng) if st.replay else None
     run, measured = _play(setup, rng)
-    outcomes = metrics.compare(
-        welfare_U,
-        measured["winner_truthful"],
-        measured["winner_final"],
-    )
+    outcomes = metrics.winner_measures(welfare_U, measured.winner_truthful, measured.winner_final)
     res = Trial(
         updates=run.updates,
         strategic_changes=run.strategic_changes,
@@ -289,7 +266,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
         last_change=run.last_change,
         converged=run.converged,
         outcomes=outcomes,
-        **measured,
+        **asdict(measured),
     )
     if start is not None:
         res.replays_helped, res.replays_hurt = _replays(setup, start, run, res.winner_final)
