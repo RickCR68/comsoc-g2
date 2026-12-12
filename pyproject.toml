@@ -15,6 +15,7 @@ dependencies = [
     "matplotlib>=3.9",
     "pandas>=2.2",
     "mypy>=1.13",
+    "pytest-randomly>=5.1.0",
 ]
 
 [build-system]

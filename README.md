@@ -155,6 +155,7 @@ uv run ruff format # OPTIONAL: it tidies the code;
 ```
 
 The tests check that we still reproduce the paper and that results stay consistent as we build our own models.
+They run in a random order (pytest-randomly), so a test that depends on another shows up; the header gives the seed (`Using --randomly-seed=N`, hidden by `-q`), and `uv run pytest --randomly-seed=N` repeats that order.
 Run them before pushing changes to the model; to add one, drop a `test_*.py` file in `tests/`.
 
 # Development

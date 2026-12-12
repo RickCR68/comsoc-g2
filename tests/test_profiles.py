@@ -21,20 +21,35 @@ def kendall_tau_to(rankings, centre):
     return (pos[:, i] > pos[:, j]).sum(axis=1)  # pairs the voter orders against the centre
 
 
-class TestMakeProfile:
-    def test_rejects_an_unknown_culture_and_names_the_known_ones(self):
-        with pytest.raises(ValueError, match="unknown culture 'euclidean'.*mallows"):
-            profiles.make_profile("euclidean", 20, 4)
+def draw(culture, n=50, m=4, rng=0, **params):
+    if culture == "mallows":
+        params.setdefault("norm_phi", 0.4)
+    return profiles.make_profile(culture, n, m, rng=rng, **params)
 
+
+class TestMakeProfile:
     @pytest.mark.parametrize("culture", get_args(profiles.Culture))
     @pytest.mark.parametrize("m", [1, 2, 5, 10])
     def test_draws_a_valid_profile_for_every_culture(self, culture, m):
-        params = {"norm_phi": 0.4} if culture == "mallows" else {}
-        _is_profile(profiles.make_profile(culture, 50, m, rng=0, **params), 50, m)
+        _is_profile(draw(culture, m=m), 50, m)
 
-    def test_rejects_a_parameter_of_another_culture(self):
-        with pytest.raises(TypeError, match="norm_phi"):
-            profiles.make_profile("ic", 20, 4, norm_phi=0.5)
+    @pytest.mark.parametrize("culture", get_args(profiles.Culture))
+    def test_draws_the_same_profile_for_the_same_seed(self, culture):
+        assert np.array_equal(draw(culture, rng=42), draw(culture, rng=42))
+
+    class TestRejects:
+        def test_an_unknown_culture_and_names_the_known_ones(self):
+            with pytest.raises(ValueError, match="unknown culture 'euclidean'.*mallows"):
+                profiles.make_profile("euclidean", 20, 4)
+
+        @pytest.mark.parametrize("culture", get_args(profiles.Culture))
+        def test_a_parameter_the_culture_does_not_take(self, culture):
+            with pytest.raises(TypeError, match="bogus"):
+                draw(culture, bogus=1)
+
+        def test_a_parameter_of_another_culture(self):
+            with pytest.raises(TypeError, match="norm_phi"):
+                profiles.make_profile("ic", 20, 4, norm_phi=0.5)
 
 
 class TestMallows:
@@ -86,9 +101,13 @@ class TestPhiFromNormPhi:
 
 
 class TestFromUtilities:
-    def test_breaks_ties_by_index(self):
-        utilities = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])
-        assert profiles.from_utilities(utilities).tolist() == [[1, 2, 0], [0, 1, 2]]
+    @pytest.mark.parametrize(
+        "utilities, rankings",
+        [([[0, 2, 1], [1, 1, 0]], [[1, 2, 0], [0, 1, 2]]), ([[1, 1, 2, 2]], [[2, 3, 0, 1]])],
+        ids=["m = 3", "m = 4"],
+    )
+    def test_breaks_ties_by_index(self, utilities, rankings):
+        assert profiles.from_utilities(np.array(utilities, float)).tolist() == rankings
 
 
 class TestTlSpatial:
@@ -119,8 +138,9 @@ class TestRankUtilities:
         assert profiles.rank_utilities(rankings).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
 
     def test_utility_exponent_bends_them_between_the_top_and_the_bottom(self):
-        rankings = np.array([[0, 1, 2]])
-        assert profiles.rank_utilities(rankings, utility_exponent=2).tolist() == [[1.0, 0.75, 0.0]]
+        rankings = np.array([[0, 1, 2, 3]])
+        utilities = profiles.rank_utilities(rankings, utility_exponent=2)
+        assert utilities[0].tolist() == pytest.approx([1, 1 - 1 / 9, 1 - 4 / 9, 0])
 
 
 class TestSwapDistances:
@@ -132,3 +152,11 @@ class TestSwapDistances:
 class TestExpectedSwapDistance:
     def test_is_a_quarter_of_m_times_m_minus_one_for_phi_one(self):
         assert profiles.expected_swap_distance(1.0, 5) == 5 * 4 / 4  # uniform rankings
+
+    @pytest.mark.parametrize("phi", [0.2, 0.5, 0.9])
+    def test_matches_the_mallows_distribution_for_phi_below_one(self, phi):
+        # every ranking of 4 weighted by phi^(its distance to the centre)
+        perms = np.array(list(itertools.permutations(range(4))))
+        distances = kendall_tau_to(perms, np.arange(4)).astype(float)
+        pmf = phi**distances / (phi**distances).sum()
+        assert profiles.expected_swap_distance(phi, 4) == pytest.approx(pmf @ distances)

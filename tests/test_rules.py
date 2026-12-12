@@ -19,6 +19,9 @@ class TestScores:
     def test_of_a_positional_rule(self, rule, expected):
         assert rules.scores(BALLOTS, rule).tolist() == expected
 
+    def test_are_plurality_scores_by_default(self):
+        assert rules.scores(BALLOTS).tolist() == [2, 2, 1]
+
     def test_of_copeland_count_pairwise_wins_and_half_ties(self):
         # 1 beats 0 and 2, and 2 beats 0, each 3 to 2
         assert rules.scores(BALLOTS, "copeland").tolist() == [0.0, 2.0, 1.0]
@@ -27,6 +30,9 @@ class TestScores:
 class TestWinner:
     def test_breaks_a_tie_by_the_lowest_index(self):
         assert rules.winner(BALLOTS, "plurality") == 0  # 0 and 1 tie on two votes
+
+    def test_is_the_plurality_winner_by_default(self):
+        assert rules.winner(BALLOTS) == 0  # Borda, veto and Copeland elect 1
 
     def test_breaks_a_tie_at_random_with_an_rng(self):
         assert {rules.winner(BALLOTS, "plurality", rng=s) for s in range(30)} == {0, 1}
