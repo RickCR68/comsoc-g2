@@ -141,6 +141,36 @@ the dynamics take (mean weight explains about two-thirds of the variance in roun
 share of strategic voters. They do not set which candidate wins. The dummy factor is 0 throughout, as
 it should be.
 
+## 7. Winner announcement (rerun of the 9 Dec study)
+
+Folder: `winner_announcement/` (`run.py`, `trials.csv`, `summary.csv`, `paired_differences.csv`).
+The setup is now our baseline instead of the old ER / Beta(0.3) setup, with 60 paired elections per
+rule and culture (was 30). In the announce condition, every voter learns the current winner before
+each round. She keeps only the sampled splits of the unseen ballots in which that candidate wins,
+and falls back to the plain voter when none does (that happens in 15–40% of votes). Starred values
+are significant at 95%, from paired intervals.
+
+| | plurality | Borda | veto | Copeland |
+|---|---|---|---|---|
+| winner switches per election (ic) | 0.8 → 3.1* | 55 → 168* | 194 → 300* | 13 → 3 |
+| winner switches per election (spatial) | 0.5 → 1.0* | 9 → 27* | 39 → 134* | 1.1 → 0.6 |
+| converged (ic) | 97% → 82%* | 3% → 18%* | 0% → 0% | 42% → 30% |
+| converged (spatial) | 90% → 95% | 20% → 57%* | 0% → 13%* | 63% → 80%* |
+| share strategic (ic / spatial, points) | +4* / −2* | +3* / −8* | +5* / +7* | **−12* / −17*** |
+| final = Condorcet (ic) | 47% → 35%* | 33% → 25% | 27% → 15% | 25% → 25% |
+
+**What holds from 9 Dec:** the announcement makes the winner flip much more often under plurality,
+Borda and veto, but not under Copeland. Copeland voters strategise clearly less (−12 and −17
+points), and spatial Copeland converges more often. With IC, plurality converges less often.
+
+**What changed:**
+- Borda (both cultures) and spatial veto now converge more often with the announcement. Before,
+  they never converged in either condition.
+- Spatial plurality convergence no longer drops (it did before: 83% → 53%).
+- On welfare, IC Copeland is no longer worse. Instead the announcement hurts under IC for plurality
+  (Condorcet winner 47% → 35%), Borda and veto (higher regret). Spatial welfare differences are all
+  within noise.
+
 ## Commands run
 
 All were run from `experiments/rerun_arch_fixes/code` after
@@ -154,4 +184,5 @@ uv run python ../observation/run.py 100
 uv run python ../rules_success/run.py 60
 uv run python ../sim_vs_seq/run.py 60
 uv run python ../full_info/run.py 100
+uv run python ../winner_announcement/run.py 60
 ```
