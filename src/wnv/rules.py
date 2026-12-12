@@ -1,9 +1,19 @@
 """Voting rules on ranked ballots: plurality, Borda, veto (antiplurality) and Copeland.
 
-Every rule adds up one contribution per ballot (a score per position, or for Copeland the
-pairwise comparisons) and turns the total into a score per alternative. Ballots with the same
-contribution form a ballot class: a voter's choice among classes is all that matters to the
-rule. Ties go to the lowest index (Tsang & Larson 2016), or uniformly at random given ``rng``.
+How a rule counts:
+    - every ballot adds a contribution to a total: a score per position, or for Copeland the pairwise comparisons;
+    - the rule turns the total into a score per alternative;
+    - the winner has the highest score; ties go to the lowest index (Tsang & Larson 2016), or uniformly at random given `rng`.
+
+Ballot classes:
+    - ballots with the same contribution form a ballot class;
+    - a voter's choice among classes is all that matters to the rule;
+    - every count goes through the classes: rankings are first counted per class.
+
+Adding a rule:
+    - add its name to `Rule` and a case to `contributions`;
+    - if its total is not yet the scores, a case to `BallotClasses.tally`;
+    - add it to docs/MODEL.md.
 """
 
 from __future__ import annotations
@@ -22,24 +32,27 @@ from .types import Profile, RNGLike
 Rule = Literal["plurality", "borda", "veto", "copeland"]
 # how the election breaks a tie for first: the lowest index, or uniformly among the tied
 TieBreak = Literal["lex", "random"]
-Scores = npt.NDArray[np.float64]
+Scores = npt.NDArray[np.float64]  # one score per alternative, or a total of contributions
 
 
-def scores(ballots: Profile, rule: Rule = "plurality") -> Scores:
+def scores(rankings: Profile, rule: Rule = "plurality") -> Scores:
     """Score of every alternative."""
-    classes = ballot_classes(rule, ballots.shape[1])
-    return classes.scores(classes.count(classes.of(ballots)))
+    classes = ballot_classes(rule, rankings.shape[1])
+    return classes.scores(classes.count(classes.of(rankings)))
 
 
-def winner(ballots: Profile, rule: Rule = "plurality", rng: RNGLike = None) -> int:
-    """Winner under ``rule``; lowest index on ties unless ``rng`` is given."""
-    classes = ballot_classes(rule, ballots.shape[1])
-    return classes.winner(classes.count(classes.of(ballots)), rng)
+def winner(rankings: Profile, rule: Rule = "plurality", rng: RNGLike = None) -> int:
+    """Winner under `rule`; lowest index on ties unless `rng` is given."""
+    classes = ballot_classes(rule, rankings.shape[1])
+    return classes.winner(classes.count(classes.of(rankings)), rng)
 
 
 def win_shares(scores: np.ndarray, tie_break: TieBreak) -> np.ndarray:
-    """``(..., m)``: each alternative's chance to win for scores ``(..., m)``: the lowest index
-    wins ties (``"lex"``), or a uniformly random one among the tied (``"random"``)."""
+    """Each alternative's chance to win, for scores of shape `(..., m)`.
+
+    - `"lex"`: the lowest index wins a tie;
+    - `"random"`: each tied alternative wins with equal chance.
+    """
     best = scores == scores.max(axis=-1, keepdims=True)
     match tie_break:
         case "lex":
@@ -50,36 +63,31 @@ def win_shares(scores: np.ndarray, tie_break: TieBreak) -> np.ndarray:
             assert_never(tie_break)
 
 
-# ------------------------------------------------------------------ ballot classes
-
-
 @dataclass(frozen=True)
 class BallotClasses:
-    """The ballot classes of one rule for ``m`` alternatives."""
+    """The ballot classes of one rule for `m` alternatives."""
 
     rule: Rule
-    class_of: dict[tuple[int, ...], int]
-    """Class of each ranking."""
-    contributions: Scores
-    """``(B, d)``: what one ballot of each class adds to the total."""
+    class_of: dict[tuple[int, ...], int]  # class of each ranking
+    contributions: Scores  # (n_classes, d): what one ballot of each class adds to the total
+    # (n_classes,) per ranking: the fewest swaps from it to a ranking of each class
     swaps_of: dict[tuple[int, ...], npt.NDArray[np.int_]]
-    """``(B,)`` per ranking: the fewest swaps from it to a ranking of each class."""
 
     @property
     def size(self) -> int:
         return len(self.contributions)
 
-    def of(self, ballots: Profile) -> npt.NDArray[np.int_]:
-        """Class of each ballot (rankings, one per row)."""
-        return np.array([self.class_of[tuple(b)] for b in ballots.tolist()], dtype=int)
-
-    def swaps(self, rankings: Profile) -> npt.NDArray[np.int_]:
-        """``(n, B)``: the fewest adjacent swaps from each ranking to a ranking of each class."""
-        return np.array([self.swaps_of[tuple(r)] for r in rankings.tolist()], dtype=int)
+    def of(self, rankings: Profile) -> npt.NDArray[np.int_]:
+        """Class of each ranking."""
+        return np.array([self.class_of[tuple(r)] for r in rankings.tolist()], dtype=int)
 
     def count(self, ballots: npt.ArrayLike) -> npt.NDArray[np.int_]:
-        """``(B,)``: how many of the ballots (class indices) are in each class."""
+        """(n_classes,): how many of the ballots (class indices) are in each class."""
         return np.bincount(np.asarray(ballots), minlength=self.size)
+
+    def swaps(self, rankings: Profile) -> npt.NDArray[np.int_]:
+        """(n, n_classes): the fewest adjacent swaps from each ranking to a ranking of each class."""
+        return np.array([self.swaps_of[tuple(r)] for r in rankings.tolist()], dtype=int)
 
     def tally(self, totals: Scores) -> Scores:
         """Score of every alternative from totals of contributions (for any leading axes)."""
@@ -92,16 +100,16 @@ class BallotClasses:
                 assert_never(self.rule)
 
     def scores(self, counts: npt.ArrayLike) -> Scores:
-        """Score of every alternative when class b holds ``counts[..., b]`` ballots."""
+        """Score of every alternative when class b holds `counts[..., b]` ballots."""
         return self.tally(np.asarray(counts, dtype=float) @ self.contributions)
 
     def scores_with_one_more(self, counts: npt.ArrayLike) -> Scores:
-        """``(..., B, m)``: the scores when one more ballot of class b is added to ``counts``."""
+        """(..., n_classes, m): the scores when one more ballot of class b is added to `counts`."""
         totals = np.asarray(counts, dtype=float) @ self.contributions
         return self.tally(totals[..., None, :] + self.contributions)
 
     def winner(self, counts: npt.ArrayLike, rng: RNGLike = None) -> int:
-        """Winner when class b holds ``counts[b]`` ballots."""
+        """Winner when class b holds `counts[b]` ballots; lowest index on ties unless `rng` is given."""
         s = self.scores(counts)
         best = np.flatnonzero(s == s.max())
         return int(best[0]) if rng is None else int(np.random.default_rng(rng).choice(best))
@@ -109,11 +117,11 @@ class BallotClasses:
 
 @cache
 def ballot_classes(rule: Rule, m: int) -> BallotClasses:
-    """Group all ``m!`` rankings by their contribution under ``rule``.
+    """Group all m! rankings by their contribution under `rule`.
 
-    Classes are numbered in the order their first ranking appears in lexicographic order, so
-    under plurality class a is "a on top" and a ballot class is simply a candidate. Also the
-    fewest swaps from every ranking to each class, built once here.
+    - classes are numbered in the order their first ranking appears in lexicographic order;
+        - so under plurality class a is "a on top", and a ballot class is simply a candidate;
+    - also the fewest swaps from every ranking to each class, built once here.
     """
     if rule not in get_args(Rule):
         raise ValueError(f"unknown rule {rule!r}; choose from {get_args(Rule)}")
@@ -129,10 +137,13 @@ def ballot_classes(rule: Rule, m: int) -> BallotClasses:
     return BallotClasses(rule, class_of, contrib[np.sort(first)], swaps_of)
 
 
-def contributions(ballots: Profile, rule: Rule) -> Scores:
-    """``(n, d)``: what each ballot adds to the rule's total (a score per position, or for
-    Copeland the pairwise comparisons)."""
-    m = ballots.shape[1]
+def contributions(rankings: Profile, rule: Rule) -> Scores:
+    """(n, d): what each ranking adds to the rule's total.
+
+    - positional rules: the score of each alternative's position, so d = m;
+    - Copeland: its pairwise comparisons, so d = m * m.
+    """
+    m = rankings.shape[1]
     match rule:
         case "plurality":
             per_position = (np.arange(m) < 1).astype(float)
@@ -141,23 +152,26 @@ def contributions(ballots: Profile, rule: Rule) -> Scores:
         case "veto":
             per_position = (np.arange(m) < m - 1).astype(float)
         case "copeland":
-            return pairwise(ballots)
+            return pairwise(rankings)
         case _:
             assert_never(rule)
-    contribution: Scores = per_position[positions(ballots)]
+    contribution: Scores = per_position[positions(rankings)]
     return contribution
 
 
-def pairwise(ballots: Profile) -> Scores:
-    """``(n, m * m)``: entry ``(a, b)`` is 1 if the ballot puts a above b."""
-    pos = positions(ballots)
+def pairwise(rankings: Profile) -> Scores:
+    """(n, m * m): entry (a, b) is 1 if the ranking puts a above b."""
+    pos = positions(rankings)
     above = (pos[:, :, None] < pos[:, None, :]).astype(float)
-    return above.reshape(len(ballots), -1)
+    return above.reshape(len(rankings), -1)
 
 
-def copeland(total: Scores) -> Scores:
-    """1 per pairwise majority win and 1/2 per pairwise tie (for any leading axes)."""
-    m = int(np.sqrt(total.shape[-1]))
-    N = total.reshape(*total.shape[:-1], m, m)
+def copeland(totals: Scores) -> Scores:
+    """Copeland scores from summed pairwise comparisons (for any leading axes).
+
+    - 1 per pairwise majority win and 1/2 per pairwise tie.
+    """
+    m = int(np.sqrt(totals.shape[-1]))
+    N = totals.reshape(*totals.shape[:-1], m, m)
     NT = np.swapaxes(N, -1, -2)
     return np.asarray((N > NT).sum(axis=-1) + 0.5 * ((N == NT).sum(axis=-1) - 1), dtype=float)

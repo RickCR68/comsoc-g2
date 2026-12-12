@@ -10,10 +10,13 @@ BALLOTS = np.array([[0, 1, 2], [0, 2, 1], [1, 2, 0], [2, 1, 0], [1, 2, 0]])
 
 
 class TestScores:
-    def test_of_plurality_borda_and_veto(self):
-        assert rules.scores(BALLOTS, "plurality").tolist() == [2, 2, 1]
-        assert rules.scores(BALLOTS, "borda").tolist() == [4, 6, 5]
-        assert rules.scores(BALLOTS, "veto").tolist() == [2, 4, 4]
+    @pytest.mark.parametrize(
+        "rule, expected",
+        [("plurality", [2, 2, 1]), ("borda", [4, 6, 5]), ("veto", [2, 4, 4])],
+        ids=["plurality", "borda", "veto"],
+    )
+    def test_of_a_positional_rule(self, rule, expected):
+        assert rules.scores(BALLOTS, rule).tolist() == expected
 
     def test_of_copeland_count_pairwise_wins_and_half_ties(self):
         # 1 beats 0 and 2, and 2 beats 0, each 3 to 2
@@ -21,10 +24,11 @@ class TestScores:
 
 
 class TestWinner:
-    def test_breaks_ties_by_lowest_index_or_at_random(self):
-        assert rules.winner(BALLOTS, "plurality") == 0
-        picks = {rules.winner(BALLOTS, "plurality", rng=s) for s in range(30)}
-        assert picks == {0, 1}
+    def test_breaks_a_tie_by_the_lowest_index(self):
+        assert rules.winner(BALLOTS, "plurality") == 0  # 0 and 1 tie on two votes
+
+    def test_breaks_a_tie_at_random_with_an_rng(self):
+        assert {rules.winner(BALLOTS, "plurality", rng=s) for s in range(30)} == {0, 1}
 
     def test_rejects_an_unknown_rule(self):
         with pytest.raises(ValueError, match="rule"):
@@ -33,9 +37,9 @@ class TestWinner:
     @pytest.mark.parametrize("seed", range(5), ids=lambda s: f"seed {s}")
     def test_under_copeland_is_the_condorcet_winner(self, seed):
         rng = np.random.default_rng(seed)
-        P = profiles.mallows(51, 4, rng, phi=0.6, center=[2, 0, 3, 1])
-        cw = metrics.condorcet_winner(profiles.borda_utilities(P))
-        assert cw >= 0 and rules.winner(P, "copeland") == cw
+        rankings = profiles.mallows(51, 4, rng, phi=0.6, center=[2, 0, 3, 1])
+        condorcet_winner = metrics.condorcet_winner(profiles.borda_utilities(rankings))
+        assert condorcet_winner >= 0 and rules.winner(rankings, "copeland") == condorcet_winner
 
 
 class TestWinShares:
@@ -82,17 +86,6 @@ class TestBallotClasses:
         plus = counts[:, None, :] + np.eye(bc.size, dtype=int)  # one more ballot of class b
         assert np.array_equal(bc.scores_with_one_more(counts), bc.scores(plus))
 
-    def test_under_plurality_are_a_swap_from_the_truth_per_place_of_the_top(self):
-        truthful = np.array([[2, 0, 3, 1]])
-        assert rules.ballot_classes("plurality", 4).swaps(truthful).tolist() == [[1, 3, 0, 2]]
-
-    def test_under_borda_are_the_swaps_to_each_classs_own_ranking(self):
-        rankings = np.array(list(itertools.permutations(range(4))))
-        borda = rules.ballot_classes("borda", 4)  # one ranking per class, in this order
-        assert np.array_equal(
-            borda.swaps(rankings[:1]), profiles.swap_distances(rankings[:1], rankings)
-        )
-
     def test_under_plurality_are_the_candidates(self):
         bc = rules.ballot_classes("plurality", 4)
         rankings = np.array(list(itertools.permutations(range(4))))
@@ -108,3 +101,15 @@ class TestBallotClasses:
             totals = rules.pairwise(np.array([[0, 1, 2], [0, 2, 1]])).sum(axis=0)  # 0 beats both
             tally = rules.ballot_classes("copeland", 3).tally(np.stack([totals, totals]))
             assert tally.tolist() == [[2.0, 0.5, 0.5]] * 2
+
+    class TestSwaps:
+        def test_under_plurality_are_the_place_of_the_top_in_her_ranking(self):
+            truthful = np.array([[2, 0, 3, 1]])
+            assert rules.ballot_classes("plurality", 4).swaps(truthful).tolist() == [[1, 3, 0, 2]]
+
+        def test_under_borda_are_the_swap_distances_to_each_classs_ranking(self):
+            rankings = np.array(list(itertools.permutations(range(4))))
+            borda = rules.ballot_classes("borda", 4)  # one ranking per class, in this order
+            assert np.array_equal(
+                borda.swaps(rankings[:1]), profiles.swap_distances(rankings[:1], rankings)
+            )
