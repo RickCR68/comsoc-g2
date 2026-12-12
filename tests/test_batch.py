@@ -1,7 +1,9 @@
 """Checkpointed batches must give the same trials as uninterrupted ones."""
 
 import io
+from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -23,9 +25,22 @@ class TestRunCells:
         batch.run_cells(CELLS, reps=1, progress=True)
         assert "2/2 trials" in capsys.readouterr().err
 
-    @pytest.fixture(scope="class")
-    @classmethod
-    def rows(cls):
+    def test_is_quiet_by_default(self, capsys):
+        batch.run_cells(CELLS, reps=1)
+        assert capsys.readouterr().err == ""
+
+    def test_keeps_apart_cells_that_share_a_label_or_settings(self):
+        trial_settings = CELLS[0][1]
+        cells = [("a", trial_settings), ("b", trial_settings), ("a", CELLS[1][1])]
+        rows = batch.run_cells(cells, reps=1)
+        assert [(r["label"], r["topology"]) for r in rows] == [
+            ("a", "tl_er"),
+            ("b", "tl_er"),
+            ("a", "tl_ba"),
+        ]
+
+    @pytest.fixture
+    def rows(self):
         return batch.run_cells(CELLS, reps=2)
 
     def test_gives_one_row_per_trial_with_its_label_and_settings(self, rows):
@@ -60,13 +75,32 @@ class TestRunCellsWithACheckpoint:
         assert batch.run_cells(CELLS, reps=2, checkpoint=path) == first
         assert path.read_text(encoding="utf-8") == saved  # nothing rerun, so nothing appended
 
+    def test_creates_the_checkpoints_folder(self, tmp_path):
+        path = tmp_path / "results" / "raw" / "exp.jsonl"
+        batch.run_cells(CELLS[:1], reps=1, checkpoint=path)
+        assert len(batch.Checkpoint(path).done) == 1
+
     def test_gives_the_same_trials_with_one_worker_or_several(self, tmp_path):
         one = batch.run_cells(CELLS, reps=2, checkpoint=tmp_path / "one.jsonl")
         two = batch.run_cells(CELLS, reps=2, workers=2, checkpoint=tmp_path / "two.jsonl")
         assert one == two
 
 
+class TestCheckpoint:
+    def test_stores_numpy_numbers_as_plain_numbers(self, tmp_path):
+        stored = batch.Checkpoint(tmp_path / "exp.jsonl").add("k", {"n": np.int64(40)})
+        assert stored == {"n": 40} and type(stored["n"]) is int
+
+
 class TestJobKey:
+    def test_ignores_the_order_of_the_settings(self):
+        assert batch.job_key("ER", {"n": 40, "m": 4}, 0) == batch.job_key(
+            "ER", {"m": 4, "n": 40}, 0
+        )
+
+    def test_gives_a_numpy_setting_the_key_of_its_plain_value(self):
+        assert batch.job_key("ER", {"n": np.int64(40)}, 0) == batch.job_key("ER", {"n": 40}, 0)
+
     def test_rejects_settings_it_cannot_store(self):
         with pytest.raises(TypeError, match="cannot store"):
             batch.job_key("ER", {"rng": object()}, 0)
@@ -84,3 +118,16 @@ class TestProgress:
         bar.step()
         bar.step()
         assert out.getvalue().endswith("2/2 trials, 0:00:00 elapsed, about 0:00:00 left\n")
+
+    def test_updates_at_most_every_second_and_always_at_the_end(self, monkeypatch):
+        # a clock that starts at 10 s; the last of four trials ends 3725 s (1:02:05) later
+        clock = iter([10.0, 10.5, 11.0, 11.5, 3735.0])
+        monkeypatch.setattr(batch, "time", SimpleNamespace(perf_counter=clock.__next__))
+        out = io.StringIO()
+        bar = batch.Progress(4, stream=out)
+        for _ in range(4):
+            bar.step()
+        assert out.getvalue() == (
+            "\r2/4 trials, 0:00:01 elapsed, about 0:00:01 left"
+            "\r4/4 trials, 1:02:05 elapsed, about 0:00:00 left\n"
+        )

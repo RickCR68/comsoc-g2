@@ -1,3 +1,4 @@
+from functools import partial
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,17 +25,23 @@ def failing_sobol_indices(**kwargs):
 
 
 class TestStudy:
-    ST = tiny().settings_at([6.0, 0.3, 0.5])
+    @pytest.fixture
+    def point(self):
+        return tiny().settings_at([6.0, 0.3, 0.5])
 
-    def test_sets_the_field_each_factor_controls(self):
-        assert self.ST.mean_out_degree == 6.0 and self.ST.weighting_params == {"mean": 0.3}
+    def test_sets_the_field_each_factor_controls(self, point):
+        assert point.mean_out_degree == 6.0 and point.weighting_params == {"mean": 0.3}
 
-    def test_keeps_the_fixed_settings(self):
-        assert self.ST.topology_params == {} and self.ST.n == 20
+    def test_keeps_the_fixed_settings(self, point):
+        assert point.topology_params == {} and point.n == 20
 
-    def test_sets_the_beta_concentration_from_its_log(self):
-        trial_settings = sensitivity.set_factor(self.ST, "log10_concentration", 1.0)
-        assert trial_settings.weighting_params == {"mean": 0.3, "concentration": 10.0}
+    def test_sets_the_beta_concentration_from_its_log(self, point):
+        trial_settings = sensitivity.set_factor(point, "log10_concentration", 2.0)
+        assert trial_settings.weighting_params == {"mean": 0.3, "concentration": 100.0}
+
+    def test_rejects_a_point_without_one_value_per_factor(self):
+        with pytest.raises(ValueError):
+            tiny().settings_at([6.0, 0.3])
 
     def test_rejects_an_unknown_factor(self):
         with pytest.raises(ValueError, match="unknown factors"):
@@ -62,6 +69,36 @@ class TestRun:
         _, res = study_and_result
         assert res.runs.groupby("point").size().eq(2).all()
 
+    def test_numbers_the_points_and_the_runs_from_zero(self, study_and_result):
+        _, res = study_and_result
+        assert res.runs["point"].dtype.kind == "i"
+        assert res.runs["point"].unique().tolist() == list(range(8 * (3 + 2)))
+        assert res.runs.index.tolist() == list(range(len(res.runs)))
+
+    def test_records_each_runs_factor_values(self, study_and_result):
+        _, res = study_and_result
+        assert (res.runs["mean_degree"] == res.runs["mean_out_degree"]).all()
+        assert res.runs["dummy"].between(0, 1).all() and res.runs["dummy"].nunique() > 1
+
+    def test_gives_each_index_with_its_95_percent_interval(self, study_and_result):
+        _, res = study_and_result
+        assert res.indices.columns.tolist() == [
+            "output",
+            "factor",
+            "S1",
+            "S1_low",
+            "S1_high",
+            "ST",
+            "ST_low",
+            "ST_high",
+        ]
+        real = res.indices[res.indices.factor != "dummy"]
+        assert (real.S1_low <= real.S1_high).all() and (real.ST_low <= real.ST_high).all()
+
+    def test_times_itself(self, study_and_result):
+        _, res = study_and_result
+        assert 0 < res.seconds < 600
+
     def test_finds_no_effect_of_the_dummy_factor(self, study_and_result):
         _, res = study_and_result
         dummy = res.indices[res.indices.factor == "dummy"]
@@ -86,9 +123,32 @@ class TestRun:
             sensitivity.run(tiny(n_base=4, replicates=1))
         assert np.random.random() == np.random.RandomState(5).random()  # as if never seeded
 
-    def test_runs_a_study_with_a_single_output(self):
+    def test_runs_a_study_with_a_single_output_quietly_by_default(self, capsys):
         study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
         assert len(sensitivity.run(study).indices) == len(FACTORS)
+        assert capsys.readouterr().err == ""
+
+
+class TestVarianceSplit:
+    def test_gives_the_shares_due_to_the_points_the_seeds_and_the_rest(self):
+        # f = [[1, 3], [5, 7]]: variance 5; point means [2, 6] vary by 4, seed means [3, 5] by 1
+        runs = pd.DataFrame({"point": [0, 0, 1, 1], "rep": [0, 1, 0, 1], "y": [1, 3, 5, 7]})
+        split = sensitivity.variance_split(runs, ["y"])
+        assert split.index.tolist() == ["y"] and split.columns.tolist() == [
+            "parameters",
+            "seeds",
+            "rest",
+        ]
+        assert split.loc["y"].tolist() == pytest.approx([0.8, 0.2, 0.0])
+
+
+RUN = sensitivity.run
+
+
+def run_in_this_process(study, workers, *, asked, **kw):
+    """`sensitivity.run` with one worker, noting the workers it was asked for."""
+    asked.append(workers)
+    return RUN(study, 1, **kw)
 
 
 TINY_TOML = """
@@ -121,7 +181,38 @@ class TestMain:
             "results/sa/tiny_timing.csv",
             "results/sa/tiny_variance_split.csv",
         ]
-        assert "16 trials" in capsys.readouterr().out  # 4 * (2 + 2) points, 1 replicate
+        printed = capsys.readouterr()
+        assert "16 trials, 16 run" in printed.out  # 4 * (2 + 2) points, 1 replicate
+        assert "S1_low" in printed.out  # the indices table
+        assert "trials, 0:00:00 elapsed" in printed.err  # a progress line per batch SciPy asks for
+
+    def test_writes_its_tables_with_named_columns_only(self, tmp_path):
+        config = tmp_path / "tiny.toml"
+        config.write_text(TINY_TOML)
+        sensitivity.main([str(config), "--out", str(tmp_path / "results"), "--workers", "1"])
+        sa, raw = tmp_path / "results" / "sa", tmp_path / "results" / "raw" / "sa"
+        headers = {
+            name: pd.read_csv(path).columns.tolist()
+            for name, path in [
+                ("indices", sa / "tiny_indices.csv"),
+                ("variance_split", sa / "tiny_variance_split.csv"),
+                ("timing", sa / "tiny_timing.csv"),
+                ("runs", raw / "tiny_runs.csv"),
+            ]
+        }
+        assert headers["indices"][:2] == ["output", "factor"]
+        assert headers["variance_split"] == ["output", "parameters", "seeds", "rest"]
+        assert headers["timing"] == ["trials", "ran", "seconds", "workers"]
+        assert headers["runs"][:2] == ["label", "rep"]
+
+    def test_writes_to_results_with_four_workers_by_default(self, tmp_path, monkeypatch):
+        (tmp_path / "tiny.toml").write_text(TINY_TOML)
+        monkeypatch.chdir(tmp_path)
+        asked: list[int] = []
+        monkeypatch.setattr(sensitivity, "run", partial(run_in_this_process, asked=asked))
+        sensitivity.main(["tiny.toml"])
+        timing = pd.read_csv(tmp_path / "results" / "sa" / "tiny_timing.csv")
+        assert asked == [4] and (timing.trials[0], timing.ran[0], timing.workers[0]) == (16, 16, 4)
 
     def test_resumes_from_its_checkpoint_with_the_same_indices(self, tmp_path):
         config = tmp_path / "tiny.toml"

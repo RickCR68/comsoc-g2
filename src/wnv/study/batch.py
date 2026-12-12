@@ -15,6 +15,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
 from dataclasses import asdict
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -70,8 +71,8 @@ class Progress:
             left = (now - self.start) / self.count * (self.total - self.count)
             end = "\n" if self.count == self.total else ""
             self.stream.write(
-                f"\r{self.count}/{self.total} trials, {_clock(now - self.start)} elapsed, "
-                f"about {_clock(left)} left{end}"
+                f"\r{self.count}/{self.total} trials, {timedelta(seconds=round(now - self.start))} "
+                f"elapsed, about {timedelta(seconds=round(left))} left{end}"
             )
             self.stream.flush()
 
@@ -94,12 +95,11 @@ def run_cells(
     keys = [job_key(lab, asdict(trial_settings), r) for lab, trial_settings, r in jobs]
     saved = Checkpoint(checkpoint) if checkpoint is not None else None
     rows: dict[str, dict[str, Any]] = dict(saved.done) if saved else {}
-    pending_jobs = [(k, job) for k, job in zip(keys, jobs, strict=True) if k not in rows]
-    progress_line = Progress(len(pending_jobs)) if progress and pending_jobs else None
-    to_run = [job for _, job in pending_jobs]
+    pending = {k: job for k, job in zip(keys, jobs, strict=True) if k not in rows}
+    progress_line = Progress(len(pending)) if progress and pending else None
     with ProcessPoolExecutor(workers) if workers > 1 else nullcontext() as pool:
-        done = pool.map(_work, to_run) if pool else map(_work, to_run)
-        for (key, _), row in zip(pending_jobs, done, strict=True):
+        done = pool.map(_work, pending.values()) if pool else map(_work, pending.values())
+        for key, row in zip(pending, done, strict=True):
             rows[key] = saved.add(key, row) if saved else row
             if progress_line:
                 progress_line.step()
@@ -110,12 +110,6 @@ def _plain(x: Any) -> Any:
     if isinstance(x, np.generic):
         return x.item()
     raise TypeError(f"cannot store {type(x).__name__} in a checkpoint")
-
-
-def _clock(seconds: float) -> str:
-    m, s = divmod(round(seconds), 60)
-    h, m = divmod(m, 60)
-    return f"{h}:{m:02d}:{s:02d}"
 
 
 def _seed(label: str, rep: int) -> np.random.Generator:
