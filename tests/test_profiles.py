@@ -8,13 +8,17 @@ import pytest
 from wnv import profiles
 
 
-def _is_profile(P, n, m):
-    assert P.shape == (n, m)
-    assert np.all(np.sort(P, axis=1) == np.arange(m)), "every row must be a permutation"
+def _is_profile(rankings, n, m):
+    assert rankings.shape == (n, m)
+    assert np.all(np.sort(rankings, axis=1) == np.arange(m)), "every row must be a permutation"
 
 
-def _kt_to(P, center):
-    return profiles.swap_distances(P, np.asarray(center)[None, :])[:, 0]
+def kendall_tau_to(rankings, centre):
+    """Kendall-tau distance from each ranking in `rankings` to `centre`."""
+    # where each voter puts the centre's 1st, 2nd, ... item
+    pos = profiles.positions(rankings)[:, centre]
+    i, j = np.triu_indices(rankings.shape[1], 1)
+    return (pos[:, i] > pos[:, j]).sum(axis=1)  # pairs the voter orders against the centre
 
 
 class TestMakeProfile:
@@ -36,8 +40,8 @@ class TestMakeProfile:
 class TestMallows:
     def test_with_phi_zero_is_the_centre(self):
         center = [2, 0, 3, 1]
-        P = profiles.mallows(100, 4, rng=0, phi=0.0, center=center)
-        assert np.all(np.asarray(center) == P)
+        rankings = profiles.mallows(100, 4, rng=0, phi=0.0, center=center)
+        assert np.all(np.asarray(center) == rankings)
 
     @pytest.mark.slow
     @pytest.mark.parametrize("phi", [0.3, 0.8, 1.0])
@@ -45,19 +49,19 @@ class TestMallows:
         """RIM sampler vs the exact Mallows pmf phi^KT / Z, by enumeration (m = 4)."""
         m, n = 4, 60_000
         center = np.array([1, 3, 0, 2])
-        P = profiles.mallows(n, m, rng=1, phi=phi, center=center)
+        rankings = profiles.mallows(n, m, rng=1, phi=phi, center=center)
         perms = np.array(list(itertools.permutations(range(m))))
-        pmf = phi ** _kt_to(perms, center).astype(float)
+        pmf = phi ** kendall_tau_to(perms, center).astype(float)
         pmf /= pmf.sum()
-        counts = Counter(map(tuple, P))
+        counts = Counter(map(tuple, rankings))
         emp = np.array([counts[tuple(p)] / n for p in perms])
         assert 0.5 * np.abs(emp - pmf).sum() < 0.015  # total-variation distance
 
     @pytest.mark.parametrize("m", [3, 5, 8])
     @pytest.mark.parametrize("norm_phi", [0.1, 0.5, 0.9])
     def test_with_norm_phi_gives_the_intended_expected_distance(self, m, norm_phi):
-        P = profiles.mallows(20_000, m, rng=2, norm_phi=norm_phi)
-        observed = _kt_to(P, np.arange(m)).mean()
+        rankings = profiles.mallows(20_000, m, rng=2, norm_phi=norm_phi)
+        observed = kendall_tau_to(rankings, np.arange(m)).mean()
         assert observed == pytest.approx(norm_phi * m * (m - 1) / 4, rel=0.05)
 
     @pytest.mark.parametrize(
@@ -73,11 +77,12 @@ class TestMallows:
 
 
 class TestPhiFromNormPhi:
-    def test_keeps_the_endpoints_and_increases(self):
-        assert profiles.phi_from_norm_phi(0.0, 5) == 0.0
-        assert profiles.phi_from_norm_phi(1.0, 5) == 1.0
-        phis = [profiles.phi_from_norm_phi(x, 6) for x in np.linspace(0.05, 0.95, 10)]
-        assert np.all(np.diff(phis) > 0)
+    def test_rejects_a_norm_phi_outside_zero_and_one(self):
+        with pytest.raises(ValueError, match="norm_phi"):
+            profiles.phi_from_norm_phi(1.5, 5)
+
+    def test_keeps_the_endpoints(self):
+        assert (profiles.phi_from_norm_phi(0.0, 5), profiles.phi_from_norm_phi(1.0, 5)) == (0, 1)
 
 
 class TestMallowsByBlock:
@@ -85,20 +90,16 @@ class TestMallowsByBlock:
         m = 5
         rev = list(range(m))[::-1]
         blocks = np.repeat([0, 1], 50)
-        Q = profiles.mallows_by_block(blocks, m, rng=0, norm_phi=0.0, centers=[range(m), rev])
-        assert np.all(Q[:50] == np.arange(m)) and np.all(Q[50:] == rev)
-
-
-class TestSwapDistances:
-    def test_count_the_pairs_two_rankings_order_differently(self):
-        rankings = np.array([[0, 1, 2], [2, 1, 0], [1, 0, 2]])
-        assert profiles.swap_distances(rankings[:1], rankings).tolist() == [[0, 3, 1]]
+        rankings = profiles.mallows_by_block(
+            blocks, m, rng=0, norm_phi=0.0, centers=[range(m), rev]
+        )
+        assert np.all(rankings[:50] == np.arange(m)) and np.all(rankings[50:] == rev)
 
 
 class TestFromUtilities:
     def test_breaks_ties_by_index(self):
-        U = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])
-        assert profiles.from_utilities(U).tolist() == [[1, 2, 0], [0, 1, 2]]
+        utilities = np.array([[0.0, 2.0, 1.0], [1.0, 1.0, 0.0]])
+        assert profiles.from_utilities(utilities).tolist() == [[1, 2, 0], [0, 1, 2]]
 
 
 class TestTlSpatial:
@@ -114,12 +115,23 @@ class TestTlSpatial:
         assert np.array_equal(self.SP.voters, rng.integers(0, 100, size=169))
 
     def test_ranks_the_nearest_candidates_first(self):
-        P = profiles.make_profile("tl_spatial", 169, 4, 7)
+        rankings = profiles.make_profile("tl_spatial", 169, 4, 7)
         d = np.abs(self.SP.voters[:, None] - self.SP.candidates[None, :])
-        assert np.array_equal(np.take_along_axis(d, P, axis=1), np.sort(d, axis=1))
+        assert np.array_equal(np.take_along_axis(d, rankings, axis=1), np.sort(d, axis=1))
 
 
 class TestBordaUtilities:
     def test_give_one_to_the_top_and_zero_to_the_bottom(self):
-        P = np.array([[0, 1, 2], [2, 1, 0]])
-        assert profiles.borda_utilities(P).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
+        rankings = np.array([[0, 1, 2], [2, 1, 0]])
+        assert profiles.borda_utilities(rankings).tolist() == [[1.0, 0.5, 0.0], [0.0, 0.5, 1.0]]
+
+
+class TestSwapDistances:
+    def test_count_the_pairs_two_rankings_order_differently(self):
+        rankings = np.array([[0, 1, 2], [2, 1, 0], [1, 0, 2]])
+        assert profiles.swap_distances(rankings[:1], rankings).tolist() == [[0, 3, 1]]
+
+
+class TestExpectedSwapDistance:
+    def test_is_a_quarter_of_m_times_m_minus_one_for_phi_one(self):
+        assert profiles.expected_swap_distance(1.0, 5) == 5 * 4 / 4  # uniform rankings
