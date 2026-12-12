@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 import numpy as np
+import pandas as pd
 import pytest
 
 from wnv import sensitivity
@@ -9,6 +12,15 @@ FACTORS = {"mean_degree": (4.0, 8.0), "mean_weight": (0.2, 0.8), "dummy": (0.0, 
 def tiny(**kw):
     settings = {"n": 20, "topology": "tl_er", "weighting": "beta", "quiet_rounds": 5}
     return sensitivity.Study(name="tiny", factors=FACTORS, settings=settings, **kw)
+
+
+def fail(**kwargs):
+    raise RuntimeError("bootstrap failed")
+
+
+def failing_sobol_indices(**kwargs):
+    """A `stats.sobol_indices` whose result fails to bootstrap."""
+    return SimpleNamespace(bootstrap=fail)
 
 
 class TestStudy:
@@ -40,3 +52,24 @@ class TestRun:
         assert np.allclose(dummy[["S1", "ST"]], 0, atol=1e-12)
         split = sensitivity.variance_split(res.runs, study.outputs)
         assert np.allclose(split.sum(axis=1), 1)
+
+    @pytest.mark.filterwarnings("ignore")
+    def test_seeds_its_bootstrap_whatever_numpys_global_state(self):
+        study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
+        np.random.seed(1)
+        one = sensitivity.run(study).indices
+        np.random.seed(2)
+        two = sensitivity.run(study).indices
+        pd.testing.assert_frame_equal(one, two)
+
+    def test_restores_numpys_global_state_when_the_bootstrap_fails(self, monkeypatch):
+        monkeypatch.setattr(sensitivity.stats, "sobol_indices", failing_sobol_indices)
+        np.random.seed(5)
+        with pytest.raises(RuntimeError, match="bootstrap failed"):
+            sensitivity.run(tiny(n_base=4, replicates=1))
+        assert np.random.random() == np.random.RandomState(5).random()  # as if never seeded
+
+    @pytest.mark.filterwarnings("ignore")
+    def test_runs_a_study_with_a_single_output(self):
+        study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
+        assert len(sensitivity.run(study).indices) == len(FACTORS)
