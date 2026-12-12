@@ -30,12 +30,22 @@ class TestScores:
 class TestWinner:
     def test_breaks_a_tie_by_the_lowest_index(self):
         assert rules.winner(BALLOTS, "plurality") == 0  # 0 and 1 tie on two votes
+        assert rules.winner(BALLOTS, "plurality", rng=1) == 0  # an rng alone draws nothing
 
     def test_is_the_plurality_winner_by_default(self):
         assert rules.winner(BALLOTS) == 0  # Borda, veto and Copeland elect 1
 
-    def test_breaks_a_tie_at_random_with_an_rng(self):
-        assert {rules.winner(BALLOTS, "plurality", rng=s) for s in range(30)} == {0, 1}
+    def test_breaks_a_tie_at_random_when_asked(self):
+        assert {rules.winner(BALLOTS, "plurality", "random", rng=s) for s in range(30)} == {0, 1}
+
+    def test_draws_a_random_tie_break_from_the_given_rng(self):
+        for seed in range(5):
+            expected = np.random.default_rng(seed).choice([0, 1])
+            assert rules.winner(BALLOTS, "plurality", "random", rng=seed) == expected
+
+    def test_rejects_a_random_tie_break_without_an_rng(self):
+        with pytest.raises(ValueError, match="rng"):
+            rules.winner(BALLOTS, "plurality", "random")
 
     def test_rejects_an_unknown_rule(self):
         with pytest.raises(ValueError, match="rule"):

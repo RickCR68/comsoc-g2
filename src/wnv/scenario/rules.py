@@ -3,7 +3,7 @@
 How a rule counts:
     - every ballot adds a contribution to a total: a score per position, or for Copeland the pairwise comparisons;
     - the rule turns the total into a score per alternative;
-    - the winner has the highest score; ties go to the lowest index (Tsang & Larson 2016), or uniformly at random given `rng`.
+    - the winner has the highest score; by `TieBreak`, a tie goes to the lowest index (Tsang & Larson 2016) or to a uniform draw from `rng`.
 
 Ballot classes:
     - ballots with the same contribution form a ballot class;
@@ -41,10 +41,12 @@ def scores(rankings: Profile, rule: Rule = "plurality") -> Scores:
     return classes.scores(classes.count(classes.of(rankings)))
 
 
-def winner(rankings: Profile, rule: Rule = "plurality", rng: RNGLike = None) -> int:
-    """Winner under `rule`; lowest index on ties unless `rng` is given."""
+def winner(
+    rankings: Profile, rule: Rule = "plurality", tie_break: TieBreak = "lex", rng: RNGLike = None
+) -> int:
+    """Winner under `rule`, breaking a tie for first by `tie_break` (a random one draws from `rng`)."""
     classes = ballot_classes(rule, rankings.shape[1])
-    return classes.winner(classes.count(classes.of(rankings)), rng)
+    return classes.winner(classes.count(classes.of(rankings)), tie_break, rng)
 
 
 def win_shares(scores: np.ndarray, tie_break: TieBreak) -> np.ndarray:
@@ -108,11 +110,24 @@ class BallotClasses:
         totals = np.asarray(counts, dtype=float) @ self.contributions
         return self.tally(totals[..., None, :] + self.contributions)
 
-    def winner(self, counts: npt.ArrayLike, rng: RNGLike = None) -> int:
-        """Winner when class b holds `counts[b]` ballots; lowest index on ties unless `rng` is given."""
+    def winner(
+        self, counts: npt.ArrayLike, tie_break: TieBreak = "lex", rng: RNGLike = None
+    ) -> int:
+        """Winner when class b holds `counts[b]` ballots, breaking a tie for first by `tie_break`.
+
+        - `"lex"`: the lowest index; `"random"`: a uniform draw from `rng`, which it then needs.
+        """
         s = self.scores(counts)
         best = np.flatnonzero(s == s.max())
-        return int(best[0]) if rng is None else int(np.random.default_rng(rng).choice(best))
+        match tie_break:
+            case "lex":
+                return int(best[0])
+            case "random":
+                if rng is None:
+                    raise ValueError("a random tie-break needs an rng")
+                return int(np.random.default_rng(rng).choice(best))
+            case _:
+                assert_never(tie_break)
 
 
 @cache

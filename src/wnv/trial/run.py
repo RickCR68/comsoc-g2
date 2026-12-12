@@ -151,7 +151,6 @@ def play(
         max_rounds=trial_settings.max_rounds,
         quiet_rounds=trial_settings.quiet_rounds,
     )
-    ties = None if trial_settings.tie_break == "lex" else tie_rng
     start, final = classes.count(truthful), classes.count(run.ballots)
     return run, metrics.campaign_measures(
         setup.welfare_utilities,
@@ -159,8 +158,8 @@ def play(
         run.ballots,
         scores_truthful=classes.scores(start),
         scores_final=classes.scores(final),
-        winner_truthful=classes.winner(start, ties),
-        winner_final=classes.winner(final, ties),
+        winner_truthful=classes.winner(start, trial_settings.tie_break, tie_rng),
+        winner_final=classes.winner(final, trial_settings.tie_break, tie_rng),
     )
 
 
