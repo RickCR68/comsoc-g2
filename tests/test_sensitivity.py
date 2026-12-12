@@ -4,10 +4,17 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from wnv.study import sensitivity
 
 FACTORS = {"mean_degree": (4.0, 8.0), "mean_weight": (0.2, 0.8), "dummy": (0.0, 1.0)}
+
+
+def record_points(calls, x):
+    """A model for `stats.sobol_indices` that records the points it is asked to evaluate."""
+    calls.append(x.copy())  # SciPy changes its arrays in place after the call
+    return x[:1]
 
 
 def tiny(**kw):
@@ -38,6 +45,31 @@ class TestStudy:
     def test_sets_the_beta_concentration_from_its_log(self, point):
         trial_settings = sensitivity.set_factor(point, "log10_concentration", 2.0)
         assert trial_settings.weighting_params == {"mean": 0.3, "concentration": 100.0}
+
+    def test_samples_a_b_and_each_factors_mix_of_them_within_the_ranges(self):
+        study = tiny(n_base=8)
+        points = study.sample_points()
+        k, n = len(FACTORS), 8
+        assert points.shape == (k, n * (k + 2))
+        for row, (lo, hi) in enumerate(FACTORS.values()):
+            assert ((lo <= points[row]) & (points[row] <= hi)).all()
+        a, b = points[:, :n], points[:, n : 2 * n]
+        ab = points[:, 2 * n :].reshape(k, n, k)  # [factor, point, block]
+        for block in range(k):  # A, with this block's factor taken from B
+            expected = a.copy()
+            expected[block] = b[block]
+            assert np.array_equal(ab[:, :, block], expected)
+
+    def test_samples_the_points_scipy_evaluates(self):
+        study = tiny(n_base=8)
+        calls = []
+        stats.sobol_indices(
+            func=partial(record_points, calls),
+            n=8,
+            dists=[stats.uniform(lo, hi - lo) for lo, hi in FACTORS.values()],
+            rng=np.random.default_rng(study.seed),
+        )
+        assert np.array_equal(np.hstack(calls), study.sample_points())  # A, B, then AB
 
     def test_rejects_a_point_without_one_value_per_factor(self):
         with pytest.raises(ValueError):
@@ -184,7 +216,7 @@ class TestMain:
         printed = capsys.readouterr()
         assert "16 trials, 16 run" in printed.out  # 4 * (2 + 2) points, 1 replicate
         assert "S1_low" in printed.out  # the indices table
-        assert "trials, 0:00:00 elapsed" in printed.err  # a progress line per batch SciPy asks for
+        assert printed.err.count("\r16/16 trials") == 1  # one progress line for the whole study
 
     def test_writes_its_tables_with_named_columns_only(self, tmp_path):
         config = tmp_path / "tiny.toml"

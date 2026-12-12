@@ -14,7 +14,6 @@ import argparse
 import time
 import tomllib
 from dataclasses import dataclass, field, replace
-from functools import partial
 from pathlib import Path
 from typing import Any, Literal, assert_never, get_args
 
@@ -22,6 +21,7 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 from scipy import stats
+from scipy.stats import qmc
 
 from .. import trial
 from . import batch
@@ -83,6 +83,22 @@ class Study:
             trial_settings = set_factor(trial_settings, name, float(value))
         return trial_settings
 
+    def sample_points(self) -> np.ndarray:
+        """(factors, n_base * (factors + 2)): Saltelli's matrices A, B and AB side by side.
+
+        - A and B: `n_base` points each, from one Sobol' sequence with twice the factors, as SciPy's `sobol_indices` draws them;
+        - AB: for each factor in turn, A with that factor's row taken from B, interleaved point by point as SciPy evaluates it.
+        """
+        k = len(self.factors)
+        rng = np.random.default_rng(self.seed)
+        a_b = qmc.Sobol(d=2 * k, rng=rng, bits=64).random(self.n_base).T.reshape(2, k, -1)
+        for row, (lo, hi) in enumerate(self.factors.values()):
+            a_b[:, row] = stats.uniform(lo, hi - lo).ppf(a_b[:, row])
+        a, b = a_b
+        ab = np.tile(a, (k, 1, 1))  # page i: A with row i from B
+        ab[np.arange(k), np.arange(k)] = b
+        return np.hstack([a, b, np.moveaxis(ab, 0, -1).reshape(k, -1)])
+
 
 @dataclass
 class Result:
@@ -100,21 +116,25 @@ def run(
 
     - `checkpoint`, `progress`: as in `batch.run_cells`, so an interrupted study resumes.
     """
-    batches: list[pd.DataFrame] = []  # the trials of each call of the model, in order
+    n_factors, n, n_outputs = len(study.factors), study.n_base, len(study.outputs)
+    points = study.sample_points()
     start = time.perf_counter()
-    sobol_result = stats.sobol_indices(
-        func=partial(
-            _evaluate,
-            study=study,
-            batches=batches,
-            workers=workers,
-            checkpoint=checkpoint,
-            progress=progress,
-        ),
-        n=study.n_base,
-        dists=[stats.uniform(lo, hi - lo) for lo, hi in study.factors.values()],
-        rng=np.random.default_rng(study.seed),
+    cells = [(study.name, study.settings_at(x)) for x in points.T]
+    runs = pd.DataFrame(
+        batch.run_cells(cells, study.replicates, workers, checkpoint=checkpoint, progress=progress)
     )
+    runs["point"] = runs.index // study.replicates
+    runs[list(study.factors)] = np.repeat(points.T, study.replicates, axis=0)
+    # (outputs, points): the mean of each output over a point's replicates
+    means = runs.groupby("point")[study.outputs].mean().to_numpy(dtype=float).T
+    evaluations = {
+        "f_A": means[:, :n],
+        "f_B": means[:, n : 2 * n],
+        "f_AB": np.moveaxis(
+            means[:, 2 * n :].reshape(n_outputs, n, n_factors), -1, 0
+        ),  # (factors, outputs, n)
+    }
+    sobol_result = stats.sobol_indices(func=evaluations, n=n)
     seconds = time.perf_counter() - start
     # SciPy's bootstrap takes no rng and draws from NumPy's global state: seed it, then restore it
     state = np.random.get_state()
@@ -141,7 +161,7 @@ def run(
         for o, out in enumerate(study.outputs)
         for k, name in enumerate(study.factors)
     ]
-    return Result(pd.DataFrame(rows), pd.concat(batches, ignore_index=True), seconds)
+    return Result(pd.DataFrame(rows), runs, seconds)
 
 
 def variance_split(runs: pd.DataFrame, outputs: list[str]) -> pd.DataFrame:
@@ -190,32 +210,6 @@ def main(argv: list[str] | None = None) -> None:
         f"{trials} trials, {ran} run in {study_result.seconds:.0f} s ({ran / study_result.seconds:.1f} per second)"
     )
     print(study_result.indices.round(3).to_string(index=False))
-
-
-def _evaluate(
-    X: np.ndarray,
-    *,
-    study: Study,
-    batches: list[pd.DataFrame],
-    workers: int,
-    checkpoint: str | Path | None,
-    progress: bool,
-) -> np.ndarray:
-    """The model as SciPy calls it: `X` (factors, points) -> mean outputs (outputs, points).
-
-    - appends this call's trials to `batches`, numbering their points after the earlier calls'.
-    """
-    cells = [(study.name, study.settings_at(x)) for x in X.T]
-    rows = pd.DataFrame(
-        batch.run_cells(cells, study.replicates, workers, checkpoint=checkpoint, progress=progress)
-    )
-    first = sum(len(b) for b in batches) // study.replicates  # points in earlier batches
-    rows["point"] = first + rows.index // study.replicates
-    rows[list(study.factors)] = np.repeat(X.T, study.replicates, axis=0)
-    batches.append(rows)
-    means = rows.groupby("point")[study.outputs].mean()
-    # a writable copy: SciPy writes into it, and pandas returns a read-only view of one column
-    return np.array(means.to_numpy(dtype=float).T, dtype=float)
 
 
 if __name__ == "__main__":
