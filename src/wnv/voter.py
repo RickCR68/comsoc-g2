@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Callable
+from typing import assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -166,27 +167,24 @@ def memoised(outcomes: Outcomes) -> Outcomes:
 # ------------------------------------------------------------ Tsang & Larson's voter
 
 
-def ratings(T: np.ndarray, P: np.ndarray, util: np.ndarray, ties: str) -> np.ndarray:
-    """Prospective rating of every candidate (Myerson & Weber 1993), ``util[x] = u_x``.
-
-    ``ties``: ``"none"`` (D default, ties only), ``"prob"`` / ``"lex"`` (thesis formulas for
-    random / lexicographic tie-breaking, with near-ties), ``"prob_d"`` / ``"lex_d"`` (the D
-    code's index conventions).
-    """
+def ratings(
+    T: np.ndarray, P: np.ndarray, util: np.ndarray, tie_break: TieBreak, weighs_near_ties: bool
+) -> np.ndarray:
+    """Prospective rating of every candidate (Myerson & Weber 1993), ``util[x] = u_x``: with
+    ``weighs_near_ties``, the thesis's formula for the election's ``tie_break`` (§5.1.2);
+    without, ties only (the D code's default)."""
     m = len(util)
     du = util[:, None] - util[None, :]
-    lower = np.arange(m)[:, None] < np.arange(m)[None, :]
-    if ties == "none":
+    if not weighs_near_ties:
         W = T
-    elif ties == "prob":
-        W = 0.5 * (T + P)
-    elif ties == "lex":
-        W = np.where(lower, P, T)
-    elif ties in ("prob_d", "lex_d"):
-        Pd = np.where(lower, P, P.T)
-        W = 0.5 * (T + Pd) if ties == "prob_d" else np.where(lower, T, Pd)
     else:
-        raise ValueError(ties)
+        match tie_break:
+            case "lex":
+                W = np.where(np.arange(m)[:, None] < np.arange(m)[None, :], P, T)
+            case "random":
+                W = 0.5 * (T + P)
+            case _:
+                assert_never(tie_break)
     return np.asarray((W * du).sum(1), dtype=float)
 
 
@@ -200,11 +198,13 @@ def tl_vote(
     include_self: bool,
     smoothing: float,
     switch_threshold: float,
-    ties: str,
+    tie_break: TieBreak,
+    weighs_near_ties: bool,
 ) -> int:
     """Tsang & Larson's plurality voter: the poll, smoothed into vote probabilities for the
     other n - 1 voters, scored by prospective ratings; she keeps her truthful vote unless
     another candidate rates more than ``switch_threshold`` times her utility range higher."""
     counts = poll(seen, own, len(util), include_self)
-    T, P = poll_ties(n - 1, tuple(int(c) for c in counts), smoothing, ties != "none")
-    return choose(ratings(T, P, util, ties), truthful, switch_threshold * np.ptp(util))
+    T, P = poll_ties(n - 1, tuple(int(c) for c in counts), smoothing, weighs_near_ties)
+    rating = ratings(T, P, util, tie_break, weighs_near_ties)
+    return choose(rating, truthful, switch_threshold * np.ptp(util))

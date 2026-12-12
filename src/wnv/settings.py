@@ -40,9 +40,10 @@ class Settings:
     """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
     so the same information always gives the same vote (``"per_information"``)."""
     tie_break: rules.TieBreak = "lex"
-    """Ties in the election, known to the voters: ``"lex"`` (lowest index) or ``"random"``."""
-    ties: str = "lex"
-    """The T&L voter's tie formula (see :func:`voter.ratings`)."""
+    """Ties in the election, known to both voters: ``"lex"`` (lowest index) or ``"random"``."""
+    weighs_near_ties: bool = True
+    """The ``"tl"`` voter also weighs near ties, by the thesis's formula for ``tie_break``;
+    ``False`` weighs ties only, as the D code does by default."""
     include_self: bool = True
     """Count the voter's own current ballot in her poll (both voters; the paper does)."""
     smoothing: float = 1.0

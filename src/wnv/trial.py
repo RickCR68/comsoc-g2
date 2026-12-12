@@ -160,6 +160,8 @@ def _vote_function(
     rng: np.random.Generator,
 ) -> campaign.Vote:
     """The voter of ``st``, as ``run_election`` calls it."""
+    if st.tie_break not in ("lex", "random"):  # both voters know the election's tie-break
+        raise ValueError(f"unknown tie_break {st.tie_break!r}")
     if st.voter == "tl":
         if st.rule != "plurality":
             raise ValueError(f"the T&L voter needs rule 'plurality', not {st.rule!r}")
@@ -172,7 +174,8 @@ def _vote_function(
             include_self=st.include_self,
             smoothing=st.smoothing,
             switch_threshold=st.switch_threshold,
-            ties=st.ties,
+            tie_break=st.tie_break,
+            weighs_near_ties=st.weighs_near_ties,
         )
     if st.voter in ("sampled", "exact"):
         if st.resample not in ("per_turn", "per_information"):

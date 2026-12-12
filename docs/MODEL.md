@@ -31,7 +31,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 | `rule` | `plurality`, `veto`, `borda`, `copeland` | `plurality` | T&L | Ballots are the rule's ballot classes (4, 4, 24, 24 for m = 4). |
 | `update` | `sequential`, `simultaneous` | `sequential` | T&L | |
 | `order` | `index`, `random` | `index` | T&L | Draft: random, drawn once per run. |
-| `tie_break` | `lex`, `random` | `lex` | T&L | Known to the voters. |
+| `tie_break` | `lex`, `random` | `lex` | T&L | Known to both voters: under `random` our voter counts a tie as a shared chance to win, and the `tl` voter uses the thesis's formula for random tie-breaking (Table 1's `prob`). The D code always breaks the election's ties by index; in 180 paper trials no count was ever tied for first, so the replication is unchanged. |
 | memory | (fixed) | last ballot seen of each neighbour | ours | Identical to the paper at w = 1. Planned: forgetting. |
 
 ## Voter
@@ -40,7 +40,7 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 |---|---|---|---|---|
 | `voter` | `tl`, `sampled`, `exact` | `tl` | T&L | `tl`: prospective ratings, plurality only. `sampled` / `exact`: our expected-utility best response (draft), on the electorate's utilities (−d² for spatial voters, Borda for ordinal cultures); `exact` only for few classes and small n. |
 | no neighbours | (fixed) | votes from her own ballot plus smoothing | T&L D code | The thesis freezes her ballot (p. 69); the D code still lets her respond. |
-| `ties` | `none`, `lex`, `prob`, `lex_d`, `prob_d` | `lex` | T&L thesis | The `tl` voter's tie formula; `none` is the D code's default. |
+| `weighs_near_ties` | `True`, `False` | `True` | T&L thesis, D code | The `tl` voter also weighs near ties (a candidate one vote short), by the thesis's formula for the election's `tie_break` (§5.1.2); `False` weighs ties only, the D code's default (`--ties=none`). The D code's own lexicographic and probabilistic modes differ from the thesis in their index conventions and are not modelled: the reference port found the same numbers within noise for all of them, and its Table 1 uses the thesis's formulas, as notebook 01 does. |
 | `include_self` | `True`, `False` | `True` | T&L, draft | Count her own ballot in her poll. For our voter it is also counted as her vote, so `True` counts it twice and made veto runs cycle. Open for our experiments. |
 | `smoothing` | ≥ 0 | 1 | T&L | +1 per candidate. Our voter spreads `smoothing · m` over the B classes (the draft's κ), so plurality is the paper's poll for any m. |
 | `samples` | positive integer | 100 | draft | Sampled profiles per vote. |

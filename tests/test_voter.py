@@ -171,3 +171,32 @@ class TestScenarios:
     def test_exact_refuses_too_many_splits(self):
         with pytest.raises(ValueError, match="sampled voter"):
             voter.exact(100, np.full(24, 1 / 24))
+
+
+class TestTlVote:
+    TIES = pytest.mark.parametrize(
+        "tie_break, weighs_near_ties", [("lex", True), ("random", True), ("lex", False)]
+    )
+
+    def tl(self, seen, tie_break, weighs_near_ties):
+        return voter.tl_vote(
+            np.array(seen),
+            0,
+            UTIL[[0, 1, 2]],
+            0,
+            n=10,
+            include_self=True,
+            smoothing=1.0,
+            switch_threshold=0.0,
+            tie_break=tie_break,
+            weighs_near_ties=weighs_near_ties,
+        )
+
+    @TIES
+    def test_compromises_when_her_favourite_cannot_win(self, tie_break, weighs_near_ties):
+        # four seen for 2 and four for 1, her favourite 0 nowhere: she backs 1 over 2
+        assert self.tl([2, 2, 2, 2, 1, 1, 1, 1, -1], tie_break, weighs_near_ties) == 1
+
+    @TIES
+    def test_keeps_her_truthful_vote_when_her_favourite_leads(self, tie_break, weighs_near_ties):
+        assert self.tl([0, 0, 0, 0, 2, 2, 2, 1, -1], tie_break, weighs_near_ties) == 0
