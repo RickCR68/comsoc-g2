@@ -100,6 +100,17 @@ A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, ev
 
 `docs/MODEL.md` lists every modelling choice: its setting, the options, the default and where it comes from, and the open decisions.
 
+## Layout
+
+The package `src/wnv/` has four folders, each importing only from the ones above it:
+
+- `scenario/`: what an election is made of: `graphs`, `weights`, `profiles`, `rules`;
+- `dynamics/`: how the ballots change: `voter`, `ties`, `campaign`;
+- `trial/`: one trial: `settings`, `run`, `metrics`;
+- `study/`: many trials: `batch`, `summary`, `sensitivity`.
+
+`types.py` holds the array types they share; `trial.Settings`, `trial.baseline` and `trial.run_trial` are the public path.
+
 ## Glossary
 
 The levels of the model, from the smallest:

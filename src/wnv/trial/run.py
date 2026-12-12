@@ -23,11 +23,7 @@ import numpy as np
 from ..dynamics import campaign, voter
 from ..scenario import graphs, profiles, rules, weights
 from . import metrics
-
-# re-exported, so callers write `trial.Settings` (the `as` form is how mypy sees a re-export)
-from .settings import OPTIONS as OPTIONS  # noqa: PLC0414
-from .settings import Settings as Settings  # noqa: PLC0414
-from .settings import baseline as baseline  # noqa: PLC0414
+from .settings import Settings
 
 
 @dataclass(frozen=True)
