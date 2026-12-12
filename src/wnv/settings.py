@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import profiles
+from . import graphs, profiles
 
 
 @dataclass
@@ -20,7 +20,7 @@ class Settings:
     culture_params: dict[str, Any] = field(default_factory=dict)
     rule: str = "plurality"
     """Voting rule of the election (``rules.RULES``); ballots are its ballot classes."""
-    topology: str = "tl_er"
+    topology: graphs.Topology = "tl_er"
     degree: float = 8
     graph_params: dict[str, Any] = field(default_factory=dict)
     """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;

@@ -1,267 +1,248 @@
-"""Network topologies, all built at the same mean degree.
+"""Network topologies, built by name with `make_graph`.
 
-Every graph is directed: an arc i -> j means "i observes j"; undirected shapes have both arcs.
-Build them with :func:`make_graph`; ``tl_*`` are Tsang & Larson's (2016) graphs, ported from
-Tsang's D code with the same random-number order.
+Every graph is directed:
+    - an arc i -> j means "i observes j";
+    - an undirected link becomes the two arcs i -> j and j -> i.
+
+Two families:
+    - the general shapes: networkx generators at a given mean degree, redrawn until connected;
+    - `tl_*`: Tsang & Larson's (2016) graphs, ported from Tsang's D code;
+        - they draw random numbers in the same order as the D code;
+        - drawn once, not redrawn until connected, so they may be disconnected.
+
+Adding a general shape:
+    - write `name(n, mean_out_degree, rng, *, its parameters) -> nx.Graph`;
+    - add its name to `Shape` and a case to `_draw_shape`;
+    - put group or role labels on the nodes, as `sbm` does with "block";
+    - add it to docs/MODEL.md.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal, assert_never, get_args
 
 import networkx as nx
 import numpy as np
 import numpy.typing as npt
 
+from .profiles import Spatial
 from .types import RNGLike
 
-MAX_TRIES = 100
-"""Attempts at a connected graph before giving up."""
+PaperGraph = Literal["tl_er", "tl_her", "tl_ba", "tl_hba"]
+Shape = Literal["ws", "sbm", "regular"]
+Topology = Literal[PaperGraph, Shape]
+MAX_TRIES = 100  # attempts at a connected graph
 
-
-def _seed(rng: np.random.Generator) -> int:
-    """Draw an int seed for NetworkX."""
-    return int(rng.integers(2**31 - 1))
-
-
-def _connected(make: Callable[[int], nx.Graph], rng: np.random.Generator) -> nx.Graph:
-    """Re-sample until connected, so every graph has exactly n voters (Tsang 2017, §2.5.1)."""
-    for _ in range(MAX_TRIES):
-        G = make(_seed(rng))
-        if nx.is_connected(G):
-            return G
-    raise RuntimeError(
-        f"no connected graph after {MAX_TRIES} tries; increase avg_degree "
-        "(ER needs roughly avg_degree > ln n)"
-    )
-
-
-# ------------------------------------------------------------------- general shapes
-
-
-def erdos_renyi(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Erdős–Rényi G(n, p) with ``p = avg_degree / (n - 1)``."""
-    p = avg_degree / (n - 1)
-    return _connected(lambda s: nx.gnp_random_graph(n, p, seed=s), rng)
-
-
-def watts_strogatz(
-    n: int, avg_degree: float, rng: np.random.Generator, rewire: float = 0.1
-) -> nx.Graph:
-    """Watts–Strogatz ring, ``avg_degree`` rounded to even, edges rewired w.p. ``rewire``."""
-    k = max(2, 2 * round(avg_degree / 2))
-    return _connected(lambda s: nx.watts_strogatz_graph(n, k, rewire, seed=s), rng)
-
-
-def barabasi_albert(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Barabási–Albert: each new node attaches to ``avg_degree / 2`` existing nodes."""
-    return nx.barabasi_albert_graph(n, max(1, round(avg_degree / 2)), seed=_seed(rng))
-
-
-def holme_kim(
-    n: int, avg_degree: float, rng: np.random.Generator, triad_prob: float = 0.5
-) -> nx.Graph:
-    """Holme–Kim: BA growth where each attachment closes a triangle w.p. ``triad_prob``."""
-    m_edges = max(1, round(avg_degree / 2))
-    return nx.powerlaw_cluster_graph(n, m_edges, triad_prob, seed=_seed(rng))
-
-
-def stochastic_block(
-    n: int, avg_degree: float, rng: np.random.Generator, blocks: int = 2, mixing: float = 0.1
-) -> nx.Graph:
-    """SBM with equal communities; ``mixing`` is the share of edges leaving a community."""
-    sizes = [n // blocks + (1 if b < n % blocks else 0) for b in range(blocks)]
-    size = n / blocks
-    P = np.full((blocks, blocks), avg_degree * mixing / (n - size))
-    np.fill_diagonal(P, avg_degree * (1 - mixing) / (size - 1))
-    P = np.clip(P, 0.0, 1.0)
-    # nx.Graph(...) drops the partition attribute but keeps the node attribute "block"
-    return _connected(lambda s: nx.Graph(nx.stochastic_block_model(sizes, P.tolist(), seed=s)), rng)
-
-
-def random_regular(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Uniform random d-regular graph with ``d = round(avg_degree)``."""
-    return _connected(lambda s: nx.random_regular_graph(round(avg_degree), n, seed=s), rng)
-
-
-def complete(n: int, avg_degree: float, rng: np.random.Generator) -> nx.Graph:
-    """Complete graph; ``avg_degree`` is ignored."""
-    return nx.complete_graph(n)
-
-
-# ------------------------------------------------- Tsang & Larson (2016) graphs
-
-
-def _homophily(positions: npt.ArrayLike, span: int) -> np.ndarray:
-    """Homophily factor ``h_ij = (span - |p_i - p_j|) / span``."""
-    p = np.asarray(positions, float)
-    return np.asarray((span - np.abs(p[:, None] - p[None, :])) / span, dtype=float)
-
-
-def _arcs_from(A: np.ndarray) -> nx.DiGraph:
-    """Directed graph on nodes 0..n-1 with an arc i -> j wherever ``A[i, j]``."""
-    np.fill_diagonal(A, False)
-    return nx.from_numpy_array(A, create_using=nx.DiGraph)
-
-
-def tl_er(
-    n: int, avg_degree: float, rng: np.random.Generator, pr: float | None = None
-) -> nx.DiGraph:
-    """Directed ER: each arc independently w.p. ``pr`` (default ``avg_degree / (n - 1)``)."""
-    pr = avg_degree / (n - 1) if pr is None else pr
-    return _arcs_from(rng.random((n, n)) < pr)
-
-
-def tl_her(
-    n: int,
-    avg_degree: float,
-    rng: np.random.Generator,
-    *,
-    positions: npt.ArrayLike,
-    pr: float | None = None,
-    span: int = 100,
-) -> nx.DiGraph:
-    """Directed homophilous ER: arc i -> j w.p. ``pr * h_ij``; the paper doubles ``pr``."""
-    pr = 2 * avg_degree / (n - 1) if pr is None else pr
-    return _arcs_from(rng.random((n, n)) < pr * _homophily(positions, span))
-
-
-def _roulette_int(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """Draw ``k`` distinct indices proportional to weight (D ``Roulette!int``)."""
-    w = np.asarray(weights, float).copy()
-    picks = []
-    for _ in range(k):
-        tot = w.sum()
-        if tot <= 0:
-            break
-        idx = int(rng.choice(len(w), p=w / tot))
-        picks.append(idx)
-        w[idx] = 0.0
-    return picks
-
-
-def _roulette_double(weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
-    """D ``Roulette!double``: stops early once the drawn weight exceeds what's left."""
-    w = np.asarray(weights, float).copy()
-    picks: list[int] = []
-    tally = 0.0
-    for _ in range(k):
-        tot = w.sum()
-        if tally >= tot:
-            break
-        idx = int(rng.choice(len(w), p=w / tot))
-        picks.append(idx)
-        tally += w[idx]
-        w[idx] = 0.0
-    return picks
-
-
-def _ba_from_seed_edge(
-    n: int, attach: int, rng: np.random.Generator, positions: npt.ArrayLike | None, span: int
-) -> nx.Graph:
-    """BA from one seed edge, as in the D code; with ``positions`` attachment is weighted by h."""
-    G = nx.Graph()
-    G.add_nodes_from(range(n))
-    G.add_edge(0, 1)
-    deg = np.zeros(n)
-    deg[0] = deg[1] = 1
-    p = None if positions is None else np.asarray(positions, float)
-    for x in range(2, n):
-        if p is None:
-            targets = _roulette_int(deg[:x], attach, rng)
-        else:  # same arithmetic order as the D port, so the draws are identical
-            targets = _roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
-        for t in targets:
-            G.add_edge(x, t)
-            deg[x] += 1
-            deg[t] += 1
-    return G
-
-
-def tl_ba(
-    n: int, avg_degree: float, rng: np.random.Generator, attach: int | None = None
-) -> nx.Graph:
-    """Undirected BA from one seed edge; ``attach`` defaults to ``avg_degree / 2``."""
-    attach = max(1, round(avg_degree / 2)) if attach is None else attach
-    return _ba_from_seed_edge(n, attach, rng, None, 100)
-
-
-def tl_hba(
-    n: int,
-    avg_degree: float,
-    rng: np.random.Generator,
-    *,
-    positions: npt.ArrayLike,
-    attach: int | None = None,
-    span: int = 100,
-) -> nx.Graph:
-    """Undirected homophilous BA: attachment weighted by degree times h."""
-    attach = max(1, round(avg_degree / 2)) if attach is None else attach
-    return _ba_from_seed_edge(n, attach, rng, positions, span)
-
-
-PAPER_DEGREES = [8, 12, 16, 20, 24, 28]
-"""Mean out-degrees used in the paper (thesis fn. 3)."""
-
-PAPER_PARAMS: dict[str, dict[int, dict[str, float]]] = {
+PAPER_DEGREES = [8, 12, 16, 20, 24, 28]  # the paper's mean out-degrees (thesis fn. 3)
+# the paper's exact generator parameters:
+# make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])
+PAPER_PARAMS: dict[Topology, dict[int, dict[str, float]]] = {
     "tl_er": {d: {"pr": p} for d, p in zip(PAPER_DEGREES, [0.045, 0.07, 0.095, 0.12, 0.145, 0.17])},
     "tl_her": {d: {"pr": p} for d, p in zip(PAPER_DEGREES, [0.09, 0.14, 0.19, 0.24, 0.29, 0.34])},
     "tl_ba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
     "tl_hba": {d: {"attach": d // 2} for d in PAPER_DEGREES},
 }
-"""The paper's exact generator parameters, e.g.
-``make_graph("tl_er", 169, 8, **PAPER_PARAMS["tl_er"][8])``."""
-
-
-# ------------------------------------------------------------------- building
-
-
-TOPOLOGIES: dict[str, Callable[..., nx.Graph]] = {
-    "er": erdos_renyi,
-    "ws": watts_strogatz,
-    "ba": barabasi_albert,
-    "holme_kim": holme_kim,
-    "sbm": stochastic_block,
-    "regular": random_regular,
-    "complete": complete,
-    "tl_er": tl_er,
-    "tl_her": tl_her,
-    "tl_ba": tl_ba,
-    "tl_hba": tl_hba,
-}
-GENERAL = ("er", "ws", "ba", "holme_kim", "sbm", "regular", "complete")
-"""The general shapes."""
-PAPER = ("tl_er", "tl_her", "tl_ba", "tl_hba")
-"""Tsang & Larson's graphs."""
-NEEDS_POSITIONS = ("tl_her", "tl_hba")
-"""Topologies that take the voters' 1-D ``positions`` (homophily)."""
 
 
 def make_graph(
-    topology: str, n: int, avg_degree: float, rng: RNGLike = None, **params: Any
+    topology: Topology,
+    n: int,
+    mean_out_degree: float,
+    rng: RNGLike = None,
+    *,
+    spatial: Spatial | None = None,
+    **params: Any,
 ) -> nx.DiGraph:
-    """Build a topology by name, as a directed graph (arc i -> j: i observes j)."""
-    if topology not in TOPOLOGIES:
-        raise ValueError(f"unknown topology {topology!r}; choose from {sorted(TOPOLOGIES)}")
-    G = TOPOLOGIES[topology](n, avg_degree, np.random.default_rng(rng), **params)
-    return G if G.is_directed() else G.to_directed()
+    """Build a topology by name, as a directed graph (arc i -> j: i observes j).
+
+    - `params`: the topology's own parameters;
+        - see `tl_er`, `tl_ba`, `ws`, `sbm`, `regular`;
+        - any other parameter raises a TypeError;
+    - `spatial`: the spatial electorate, whose voters' positions `tl_her` and `tl_hba` need;
+        - the other topologies ignore it, so a trial can always pass it.
+    """
+    if topology not in get_args(Topology):
+        raise ValueError(f"unknown topology {topology!r}; choose from {get_args(Topology)}")
+    rng = np.random.default_rng(rng)
+    match topology:
+        # Tsang & Larson's graphs: one draw, as in the D code
+        case "tl_er":
+            return tl_er(n, mean_out_degree, rng, **params)
+        case "tl_her" if spatial is not None:
+            return tl_er(
+                n, mean_out_degree, rng, positions=spatial.voters, span=spatial.span, **params
+            )
+        case "tl_ba":
+            return tl_ba(n, mean_out_degree, rng, **params).to_directed()
+        case "tl_hba" if spatial is not None:
+            network = tl_ba(
+                n, mean_out_degree, rng, positions=spatial.voters, span=spatial.span, **params
+            )
+            return network.to_directed()
+        case "tl_her" | "tl_hba":
+            raise ValueError(f"topology {topology!r} needs the voters' positions")
+        # the general shapes: redrawn until every voter is in one component (thesis §2.5.1)
+        case _:
+            for _ in range(MAX_TRIES):
+                network = _draw_shape(topology, n, mean_out_degree, rng, **params)
+                if nx.is_connected(network):
+                    return network.to_directed()
+            raise RuntimeError(
+                f"no connected {topology} graph after {MAX_TRIES} tries; increase mean_out_degree"
+            )
 
 
-def describe(G: nx.Graph, max_nodes_for_paths: int = 2000) -> dict[str, float]:
-    """Mean out-degree and structure of the undirected projection: spread, clustering, paths."""
-    out = np.array(
-        [d for _, d in G.out_degree()] if G.is_directed() else [d for _, d in G.degree()], float
-    )
-    U = G.to_undirected()
-    deg = np.array([d for _, d in U.degree()], float)
-    paths = nx.is_connected(U) and U.number_of_nodes() <= max_nodes_for_paths
-    return {
-        "n": U.number_of_nodes(),
-        "mean_degree": float(out.mean()),
-        "degree_cv": float(deg.std() / deg.mean()) if deg.mean() > 0 else float("nan"),
-        "max_degree": float(deg.max()),
-        "clustering": nx.average_clustering(U),
-        "assortativity": nx.degree_assortativity_coefficient(U) if deg.std() > 0 else float("nan"),
-        "avg_path_length": nx.average_shortest_path_length(U) if paths else float("nan"),
-    }
+def ws(
+    n: int, mean_out_degree: float, rng: np.random.Generator, *, rewire: float = 0.1
+) -> nx.Graph:
+    """Watts-Strogatz ring.
+
+    - each voter's degree is `mean_out_degree` rounded to an even number, at least 2;
+    - each link is rewired with probability `rewire`.
+    """
+    return nx.watts_strogatz_graph(n, max(2, 2 * round(mean_out_degree / 2)), rewire, seed=rng)
+
+
+def sbm(
+    n: int,
+    mean_out_degree: float,
+    rng: np.random.Generator,
+    *,
+    blocks: int = 2,
+    mixing: float = 0.1,
+) -> nx.Graph:
+    """Stochastic block model with `blocks` communities of equal size (differing by at most one).
+
+    - each node's community is in its "block" attribute;
+    - an expected share `mixing` of the links runs between communities;
+    - `blocks` must be between 2 and n - 1.
+    """
+    if not 2 <= blocks < n:
+        raise ValueError(f"blocks must be between 2 and n - 1, not {blocks}")
+    size = n / blocks
+    p_in = min(1.0, mean_out_degree * (1 - mixing) / (size - 1))
+    p_out = min(1.0, mean_out_degree * mixing / (n - size))
+    sizes = [len(b) for b in np.array_split(range(n), blocks)]
+    return nx.random_partition_graph(sizes, p_in, p_out, seed=rng)
+
+
+def regular(n: int, mean_out_degree: float, rng: np.random.Generator) -> nx.Graph:
+    """Random graph in which every voter has degree `round(mean_out_degree)`."""
+    return nx.random_regular_graph(round(mean_out_degree), n, seed=rng)
+
+
+def tl_er(
+    n: int,
+    mean_out_degree: float,
+    rng: np.random.Generator,
+    pr: float | None = None,
+    positions: npt.ArrayLike | None = None,
+    span: int = 100,
+) -> nx.DiGraph:
+    """Directed ER, as in the D code: each arc i -> j drawn independently.
+
+    - without `positions` (ER): probability `pr`, by default `mean_out_degree / (n - 1)`;
+    - with `positions` (hER): probability `pr * h_ij`;
+        - `h_ij = (span - |p_i - p_j|) / span` is the homophily factor;
+        - `p_i` is voter i's position;
+        - `pr` defaults to `2 * mean_out_degree / (n - 1)`, as in the paper.
+    """
+    if pr is None:
+        pr = (1 if positions is None else 2) * mean_out_degree / (n - 1)
+    draws = rng.random((n, n))
+    if positions is None:
+        adjacency = draws < pr
+    else:
+        p = np.asarray(positions, float)
+        adjacency = draws < pr * ((span - np.abs(p[:, None] - p[None, :])) / span)
+    np.fill_diagonal(adjacency, False)
+    return nx.from_numpy_array(adjacency, create_using=nx.DiGraph)
+
+
+def tl_ba(
+    n: int,
+    mean_out_degree: float,
+    rng: np.random.Generator,
+    attach: int | None = None,
+    positions: npt.ArrayLike | None = None,
+    span: int = 100,
+) -> nx.Graph:
+    """Undirected BA starting from the single link 0 - 1, as in the D code.
+
+    - each new voter links to `attach` earlier voters;
+        - `attach` defaults to `mean_out_degree / 2`, rounded, at least 1;
+    - each earlier voter is chosen with probability proportional to a weight:
+        - without `positions` (BA): its degree;
+        - with `positions` (hBA): its degree times the homophily factor of `tl_er`.
+    """
+    attach = max(1, round(mean_out_degree / 2)) if attach is None else attach
+    network = nx.Graph()
+    network.add_nodes_from(range(n))
+    network.add_edge(0, 1)
+    deg = np.zeros(n)
+    deg[0] = deg[1] = 1
+    p = None if positions is None else np.asarray(positions, float)
+    for x in range(2, n):
+        if p is None:
+            targets = roulette_int(deg[:x], attach, rng)
+        else:  # same arithmetic order as the D code, so the draws are identical
+            targets = roulette_double(deg[:x] * (span - np.abs(p[:x] - p[x])) / span, attach, rng)
+        for t in targets:
+            network.add_edge(x, t)
+            deg[x] += 1
+            deg[t] += 1
+    return network
+
+
+# The two roulettes, and the homophily factor written two ways in tl_er and tl_ba, look alike,
+# but each follows the D code's arithmetic, so the draws are identical to it.
+def roulette_int(selection_weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
+    """D's `Roulette!int`: `k` distinct indices, drawn without replacement.
+
+    - each with probability proportional to its weight;
+    - fewer than `k` if the weight runs out.
+    """
+    remaining_weights = np.asarray(selection_weights, float).copy()
+    picks = []
+    for _ in range(k):
+        remaining_total = remaining_weights.sum()
+        if remaining_total <= 0:
+            break
+        idx = int(rng.choice(len(remaining_weights), p=remaining_weights / remaining_total))
+        picks.append(idx)
+        remaining_weights[idx] = 0.0
+    return picks
+
+
+def roulette_double(selection_weights: np.ndarray, k: int, rng: np.random.Generator) -> list[int]:
+    """D's `Roulette!double`: as `roulette_int`, but it can stop early.
+
+    - it stops once the weight already picked is at least the weight still left.
+    """
+    remaining_weights = np.asarray(selection_weights, float).copy()
+    picks: list[int] = []
+    tally = 0.0
+    for _ in range(k):
+        remaining_total = remaining_weights.sum()
+        if tally >= remaining_total:
+            break
+        idx = int(rng.choice(len(remaining_weights), p=remaining_weights / remaining_total))
+        picks.append(idx)
+        tally += remaining_weights[idx]
+        remaining_weights[idx] = 0.0
+    return picks
+
+
+def _draw_shape(
+    shape: Shape, n: int, mean_out_degree: float, rng: np.random.Generator, **params: Any
+) -> nx.Graph:
+    """One undirected draw of a general shape, with its own `params`."""
+    match shape:
+        case "ws":
+            return ws(n, mean_out_degree, rng, **params)
+        case "sbm":
+            return sbm(n, mean_out_degree, rng, **params)
+        case "regular":
+            return regular(n, mean_out_degree, rng, **params)
+        case _:
+            assert_never(shape)

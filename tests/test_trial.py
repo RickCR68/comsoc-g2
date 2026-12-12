@@ -72,7 +72,7 @@ class TestRunTrial:
         row = batch.run_cells([("cell", st)], reps=1)[0]
         assert row["weighting"] == weighting
 
-    @pytest.mark.parametrize("topology", sorted(graphs.TOPOLOGIES))
+    @pytest.mark.parametrize("topology", get_args(graphs.Topology))
     def test_runs_every_topology_with_default_parameters(self, topology):
         st = trial.Settings(n=40, topology=topology, degree=6)
         assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
@@ -100,7 +100,7 @@ class TestRunTrial:
 
     def test_needs_the_spatial_culture_for_homophilous_paper_graphs(self):
         st = trial.Settings(n=40, culture="ic", topology="tl_her")
-        with pytest.raises(ValueError, match="spatial"):
+        with pytest.raises(ValueError, match="positions"):
             trial.run_trial(st, np.random.default_rng(0))
 
     def test_rejects_an_unknown_tie_break(self):

@@ -93,11 +93,6 @@ class _Electorate:
     """``-distance**2``, or Borda utilities for other cultures: every voter acts on them."""
     spatial: profiles.Spatial | None = None
 
-    def positions_for(self, topology: str) -> np.ndarray:
-        if self.spatial is None:
-            raise ValueError(f"topology {topology!r} needs the spatial culture's positions")
-        return self.spatial.voters
-
 
 def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     """Draw the voters before the graph, as in the D code."""
@@ -275,12 +270,9 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     voters = _electorate(st, rng)
     U = voters.utilities  # every voter acts on the electorate's utilities
-    by_position = (
-        {"positions": voters.positions_for(st.topology), "span": st.span}
-        if st.topology in graphs.NEEDS_POSITIONS
-        else {}
+    G = graphs.make_graph(
+        st.topology, st.n, st.degree, rng, spatial=voters.spatial, **st.graph_params
     )
-    G = graphs.make_graph(st.topology, st.n, st.degree, rng, **by_position, **st.graph_params)
     truthful_rankings = profiles.from_utilities(U)
     by_profile = {"profile": truthful_rankings} if st.weighting in weights.NEEDS_PROFILE else {}
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)

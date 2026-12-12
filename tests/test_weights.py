@@ -37,14 +37,14 @@ class TestSymmetry:
 
     def test_is_broken_by_the_asymmetric_options(self, G):
         assert not np.allclose(weights.beta(G, rng=0, symmetric=False), weights.beta(G, rng=0).T)
-        Gb = graphs.make_graph("ba", 300, 6, rng=0)
+        Gb = graphs.make_graph("tl_ba", 300, 6, rng=0)
         W = weights.attention(Gb, budget=2)
         assert not np.allclose(W, W.T)
 
     def test_is_measured_by_reciprocity(self, G):
         assert weights.reciprocity(weights.beta(G, rng=0)) == pytest.approx(1.0)
         assert abs(weights.reciprocity(weights.beta(G, rng=0, symmetric=False))) < 0.1
-        Gb = graphs.make_graph("ba", 300, 6, rng=0)
+        Gb = graphs.make_graph("tl_ba", 300, 6, rng=0)
         assert weights.reciprocity(weights.attention(Gb)) < 0  # hubs: strong one way, weak back
 
 
@@ -84,7 +84,7 @@ class TestOverlap:
 
 class TestHomophily:
     def test_gives_identical_voters_the_base_weight(self):
-        G = graphs.make_graph("er", 100, 6, rng=0)
+        G = graphs.make_graph("ws", 100, 6, rng=0)
         same = np.tile(np.arange(4), (100, 1))
         W = weights.homophily(G, profile=same, base=0.7)
         _support_ok(G, W)
