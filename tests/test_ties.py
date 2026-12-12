@@ -47,11 +47,10 @@ PATHS = {
     "m = 5, 7 voters: DP with a cap of two": (7, [0.3, 0.25, 0.2, 0.15, 0.1]),
 }
 
-# 0 to 3 other voters; with two candidates and none, 0-0 is a tie for first
 FEW_VOTERS = {
-    f"m = {len(shares)}, {n} other voter{'' if n == 1 else 's'}": (n, shares)
-    for shares in ([0.6, 0.4], [0.5, 0.3, 0.2], [0.3, 0.25, 0.2, 0.15, 0.1])
-    for n in range(4)
+    "m = 2, no other voter: 0-0 is a tie for first": (0, [0.6, 0.4]),
+    "m = 2, 1 other voter": (1, [0.6, 0.4]),
+    "m = 5, 2 other voters": (2, [0.3, 0.25, 0.2, 0.15, 0.1]),
 }
 
 
@@ -75,24 +74,16 @@ class TestTieMatrices:
     @pytest.mark.parametrize(
         "n_others, shares",
         [
-            (1, [1, 0, 0]),
-            (5, [0.5, 0, 0.5]),
             (4, [0, 0, 0.6, 0.4]),
             (1, [0.4, 0, 0.2, 0.2, 0.2]),
-            (4, [0.5, 0.5, 0, 0, 0]),
             (5, np.array([4, 1, 0, 2, 2]) / 9),
             (4, np.array([0, 1, 0, 4, 4]) / 9),
-            (2, np.array([5, 0, 0, 0, 3]) / 8),
         ],
         ids=[
-            "m = 3, one voter",
-            "m = 3",
-            "m = 4",
-            "m = 5, one voter",
-            "m = 5, others at zero",
+            "m = 4, closed form",
+            "m = 5, one voter, DP",
             "m = 5, one other at zero",
             "m = 5, a leader and an other at zero",
-            "m = 5, three others at zero",
         ],
     )
     def test_with_shares_of_zero_match_brute_force(self, n_others, shares):

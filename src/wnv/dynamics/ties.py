@@ -47,89 +47,93 @@ def poll_ties(
     return tie_matrices(n_others, smoothed_counts / smoothed_counts.sum(), weighs_near_ties)
 
 
-def _p_all_at_most(r: int, cap: int, q: np.ndarray) -> float:
-    """P(each count of a multinomial(r, q) is <= cap), q summing to 1 (small DP).
+def _p_all_at_most(n_votes: int, cap: int, shares: np.ndarray) -> float:
+    """P(each count of a multinomial(n_votes, shares) is <= cap), shares summing to 1 (small DP).
 
-    - the caller ensures `0 <= r <= len(q) * cap`.
+    - the caller ensures `0 <= n_votes <= len(shares) * cap`.
     """
-    L = len(q)
-    f = np.zeros(r + 1)
-    f[r] = 1.0
-    tail = float(np.sum(q))
-    for t in range(L - 1):
-        p = q[t] / tail if tail > 0 else 0.0
-        g = np.zeros(r + 1)
-        for v in np.nonzero(f)[0]:
-            b = np.arange(0, min(cap, int(v)) + 1)
+    p_left = np.zeros(n_votes + 1)  # the chance of each number of votes still to give out
+    p_left[n_votes] = 1.0
+    share_left = float(np.sum(shares))
+    for candidate in range(len(shares) - 1):
+        p_candidate = shares[candidate] / share_left if share_left > 0 else 0.0
+        p_left_next = np.zeros(n_votes + 1)
+        for left in np.nonzero(p_left)[0]:
+            given = np.arange(0, min(cap, int(left)) + 1)
             with np.errstate(divide="ignore"):
-                lp = (
-                    gammaln(v + 1)
-                    - gammaln(b + 1)
-                    - gammaln(v - b + 1)
-                    + b * np.log(p if p > 0 else 1e-300)
-                    + (v - b) * np.log(1 - p if p < 1 else 1e-300)
+                log_p = (
+                    gammaln(left + 1)
+                    - gammaln(given + 1)
+                    - gammaln(left - given + 1)
+                    + given * np.log(p_candidate if p_candidate > 0 else 1e-300)
+                    + (left - given) * np.log(1 - p_candidate if p_candidate < 1 else 1e-300)
                 )
-            if p == 0:
-                lp = np.where(b == 0, 0.0, -np.inf)
-            if p == 1:
-                lp = np.where(b == v, 0.0, -np.inf)
-            g[v - b] += f[v] * np.exp(lp)
-        f = g
-        tail -= q[t]
-    return float(f[: cap + 1].sum())
+            if p_candidate == 0:
+                log_p = np.where(given == 0, 0.0, -np.inf)
+            if p_candidate == 1:
+                log_p = np.where(given == left, 0.0, -np.inf)
+            p_left_next[left - given] += p_left[left] * np.exp(log_p)
+        p_left = p_left_next
+        share_left -= shares[candidate]
+    return float(p_left[: cap + 1].sum())
 
 
 def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) -> float:
     """Sum over the leader's count k of P(i has k - gap, j has k, others below the cap)."""
-    others = [z for z in range(len(vote_shares)) if z not in (i, j)]
-    L = len(others)
-    rest = float(vote_shares[others].sum())
-    if L > 2:  # general case: DP for the others
-        q = vote_shares[others] / rest if rest > 0 else vote_shares[others]
+    others = [c for c in range(len(vote_shares)) if c not in (i, j)]
+    n_rest = len(others)
+    rest_share = float(vote_shares[others].sum())
+    if n_rest > 2:  # general case: DP for the others
+        rest_shares = vote_shares[others] / rest_share if rest_share > 0 else vote_shares[others]
         total = 0.0
         for k in range(1, n_others + 1):
-            a, r = k - gap, n_others - 2 * k + gap
-            if r < 0 or a < 0:
+            i_votes, rest_votes = k - gap, n_others - 2 * k + gap
+            if rest_votes < 0 or i_votes < 0:
                 break
-            if r > L * (k - 1):
+            if rest_votes > n_rest * (k - 1):
                 continue
-            lp = (
+            log_p = (
                 gammaln(n_others + 1)
-                - gammaln(a + 1)
+                - gammaln(i_votes + 1)
                 - gammaln(k + 1)
-                - gammaln(r + 1)
-                + xlogy(a, vote_shares[i])
+                - gammaln(rest_votes + 1)
+                + xlogy(i_votes, vote_shares[i])
                 + xlogy(k, vote_shares[j])
-                + xlogy(r, rest)
+                + xlogy(rest_votes, rest_share)
             )
-            if np.isfinite(lp):
-                total += np.exp(lp) * _p_all_at_most(r, k - 1, q)
+            if np.isfinite(log_p):
+                total += np.exp(log_p) * _p_all_at_most(rest_votes, k - 1, rest_shares)
         return total
-    # at most two other candidates: closed form, vectorised over k
-    kk = np.arange(n_others + 1)  # k = 0 counts only with no others at all: a 0-0 tie for first
-    aa, rr, cc = kk - gap, n_others - 2 * kk + gap, kk - 1
-    ok = (rr >= 0) & (aa >= 0) & (rr <= L * cc)
-    kv, av, rv, cv = kk[ok], aa[ok], rr[ok], cc[ok]
-    if len(kv) == 0:
+    # at most two other candidates: closed form, vectorised over the leader's count
+    leads = np.arange(n_others + 1)  # 0 counts only with no others at all: a 0-0 tie for first
+    i_counts, rest_counts, caps = leads - gap, n_others - 2 * leads + gap, leads - 1
+    possible = (rest_counts >= 0) & (i_counts >= 0) & (rest_counts <= n_rest * caps)
+    leads, i_counts, rest_counts, caps = (x[possible] for x in (leads, i_counts, rest_counts, caps))
+    if len(leads) == 0:
         return 0.0
-    lp = (
+    log_p = (
         gammaln(n_others + 1)
-        - gammaln(av + 1)
-        - gammaln(kv + 1)
-        - gammaln(rv + 1)
-        + xlogy(av, vote_shares[i])
-        + xlogy(kv, vote_shares[j])
+        - gammaln(i_counts + 1)
+        - gammaln(leads + 1)
+        - gammaln(rest_counts + 1)
+        + xlogy(i_counts, vote_shares[i])
+        + xlogy(leads, vote_shares[j])
     )
-    if L == 0:
-        lp, inner = np.where(rv == 0, lp, -np.inf), np.ones_like(lp)
+    if n_rest == 0:
+        log_p, p_rest_below = np.where(rest_counts == 0, log_p, -np.inf), np.ones_like(log_p)
     else:
-        lp = lp + xlogy(rv, rest)
-        if L == 1:
-            inner = (rv <= cv).astype(float)
+        log_p = log_p + xlogy(rest_counts, rest_share)
+        if n_rest == 1:
+            p_rest_below = (rest_counts <= caps).astype(float)
         else:
-            # P(cap >= count of the first other >= rv - cap), by `bdtr`, the binomial cdf
-            q0 = vote_shares[others[0]] / rest if rest > 0 else 0.0
-            lo = np.maximum(0, rv - cv) - 1
-            below = np.where(lo < 0, 0.0, bdtr(np.maximum(lo, 0), rv, q0))
-            inner = np.clip(bdtr(np.minimum(rv, cv), rv, q0) - below, 0.0, 1.0)
-    return float(np.sum(np.exp(lp) * inner))
+            # P(cap >= count of the first other >= rest_counts - cap), by `bdtr`, the binomial cdf
+            first_share = vote_shares[others[0]] / rest_share if rest_share > 0 else 0.0
+            # with this many or fewer for the first other, the second has more than the cap
+            too_few = np.maximum(0, rest_counts - caps) - 1
+            p_too_few = np.where(
+                too_few < 0, 0.0, bdtr(np.maximum(too_few, 0), rest_counts, first_share)
+            )
+            p_rest_below = np.clip(
+                bdtr(np.minimum(rest_counts, caps), rest_counts, first_share) - p_too_few, 0.0, 1.0
+            )
+    return float(np.sum(np.exp(log_p) * p_rest_below))
