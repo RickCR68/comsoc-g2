@@ -1,4 +1,11 @@
-"""The settings of one trial: Tsang & Larson's setup by default."""
+"""The settings of one trial: every modelling choice, with the paper's values as defaults.
+
+Contents:
+    - `Settings`: one cell of the design, checked against `OPTIONS` when it is created;
+    - `OPTIONS`: the values each named option accepts, read from the `Literal` of its field;
+    - `baseline`: our model's main setup;
+    - `trial` re-exports all three, so callers write `trial.Settings`.
+"""
 
 from __future__ import annotations
 
@@ -17,60 +24,52 @@ OutcomeUtility = Literal["paper", "borda"]
 
 @dataclass(frozen=True)
 class Settings:
-    """One cell of the design: unknown option values are rejected when it is created, and it
-    cannot change afterwards (use ``dataclasses.replace``)."""
+    """One cell of the design.
+
+    - unknown option values are rejected when it is created;
+    - it cannot change afterwards (use `dataclasses.replace`).
+    """
 
     n: int = 169
     m: int = 4
+    # `tl_spatial` (the paper's voters and candidates on 0..99) or a `profiles.make_profile`
+    # culture, whose voters get Borda utilities
     culture: profiles.Culture = "tl_spatial"
-    """``"tl_spatial"`` (the paper's voters and candidates on ``0..99``) or a
-    ``profiles.make_profile`` culture, whose voters get Borda utilities."""
     culture_params: dict[str, Any] = field(default_factory=dict)
     # the shape of the utilities: `-d**utility_exponent` for `tl_spatial` (d the distance in
     # position units), `1 - (position / (m - 1))**utility_exponent` for other cultures; `None`:
     # the culture's own, 2 for `tl_spatial` (the paper's -d**2) and 1 for others (normalised Borda)
     utility_exponent: float | None = None
-    rule: rules.Rule = "plurality"
-    """Voting rule of the election (``rules.Rule``); ballots are its ballot classes."""
+    rule: rules.Rule = "plurality"  # voting rule of the election; ballots are its ballot classes
     topology: graphs.Topology = "tl_er"
     mean_out_degree: float = 8
+    # extra generator parameters, e.g. the paper's exact ones from `graphs.PAPER_PARAMS`;
+    # without them the generator derives its parameters from `mean_out_degree`
     topology_params: dict[str, Any] = field(default_factory=dict)
-    """Extra generator parameters, e.g. the paper's exact ones from ``graphs.PAPER_PARAMS``;
-    without them the generator derives its parameters from ``mean_out_degree``."""
+    # scheme and parameters for `weights.make_weights`; weight 1 everywhere is the paper
     weighting: weights.Scheme = "constant"
     weighting_params: dict[str, Any] = field(default_factory=lambda: {"p": 1.0})
-    """Scheme and parameters for ``weights.make_weights``; weight 1 everywhere is the paper."""
     update: campaign.Update = "sequential"
     turn_order: TurnOrder = "index"
     voter_type: voter.VoterType = "tl"
-    """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
-    or ``"exact"`` (the fields below up to ``tie_break``)."""
-    scenario_count: int = 100
-    """Sampled profiles per vote of the sampled voter."""
+    scenario_count: int = 100  # scenarios the sampled voter draws per vote
     resample: voter.Resample = "per_turn"
-    """The sampled voter draws new profiles at every vote (``"per_turn"``), or once per view,
-    so the same information always gives the same vote (``"per_information"``)."""
+    # the voters' shared settings (`voter.VoterSettings`)
     tie_break: rules.TieBreak = "lex"
-    """Ties in the election, known to both voters: ``"lex"`` (lowest index) or ``"random"``."""
-    weighs_near_ties: bool = True
-    """The ``"tl"`` voter also weighs near ties, by the thesis's formula for ``tie_break``;
-    ``False`` weighs ties only, as the D code does by default."""
     counts_own_ballot: bool = True
-    """Count the voter's own current ballot in her poll (both voters; the paper does)."""
     poll_smoothing: float = 1.0
-    """Poll smoothing: +``poll_smoothing`` per candidate (the paper); our voter spreads
-    ``poll_smoothing * m`` over the ballot classes."""
     switch_threshold: float = 0.0
-    """A voter switches only for a gain above this share of her utility range (0: any gain,
-    the paper)."""
+    # the `tl` voter also weighs near ties, by the thesis's formula for `tie_break`; `False`
+    # weighs ties only, as the D code does by default
+    weighs_near_ties: bool = True
+    # 1 in the paper; below weight 1 a quiet round can mean nobody looked yet, so weighted runs
+    # need more
     quiet_rounds: int = 1
-    """1 in the paper; below weight 1 a quiet round can mean nobody looked yet, so weighted runs
-    need more."""
     max_rounds: int = 25
     outcome_utility: OutcomeUtility = "paper"
+    # replay every strategic change with that voter sincere at that turn (one more election per
+    # change)
     replay: bool = False
-    """Replay every strategic change with that voter sincere at that turn (one more election
-    per change)."""
 
     def __post_init__(self) -> None:
         for name, allowed in OPTIONS.items():

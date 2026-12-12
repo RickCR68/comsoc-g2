@@ -98,8 +98,8 @@ def _seed(label: str, rep: int) -> np.random.Generator:
 def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
     label, st, rep = job
     r = trial.run_trial(st, _seed(label, rep))
-    fields = {k: v for k, v in r.__dict__.items() if k not in ("outcomes", "extra")}
-    return {"label": label, "rep": rep, **asdict(st), **fields, **r.outcomes}
+    fields = {k: v for k, v in r.__dict__.items() if k not in ("winner_measures", "extra")}
+    return {"label": label, "rep": rep, **asdict(st), **fields, **r.winner_measures}
 
 
 def run_cells(

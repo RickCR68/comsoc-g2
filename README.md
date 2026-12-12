@@ -53,7 +53,7 @@ W = weights.make_weights("beta", P, rng=1, mean=0.3)
 # One election of the paper's model on such a weighted graph
 st = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, quiet_rounds=50, max_rounds=1000)
 result = trial.run_trial(st, np.random.default_rng(0))
-print(result.frac_strategic, result.outcomes["final_regret"])
+print(result.frac_strategic, result.winner_measures["final_regret"])
 ```
 
 ## Notebooks

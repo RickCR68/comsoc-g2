@@ -8,20 +8,20 @@ from wnv import settings, trial
 
 class TestSettings:
     def test_defaults_to_the_papers_setup(self):
-        st = settings.Settings()
+        trial_settings = settings.Settings()
         assert (
-            st.n,
-            st.m,
-            st.culture,
-            st.rule,
-            st.topology,
-            st.mean_out_degree,
-            st.weighting,
-            st.weighting_params,
-            st.update,
-            st.turn_order,
-            st.voter_type,
-            st.tie_break,
+            trial_settings.n,
+            trial_settings.m,
+            trial_settings.culture,
+            trial_settings.rule,
+            trial_settings.topology,
+            trial_settings.mean_out_degree,
+            trial_settings.weighting,
+            trial_settings.weighting_params,
+            trial_settings.update,
+            trial_settings.turn_order,
+            trial_settings.voter_type,
+            trial_settings.tie_break,
         ) == (
             169,
             4,
@@ -58,30 +58,37 @@ class TestSettings:
 
 class TestBaseline:
     def test_is_our_main_setup(self):
-        st = settings.baseline()
+        trial_settings = settings.baseline()
         assert (
-            st.n,
-            st.mean_out_degree,
-            st.weighting_params,
-            st.voter_type,
-            st.resample,
-            st.turn_order,
-        ) == (100, 6, {"p": 0.5}, "sampled", "per_information", "random")
+            trial_settings.n,
+            trial_settings.mean_out_degree,
+            trial_settings.weighting_params,
+            trial_settings.voter_type,
+            trial_settings.resample,
+            trial_settings.turn_order,
+        ) == (
+            100,
+            6,
+            {"p": 0.5},
+            "sampled",
+            "per_information",
+            "random",
+        )
 
     def test_stops_after_50_quiet_rounds_or_1000_rounds(self):
-        st = settings.baseline()
-        assert (st.quiet_rounds, st.max_rounds) == (50, 1000)
+        trial_settings = settings.baseline()
+        assert (trial_settings.quiet_rounds, trial_settings.max_rounds) == (50, 1000)
 
     def test_takes_changes_to_any_field(self):
         assert settings.baseline(rule="borda", n=40).rule == "borda"
 
     def test_runs(self):
-        st = settings.baseline(n=30, scenario_count=10)
-        assert trial.run_trial(st, np.random.default_rng(0)).rounds >= 1
+        trial_settings = settings.baseline(n=30, scenario_count=10)
+        assert trial.run_trial(trial_settings, np.random.default_rng(0)).rounds >= 1
 
     def test_keeps_its_random_draws(self):
         # the voter, the turn order and random tie-breaking each draw from a fixed child stream
-        st = settings.baseline(n=40, scenario_count=20, tie_break="random")
-        r = trial.run_trial(st, np.random.default_rng(2026), keep=True)
+        trial_settings = settings.baseline(n=40, scenario_count=20, tie_break="random")
+        r = trial.run_trial(trial_settings, np.random.default_rng(2026), keep=True)
         assert (r.rounds, r.updates, r.strategic_changes, r.last_change) == (53, 13, 12, 3)
         assert r.extra["history"].sum() == 3863
