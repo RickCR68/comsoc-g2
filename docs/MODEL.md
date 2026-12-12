@@ -53,8 +53,8 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 
 | Setting | Options | Default | Source | Notes |
 |---|---|---|---|---|
-| `stopping` | `paper`, `adaptive` | `paper` | T&L | `paper`: `quiet_rounds` rounds in a row without changes (cap `max_rounds` = 25). `adaptive`: `patience` quiet rounds, doubled after a near false alarm (cap `adaptive_max_rounds` = 200); needed when w < 1. |
-| `quiet_rounds` | positive integer | 1 | T&L, draft | The paper stops after one quiet round; the draft after "a specified number". The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
+| `quiet_rounds` | positive integer | 1 | T&L, draft | The paper stops after one quiet round; the draft after "a specified number". Below weight 1 a quiet round can mean nobody has looked yet: with constant weights under plurality, 50 quiet rounds leaves at most 8% of elections changing after the stop down to w = 0.05 (100 leaves none); with low-mean `beta` weights no window up to 100 is enough (study in #28). The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
+| `max_rounds` | positive integer | 25 | T&L | The cap on rounds; a run that hits it is not `converged`. |
 | rounds | (fixed) | include the final quiet rounds | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
 | strategic changes | (fixed) | changes to a ballot other than her truthful one | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |
 | last change | (fixed) | the last round with a ballot change, 0 if none | draft | The draft's "ballot stabilisation". |
@@ -69,4 +69,5 @@ Keep this file in step with `Settings`: a new setting, a changed default or a ne
 - `outcome_utility` for the report (the draft measures normalised Borda welfare).
 - Raw or normalised φ for the draft's Mallows values.
 - A `switch_threshold` value, from a sweep.
+- `quiet_rounds` and `max_rounds` for the sensitivity analysis (Sobol, PAWN): 50 quiet rounds is too few at low mean `beta` weights, so raise it or find another stop (#28).
 - Visibility (for asymmetric weights) and the parameters of the draft's five shapes.

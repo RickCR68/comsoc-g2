@@ -7,7 +7,7 @@ FACTORS = {"mean_degree": (4.0, 8.0), "mean_weight": (0.2, 0.8), "dummy": (0.0, 
 
 
 def tiny(**kw):
-    settings = {"n": 20, "topology": "tl_er", "weighting": "beta", "stopping": "adaptive"}
+    settings = {"n": 20, "topology": "tl_er", "weighting": "beta", "quiet_rounds": 5}
     return sensitivity.Study(name="tiny", factors=FACTORS, settings=settings, **kw)
 
 

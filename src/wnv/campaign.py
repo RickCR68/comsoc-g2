@@ -21,9 +21,6 @@ Vote = Callable[[int, Ballots, int], int]
 """``vote(i, seen, own)``: voter i's new ballot, given the ballots she last saw of her
 out-neighbours (-1 = never observed) and her own current ballot."""
 
-Stop = Callable[[int, int], bool]
-"""``stop(changes, rounds)``: end the election after a round with ``changes`` ballot changes."""
-
 
 @dataclass
 class Election:
@@ -69,37 +66,6 @@ class Election:
         return int(rounds[-1]) + 1 if len(rounds) else 0
 
 
-@dataclass
-class Quiet:
-    """Stop after ``needed`` rounds in a row without a ballot change."""
-
-    needed: int
-    quiet: int = 0
-
-    def __call__(self, changes: int, rounds: int) -> bool:
-        self.quiet = self.quiet + 1 if changes == 0 else 0
-        return self.quiet >= self.needed
-
-
-@dataclass
-class Adaptive:
-    """Stop after ``patience`` quiet rounds; double it after a near false alarm."""
-
-    patience: int
-    max_patience: int
-    burn_in: int
-    quiet: int = 0
-
-    def __call__(self, changes: int, rounds: int) -> bool:
-        if changes == 0:
-            self.quiet += 1
-        else:
-            if rounds > self.burn_in and self.quiet >= max(1, self.patience // 2):
-                self.patience = min(self.max_patience, 2 * self.patience)
-            self.quiet = 0
-        return self.quiet >= self.patience and rounds >= self.burn_in
-
-
 def run_election(
     W: WeightMatrix,
     start: Ballots,
@@ -109,9 +75,10 @@ def run_election(
     update: str = "sequential",
     order: Ballots | None = None,
     max_rounds: int,
-    stop: Stop,
+    quiet_rounds: int,
 ) -> Election:
-    """Run rounds until ``stop`` or ``max_rounds``.
+    """Run rounds until ``quiet_rounds`` rounds in a row without a ballot change, or
+    ``max_rounds``.
 
     ``update``: ``"simultaneous"`` (everyone observes the start-of-round ballots, then all vote)
     or ``"sequential"`` (one voter at a time in ``order``, default index order, each voter
@@ -125,7 +92,8 @@ def run_election(
     ballots = start.copy()
     known = np.full((n, n), -1)  # known[i, j]: the last ballot of j that i observed
     history = [ballots.copy()]
-    for t in range(max_rounds):
+    quiet = 0
+    for _ in range(max_rounds):
         if update == "simultaneous":
             known = np.where(rng.random((n, n)) < W, ballots[None, :], known)
             nxt = np.array([vote(i, known[i, out[i]], int(ballots[i])) for i in range(n)])
@@ -139,6 +107,7 @@ def run_election(
                 changes += int(b != ballots[i])
                 ballots[i] = b
         history.append(ballots.copy())
-        if stop(changes, t + 1):
+        quiet = quiet + 1 if changes == 0 else 0
+        if quiet == quiet_rounds:
             return Election(np.array(history), converged=True)
     return Election(np.array(history), converged=False)

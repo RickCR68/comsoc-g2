@@ -61,18 +61,6 @@ class Trial:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-# -------------------------------------------------------------------- stopping
-
-
-def _stopping(st: Settings) -> tuple[int, campaign.Stop]:
-    """Round cap and stop test for ``st.stopping``."""
-    if st.stopping == "paper":
-        return st.max_rounds, campaign.Quiet(st.quiet_rounds)
-    if st.stopping == "adaptive":
-        return st.adaptive_max_rounds, campaign.Adaptive(st.patience, st.max_patience, st.burn_in)
-    raise ValueError(f"unknown stopping rule {st.stopping!r}")
-
-
 # ------------------------------------------------------------------ one trial
 
 
@@ -245,7 +233,6 @@ def _play(
     if sincere is not None:
         who, turn = sincere
         vote = _sincere_at(vote, who, turn, int(truthful[who]))
-    max_rounds, stop = _stopping(st)
     run = campaign.run_election(
         setup.W,
         truthful,
@@ -253,8 +240,8 @@ def _play(
         rng,
         update=st.update,
         order=_turn_order(st, rng),
-        max_rounds=max_rounds,
-        stop=stop,
+        max_rounds=st.max_rounds,
+        quiet_rounds=st.quiet_rounds,
     )
     tie_rng = _tie_rng(st, rng)
     return run, _paper_metrics(setup.welfare_U, classes, truthful, run.ballots, tie_rng)

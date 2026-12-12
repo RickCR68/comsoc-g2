@@ -1,5 +1,7 @@
 """The election loop, independent of any voter model."""
 
+from functools import partial
+
 import numpy as np
 import pytest
 
@@ -8,8 +10,13 @@ from wnv import campaign
 W = np.array([[0, 1, 0], [0, 0, 0.5], [1, 1, 0]], dtype=float)
 
 
-def never_stop(changes, rounds):
-    return False
+NEVER = 1000  # more quiet rounds than any test runs
+
+
+def first_moves_at(i, seen, own, *, turns, at):
+    """Voter 0 changes her ballot at her turns in `at`; everyone else keeps theirs."""
+    turns[i] = turns.get(i, 0) + 1
+    return own + 1 if i == 0 and turns[i] in at else own
 
 
 class TestRunElection:
@@ -21,7 +28,12 @@ class TestRunElection:
             return own
 
         campaign.run_election(
-            W, np.array([0, 1, 2]), vote, np.random.default_rng(0), max_rounds=20, stop=never_stop
+            W,
+            np.array([0, 1, 2]),
+            vote,
+            np.random.default_rng(0),
+            max_rounds=20,
+            quiet_rounds=NEVER,
         )
         assert all(len(s) == 1 for s in seen_by[0]) and all(len(s) == 2 for s in seen_by[2])
         assert seen_by[0][0].tolist() == [1]  # weight 1: always seen
@@ -39,11 +51,23 @@ class TestRunElection:
             np.random.default_rng(1),
             update=update,
             max_rounds=30,
-            stop=lambda changes, rounds: changes == 0,
+            quiet_rounds=1,
         )
         assert run.converged and run.rounds == len(run.history) - 1
         changes = (np.diff(run.history, axis=0) != 0).sum()
         assert run.updates == changes and run.history[-1].tolist() == run.ballots.tolist()
+
+    def test_stops_after_the_set_number_of_rounds_in_a_row_without_change(self):
+        # changes in rounds 1 and 3: the quiet round 2 doesn't count towards the stop
+        run = campaign.run_election(
+            W,
+            np.zeros(3, int),
+            partial(first_moves_at, turns={}, at={1, 3}),
+            np.random.default_rng(0),
+            max_rounds=30,
+            quiet_rounds=2,
+        )
+        assert run.converged and run.rounds == 5
 
     def test_rejects_an_unknown_update(self):
         with pytest.raises(ValueError, match="update"):
@@ -54,7 +78,7 @@ class TestRunElection:
                 np.random.default_rng(0),
                 update="async",
                 max_rounds=1,
-                stop=never_stop,
+                quiet_rounds=NEVER,
             )
 
     class TestSimultaneous:
@@ -69,7 +93,7 @@ class TestRunElection:
                 np.random.default_rng(1),
                 update="simultaneous",
                 max_rounds=1,
-                stop=never_stop,
+                quiet_rounds=NEVER,
             )
             assert (
                 run.ballots[0] == 1 and run.ballots[2] == 0
@@ -91,7 +115,7 @@ class TestRunElection:
                 np.random.default_rng(0),
                 order=np.array([2, 0, 1]),
                 max_rounds=2,
-                stop=never_stop,
+                quiet_rounds=NEVER,
             )
             assert turns == [2, 0, 1, 2, 0, 1]
 
@@ -105,9 +129,3 @@ class TestElection:
         # voter 0 moves away and back: only the first change is strategic
         assert (run.updates, run.strategic_changes, run.last_change) == (3, 2, 2)
         assert campaign.Election(np.array([[0, 1, 2], [0, 1, 2]]), converged=True).last_change == 0
-
-
-class TestQuiet:
-    def test_stops_after_enough_rounds_in_a_row_without_change(self):
-        stop = campaign.Quiet(2)
-        assert [stop(c, t) for t, c in enumerate([0, 3, 0, 1, 0, 0], 1)] == [False] * 5 + [True]

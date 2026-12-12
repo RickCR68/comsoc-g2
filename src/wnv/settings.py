@@ -54,17 +54,10 @@ class Settings:
     """A voter switches only for a gain above this share of her utility range (0: any gain,
     the paper)."""
     span: int = 100
-    stopping: str = "paper"
-    """``"paper"``: stop after ``quiet_rounds`` rounds in a row without changes (at most
-    ``max_rounds``). ``"adaptive"``: for weighted runs, where a quiet round can be a false
-    alarm."""
     quiet_rounds: int = 1
-    """1 in the paper; more lets late observations of earlier changes still count."""
+    """1 in the paper; below weight 1 a quiet round can mean nobody looked yet, so weighted runs
+    need more."""
     max_rounds: int = 25
-    adaptive_max_rounds: int = 200
-    patience: int = 5
-    max_patience: int = 100
-    burn_in: int = 5
     outcome_utility: str = "paper"
     """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
     electorate's: -distance**2, or Borda for ordinal cultures) or ``"borda"`` (Borda utilities

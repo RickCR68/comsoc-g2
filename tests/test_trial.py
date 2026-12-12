@@ -69,9 +69,7 @@ class TestRunTrial:
         ids=["beta", "attention", "homophily"],
     )
     def test_runs_every_weighting_scheme_on_the_trial_graph(self, weighting, params):
-        st = settings(
-            "ER", 0.1, n=60, weighting=weighting, weight_params=params, stopping="adaptive"
-        )
+        st = settings("ER", 0.1, n=60, weighting=weighting, weight_params=params)
         r = trial.run_trial(st, np.random.default_rng(1), keep=True)
         W, A = r.extra["W"], nx.to_numpy_array(r.extra["graph"])
         assert np.array_equal(W > 0, A > 0) and W.max() <= 1 and W[A > 0].mean() < 1
@@ -91,7 +89,6 @@ class TestRunTrial:
             culture_params=CULTURE_PARAMS.get(culture, {}),
             weighting="homophily",
             weight_params={},
-            stopping="adaptive",
         )
         row = batch.run_cells([("cell", st)], reps=1)[0]
         assert row["culture"] == culture and 0 <= row["frac_strategic"] <= 1
@@ -114,32 +111,7 @@ class TestRunTrial:
             trial.run_trial(trial.Settings(n=30, tie_break="coin"), np.random.default_rng(0))
 
     class TestStopping:
-        def test_adaptive_waits_for_patience_after_the_last_change(self):
-            st = settings("ER", 0.1, n=60)
-            a = trial.run_trial(st, np.random.default_rng(3), keep=True)
-            b = trial.run_trial(
-                settings("ER", 0.1, n=60, stopping="adaptive"), np.random.default_rng(3), keep=True
-            )
-            ha, hb = a.extra["history"], b.extra["history"]
-            assert np.array_equal(ha, hb[: len(ha)])  # same ballots, round by round
-            assert (hb[len(ha) - 1 :] == ha[-1]).all()  # then nothing changes while it waits
-            assert b.rounds == max(a.rounds - 1 + st.patience, st.burn_in)
-
-        def test_adaptive_does_not_stop_at_the_first_quiet_round(self):
-            """With weak ties a quiet round is often a false alarm; the adaptive rule must run
-            on."""
-            st = settings("ER", 0.07, n=80, stopping="adaptive", weight_params={"p": 0.1})
-            rounds = [trial.run_trial(st, np.random.default_rng(s)).rounds for s in range(3)]
-            assert min(rounds) >= st.patience + st.burn_in - 1
-            assert max(rounds) > st.max_rounds  # beyond the paper's cap
-
-        def test_rejects_an_unknown_rule(self):
-            with pytest.raises(ValueError, match="stopping"):
-                trial.run_trial(
-                    settings("ER", 0.1, n=30, stopping="never"), np.random.default_rng(0)
-                )
-
-        def test_paper_stops_after_the_set_number_of_quiet_rounds(self):
+        def test_stops_after_the_set_number_of_quiet_rounds(self):
             st = trial.Settings(n=40, quiet_rounds=3, graph_params={"pr": 0.2})
             r = trial.run_trial(st, np.random.default_rng(0))
             assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
