@@ -34,9 +34,6 @@ class Settings:
     voter: str = "tl"
     """``"tl"`` (Tsang & Larson's voter, plurality only), or our best response, ``"sampled"``
     or ``"exact"`` (the fields below up to ``tie_break``)."""
-    gamma: float = 1.0
-    """Utilities ``1 - delta**gamma`` for the sampled voter (1: Borda; 2 with spatial voters:
-    the paper's quadratic utilities, rescaled)."""
     samples: int = 100
     """Sampled profiles per vote of the sampled voter."""
     resample: str = "per_turn"
@@ -68,8 +65,8 @@ class Settings:
     burn_in: int = 5
     outcome_utility: str = "paper"
     """Utilities of every welfare measure (PoH, PoS, regret, Condorcet): ``"paper"`` (the
-    electorate's: -distance**2, or Borda for ordinal cultures), ``"borda"`` (Borda utilities of
-    the true rankings) or ``"voter"`` (the utilities the voter acts on)."""
+    electorate's: -distance**2, or Borda for ordinal cultures) or ``"borda"`` (Borda utilities
+    of the true rankings)."""
     replay: bool = False
     """Replay every strategic change with that voter sincere at that turn (one more election
     per change)."""

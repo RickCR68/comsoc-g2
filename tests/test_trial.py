@@ -224,13 +224,12 @@ class TestRunTrial:
                     settings("ER", 0.1, n=30, outcome_utility="x"), np.random.default_rng(0)
                 )
 
-        @pytest.mark.parametrize("kind", ["paper", "borda", "voter"])
+        @pytest.mark.parametrize("kind", ["paper", "borda"])
         def test_all_use_the_chosen_utilities(self, kind):
             st = trial.Settings(
                 n=40,
                 voter="sampled",
                 samples=20,
-                gamma=2.0,
                 graph_params={"pr": 0.2},
                 outcome_utility=kind,
             )
@@ -240,7 +239,6 @@ class TestRunTrial:
             U = {
                 "paper": paper,
                 "borda": profiles.borda_utilities(profiles.from_utilities(paper)),
-                "voter": r.extra["U"],
             }[kind]
             assert np.array_equal(r.extra["welfare_U"], U)
             assert r.winner_optimal == int(np.argmax(metrics.social_welfare(U)))
@@ -274,13 +272,10 @@ class TestRunTrial:
             r = trial.run_trial(st, np.random.default_rng(0))
             assert r.rounds >= 1
 
-        def test_sampled_uses_gamma_utilities(self):
-            st = trial.Settings(
-                n=30, voter="sampled", samples=10, gamma=2.0, graph_params={"pr": 0.2}
-            )
+        def test_sampled_acts_on_the_electorates_utilities(self):
+            st = trial.Settings(n=30, voter="sampled", samples=10, graph_params={"pr": 0.2})
             r = trial.run_trial(st, np.random.default_rng(0), keep=True)
-            sp = r.extra["spatial"]
-            assert np.allclose(r.extra["U"], 1 - sp.distances**2)
+            assert np.array_equal(r.extra["U"], r.extra["spatial"].utilities())
 
         @pytest.mark.parametrize("resample", ["per_turn", "per_information"])
         def test_sampled_runs_with_either_resample(self, resample):

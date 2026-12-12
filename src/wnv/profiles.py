@@ -33,11 +33,6 @@ class Spatial:
     candidates: npt.NDArray[np.int_]
     span: int
 
-    @property
-    def distances(self) -> npt.NDArray[np.float64]:
-        """``(n, m)`` distance of every voter to every candidate, divided by ``span``."""
-        return np.abs(self.voters[:, None] - self.candidates[None, :]) / self.span
-
     def utilities(self) -> Utilities:
         """``(n, m)`` Tsang & Larson's utilities ``-distance**2``, in position units."""
         return -((self.voters[:, None] - self.candidates[None, :]) ** 2).astype(float)
@@ -154,11 +149,6 @@ def positions(profile: Profile) -> npt.NDArray[np.int_]:
     return np.argsort(profile, axis=1)
 
 
-def rank_distances(profile: Profile) -> npt.NDArray[np.float64]:
-    """``(n, m)`` position of every alternative in each ranking, divided by ``m - 1``."""
-    return np.asarray(positions(profile) / (profile.shape[1] - 1), dtype=float)
-
-
 Culture = Literal["tl_spatial", "ic", "mallows"]
 
 
@@ -176,15 +166,6 @@ def make_profile(culture: Culture, n: int, m: int, rng: RNGLike = None, **params
             return mallows(n, m, rng, **params)
         case _:
             assert_never(culture)
-
-
-def utilities(distances: npt.NDArray[np.float64], gamma: float = 1.0) -> Utilities:
-    """``u = 1 - distance ** gamma`` for distances in ``[0, 1]``: from
-    ``profiles.rank_distances`` (``gamma = 1`` is Borda) or ``profiles.Spatial.distances``
-    (``gamma = 2`` is Tsang & Larson's quadratic utility)."""
-    if gamma <= 0:
-        raise ValueError("gamma must be positive")
-    return np.asarray(1.0 - distances**gamma, dtype=float)
 
 
 def borda_utilities(profile: Profile) -> Utilities:

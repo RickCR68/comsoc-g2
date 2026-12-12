@@ -89,11 +89,8 @@ def _turn_order(st: Settings, rng: np.random.Generator) -> np.ndarray:
 class _Electorate:
     """The voters' preferences and, for the spatial culture, everyone's position."""
 
-    paper_utilities: np.ndarray
-    """``-distance**2``, or Borda utilities for other cultures: the T&L voter's utilities, and
-    the ones every welfare measure uses."""
-    distances: np.ndarray
-    """``delta`` in ``[0, 1]`` of every voter to every alternative, for ``1 - delta**gamma``."""
+    utilities: np.ndarray
+    """``-distance**2``, or Borda utilities for other cultures: every voter acts on them."""
     spatial: profiles.Spatial | None = None
 
     def positions_for(self, topology: str) -> np.ndarray:
@@ -106,26 +103,17 @@ def _electorate(st: Settings, rng: np.random.Generator) -> _Electorate:
     """Draw the voters before the graph, as in the D code."""
     if st.culture == "tl_spatial":
         sp = profiles.tl_spatial(st.n, st.m, rng, st.span)
-        return _Electorate(sp.utilities(), sp.distances, sp)
+        return _Electorate(sp.utilities(), sp)
     profile = profiles.make_profile(st.culture, st.n, st.m, rng, **st.culture_params)
-    return _Electorate(profiles.borda_utilities(profile), profiles.rank_distances(profile))
+    return _Electorate(profiles.borda_utilities(profile))
 
 
-def _utilities(st: Settings, voters: _Electorate) -> np.ndarray:
-    """The T&L voter keeps the paper's utilities; ours has ``1 - delta**gamma``."""
-    if st.voter == "tl":
-        return voters.paper_utilities
-    return profiles.utilities(voters.distances, st.gamma)
-
-
-def _welfare_utilities(kind: str, voters: _Electorate, U: np.ndarray) -> np.ndarray:
+def _welfare_utilities(kind: str, voters: _Electorate) -> np.ndarray:
     """The utilities every welfare measure uses (``Settings.outcome_utility``)."""
     if kind == "paper":
-        return voters.paper_utilities
+        return voters.utilities
     if kind == "borda":
-        return profiles.borda_utilities(profiles.from_utilities(voters.paper_utilities))
-    if kind == "voter":
-        return U
+        return profiles.borda_utilities(profiles.from_utilities(voters.utilities))
     raise ValueError(f"unknown outcome utility {kind!r}")
 
 
@@ -286,7 +274,7 @@ def _replays(
 def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Trial:
     """Run one election; each turn voter i observes neighbour j with probability ``W[i, j]``."""
     voters = _electorate(st, rng)
-    U = _utilities(st, voters)
+    U = voters.utilities  # every voter acts on the electorate's utilities
     by_position = (
         {"positions": voters.positions_for(st.topology), "span": st.span}
         if st.topology in graphs.NEEDS_POSITIONS
@@ -298,7 +286,7 @@ def run_trial(st: Settings, rng: np.random.Generator, keep: bool = False) -> Tri
     W = weights.make_weights(st.weighting, G, rng, **by_profile, **st.weight_params)
     classes = rules.ballot_classes(st.rule, st.m)
     truthful = classes.of(truthful_rankings)
-    welfare_U = _welfare_utilities(st.outcome_utility, voters, U)
+    welfare_U = _welfare_utilities(st.outcome_utility, voters)
     setup = _Setup(st, W, U, truthful, classes, welfare_U)
 
     start = copy.deepcopy(rng) if st.replay else None
