@@ -106,7 +106,7 @@ def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) 
                 total += np.exp(lp) * _p_all_at_most(r, k - 1, q)
         return total
     # at most two other candidates: closed form, vectorised over k
-    kk = np.arange(1, n_others + 1)
+    kk = np.arange(n_others + 1)  # k = 0 counts only with no others at all: a 0-0 tie for first
     aa, rr, cc = kk - gap, n_others - 2 * kk + gap, kk - 1
     ok = (rr >= 0) & (aa >= 0) & (rr <= L * cc)
     kv, av, rv, cv = kk[ok], aa[ok], rr[ok], cc[ok]

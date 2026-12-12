@@ -47,12 +47,11 @@ PATHS = {
     "m = 5, 7 voters: DP with a cap of two": (7, [0.3, 0.25, 0.2, 0.15, 0.1]),
 }
 
-# 0 to 3 other voters; m = 2 with none is left out: the brute force counts a 0-0 tie, the code does not
+# 0 to 3 other voters; with two candidates and none, 0-0 is a tie for first
 FEW_VOTERS = {
     f"m = {len(shares)}, {n} other voter{'' if n == 1 else 's'}": (n, shares)
     for shares in ([0.6, 0.4], [0.5, 0.3, 0.2], [0.3, 0.25, 0.2, 0.15, 0.1])
     for n in range(4)
-    if (len(shares), n) != (2, 0)
 }
 
 
