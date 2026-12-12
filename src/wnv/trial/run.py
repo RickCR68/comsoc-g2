@@ -13,7 +13,6 @@ Weights:
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from functools import partial
 from typing import Any, assert_never
@@ -138,14 +137,14 @@ def play(
     # fixed child streams: the voter's, the turn order's and the tie-break's draws don't depend on
     # the other settings, and the campaign's own draws (from `rng`) on none of them
     voter_rng, turn_order_rng, tie_rng = rng.spawn(3)
-    vote = vote_function(setup, voter_rng)
+    votes = vote_functions(setup, voter_rng)
     if sincere is not None:
         who, turn = sincere
-        vote = _SincereAt(vote, who, turn, int(truthful[who]))
+        votes[who] = _SincereAt(votes[who], turn, int(truthful[who]))
     run = campaign.run_campaign(
         setup.observation_weights,
         truthful,
-        vote,
+        votes,
         rng,
         update=trial_settings.update,
         turn_order=turn_order(trial_settings, turn_order_rng),
@@ -187,8 +186,8 @@ def electorate(
     return profiles.rank_utilities(rankings, 1.0 if exponent is None else exponent), None
 
 
-def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
-    """The voter of `setup.trial_settings`, as `run_campaign` calls it.
+def vote_functions(setup: Setup, rng: np.random.Generator) -> list[campaign.Vote]:
+    """Each voter's vote function, of the voter type of `setup.trial_settings`.
 
     - `rng`: the voter's own stream (the sampled voter draws from it).
     """
@@ -204,7 +203,7 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
     memo: dict[tuple[bytes, bytes], np.ndarray] | None
     match trial_settings.voter_type:
         case "tl":
-            ballots = [
+            return [
                 partial(
                     voter.tl_vote,
                     own_utilities=utilities[i],
@@ -214,7 +213,6 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
                 )
                 for i in range(trial_settings.n)
             ]
-            return partial(_ballot_of, ballots=ballots)
         case "sampled":
             scenarios = partial(
                 voter.sampled, scenario_count=trial_settings.scenario_count, rng=rng
@@ -226,7 +224,7 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
         case _:
             assert_never(trial_settings.voter_type)
     swaps = classes.swaps(setup.rankings)  # her cost of each ballot
-    ballots = [
+    return [
         partial(
             voter.best_response,
             own_utilities=utilities[i],
@@ -238,7 +236,6 @@ def vote_function(setup: Setup, rng: np.random.Generator) -> campaign.Vote:
         )
         for i in range(trial_settings.n)
     ]
-    return partial(_ballot_of, ballots=ballots)
 
 
 def turn_order(trial_settings: Settings, rng: np.random.Generator) -> np.ndarray:
@@ -254,21 +251,18 @@ def turn_order(trial_settings: Settings, rng: np.random.Generator) -> np.ndarray
 
 @dataclass
 class _SincereAt:
-    """`vote`, except that voter `who` casts `ballot` at her `turn`-th turn (1-based).
+    """A voter's `vote`, except that she casts `ballot` at her `turn`-th turn (1-based).
 
     - she is still asked, so the voter's own random draws stay as in the actual campaign.
     """
 
     vote: campaign.Vote
-    who: int
     turn: int
     ballot: int
     turns_taken: int = 0  # her turns so far
 
-    def __call__(self, i: int, seen_ballots: campaign.Ballots, own_ballot: int) -> int:
-        b = self.vote(i, seen_ballots, own_ballot)
-        if i != self.who:
-            return b
+    def __call__(self, seen_ballots: campaign.Ballots, own_ballot: int) -> int:
+        b = self.vote(seen_ballots, own_ballot)
         self.turns_taken += 1
         return self.ballot if self.turns_taken == self.turn else b
 
@@ -288,14 +282,3 @@ def _replays(
         helped += int(own_utilities[winner] > own_utilities[replay.winner_final])
         hurt += int(own_utilities[winner] < own_utilities[replay.winner_final])
     return helped, hurt
-
-
-def _ballot_of(
-    i: int,
-    seen_ballots: campaign.Ballots,
-    own_ballot: int,
-    *,
-    ballots: Sequence[Callable[[campaign.Ballots, int], int]],
-) -> int:
-    """Voter i's new ballot from her own ballot function, in the form `run_campaign` calls."""
-    return ballots[i](seen_ballots, own_ballot)

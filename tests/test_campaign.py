@@ -13,11 +13,11 @@ OBSERVATION_WEIGHTS = np.array([[0, 1, 0], [0, 0, 0.5], [1, 1, 0]], dtype=float)
 NEVER = 1000  # more quiet rounds than any test runs
 
 
-def keep_own(i, seen_ballots, own_ballot):
+def keep_own(seen_ballots, own_ballot):
     return own_ballot
 
 
-def copy_first_neighbour(i, seen_ballots, own_ballot):
+def copy_first_neighbour(seen_ballots, own_ballot):
     return int(seen_ballots[0]) if seen_ballots[0] >= 0 else own_ballot
 
 
@@ -31,10 +31,15 @@ def record_turn(i, seen_ballots, own_ballot, *, turns_taken):
     return own_ballot
 
 
-def first_moves_at(i, seen_ballots, own_ballot, *, turns_taken, at):
-    """Voter 0 changes her ballot at her turns in `at`; everyone else keeps theirs."""
-    turns_taken[i] = turns_taken.get(i, 0) + 1
-    return own_ballot + 1 if i == 0 and turns_taken[i] in at else own_ballot
+def moves_at(seen_ballots, own_ballot, *, turns_taken, at):
+    """Changes her ballot at her turns in `at`."""
+    turns_taken.append(own_ballot)
+    return own_ballot + 1 if len(turns_taken) in at else own_ballot
+
+
+def each(vote):
+    """`vote` for each of the three voters of `OBSERVATION_WEIGHTS`."""
+    return [vote] * 3
 
 
 class TestRunCampaign:
@@ -46,7 +51,7 @@ class TestRunCampaign:
             campaign.run_campaign(
                 OBSERVATION_WEIGHTS,
                 np.array([0, 1, 2]),
-                partial(record_seen, log=seen_by),
+                [partial(record_seen, i, log=seen_by) for i in range(3)],
                 np.random.default_rng(0),
                 max_rounds=20,
                 quiet_rounds=NEVER,
@@ -67,7 +72,7 @@ class TestRunCampaign:
         run = campaign.run_campaign(
             OBSERVATION_WEIGHTS,
             np.array([0, 1, 2]),
-            copy_first_neighbour,
+            each(copy_first_neighbour),
             np.random.default_rng(1),
             update=update,
             max_rounds=30,
@@ -82,7 +87,7 @@ class TestRunCampaign:
         run = campaign.run_campaign(
             OBSERVATION_WEIGHTS,
             np.zeros(3, int),
-            partial(first_moves_at, turns_taken={}, at={1, 3}),
+            [partial(moves_at, turns_taken=[], at={1, 3}), keep_own, keep_own],  # voter 0 moves
             np.random.default_rng(0),
             max_rounds=30,
             quiet_rounds=2,
@@ -93,7 +98,7 @@ class TestRunCampaign:
         run = campaign.run_campaign(
             OBSERVATION_WEIGHTS,
             np.zeros(3, int),
-            keep_own,
+            each(keep_own),
             np.random.default_rng(0),
             max_rounds=30,
             quiet_rounds=2,
@@ -104,7 +109,7 @@ class TestRunCampaign:
         run = campaign.run_campaign(
             OBSERVATION_WEIGHTS,
             np.array([0, 1, 2]),
-            keep_own,
+            each(keep_own),
             np.random.default_rng(0),
             max_rounds=3,
             quiet_rounds=NEVER,
@@ -116,7 +121,7 @@ class TestRunCampaign:
             run = campaign.run_campaign(
                 OBSERVATION_WEIGHTS,
                 np.array([0, 1, 2]),
-                copy_first_neighbour,
+                each(copy_first_neighbour),
                 np.random.default_rng(1),
                 update="simultaneous",
                 max_rounds=1,
@@ -130,7 +135,7 @@ class TestRunCampaign:
             campaign.run_campaign(
                 OBSERVATION_WEIGHTS,
                 np.zeros(3, int),
-                partial(record_turn, turns_taken=turns_taken),
+                [partial(record_turn, i, turns_taken=turns_taken) for i in range(3)],
                 np.random.default_rng(0),
                 turn_order=np.array([2, 0, 1]),
                 max_rounds=2,

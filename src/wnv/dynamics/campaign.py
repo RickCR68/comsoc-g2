@@ -4,12 +4,12 @@ Each round:
     - voter i observes neighbour j's current ballot with probability `observation_weights[i, j]` and remembers the last ballot of j she saw;
     - then she may change her own ballot (an integer).
 
-The campaign knows nothing about preferences: the caller's `vote` function does.
+The campaign knows nothing about preferences: the caller's vote functions, one per voter, do.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -23,9 +23,9 @@ Ballots = npt.NDArray[np.int_]
 # observes the start-of-round ballots, then all vote
 Update = Literal["sequential", "simultaneous"]
 
-# `vote(i, seen_ballots, own_ballot)`: voter i's new ballot, given the ballots she last saw of her
+# `vote(seen_ballots, own_ballot)`: a voter's new ballot, given the ballots she last saw of her
 # out-neighbours (-1 = never observed) and her own current ballot
-Vote = Callable[[int, Ballots, int], int]
+Vote = Callable[[Ballots, int], int]
 
 
 @dataclass
@@ -74,7 +74,7 @@ class Campaign:
 def run_campaign(
     observation_weights: WeightMatrix,
     start: Ballots,
-    vote: Vote,
+    votes: Sequence[Vote],
     rng: np.random.Generator,
     *,
     update: Update = "sequential",
@@ -84,6 +84,7 @@ def run_campaign(
 ) -> Campaign:
     """Run rounds until `quiet_rounds` rounds in a row without a ballot change, or `max_rounds`.
 
+    - `votes[i]` is voter i's vote function;
     - turns follow `turn_order` (default: index order); under `sequential`, later voters may see earlier changes in the same round.
     """
     n = len(start)
@@ -100,7 +101,7 @@ def run_campaign(
             seen_ballots[i] = np.where(
                 rng.random(n) < observation_weights[i], shown_ballots, seen_ballots[i]
             )
-            ballots[i] = vote(i, seen_ballots[i, out_neighbours[i]], int(ballots[i]))
+            ballots[i] = votes[i](seen_ballots[i, out_neighbours[i]], int(ballots[i]))
         quiet = 0 if (ballots != history[-1]).any() else quiet + 1
         history.append(ballots.copy())
         if quiet == quiet_rounds:

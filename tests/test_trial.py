@@ -429,11 +429,11 @@ class TestVoteFunction:
     def test_gives_each_tl_voter_her_own_utilities_and_truthful_ballot(self):
         setup = self.setup_of()
         trial_settings, utilities, truthful = setup.trial_settings, setup.utilities, setup.truthful
-        vote = trial.run.vote_function(setup, np.random.default_rng(1))
+        votes = trial.run.vote_functions(setup, np.random.default_rng(1))
         for (seen_ballots, own_ballot), i in itertools.product(
             self.views(trial_settings, setup.classes), range(trial_settings.n)
         ):
-            assert vote(i, seen_ballots, own_ballot) == voter.tl_vote(
+            assert votes[i](seen_ballots, own_ballot) == voter.tl_vote(
                 seen_ballots,
                 own_ballot,
                 utilities[i],
@@ -451,12 +451,12 @@ class TestVoteFunction:
     def test_gives_each_of_our_voters_her_own_utilities_and_swaps(self):
         setup = self.setup_of(voter_type="exact", rule="veto")
         trial_settings, utilities, classes = setup.trial_settings, setup.utilities, setup.classes
-        vote = trial.run.vote_function(setup, np.random.default_rng(1))
+        votes = trial.run.vote_functions(setup, np.random.default_rng(1))
         swaps = classes.swaps(profiles.from_utilities(utilities))
         for (seen_ballots, own_ballot), i in itertools.product(
             self.views(trial_settings, classes), range(trial_settings.n)
         ):
-            assert vote(i, seen_ballots, own_ballot) == voter.best_response(
+            assert votes[i](seen_ballots, own_ballot) == voter.best_response(
                 seen_ballots,
                 own_ballot,
                 utilities[i],
@@ -481,9 +481,9 @@ class TestVoteFunction:
     ):
         setup = self.setup_of(voter_type="sampled", scenario_count=20, resample=resample)
         rng = np.random.default_rng(1)
-        vote = trial.run.vote_function(setup, rng)
+        votes = trial.run.vote_functions(setup, rng)
         seen_ballots = np.full(setup.trial_settings.n, -1)
-        vote(0, seen_ballots, 0)
+        votes[0](seen_ballots, 0)
         state = rng.bit_generator.state
-        vote(1, seen_ballots, 0)  # another voter with the same view
+        votes[1](seen_ballots, 0)  # another voter with the same view
         assert (rng.bit_generator.state != state) == draws_again
