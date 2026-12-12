@@ -70,8 +70,10 @@ Check notebooks are committed with their outputs, so they can be read on GitHub;
 ## Sensitivity analysis
 
 ```bash
-uv run python -m wnv.sensitivity configs/sa_baseline.toml --workers 8
+uv run python -m wnv.sensitivity configs/sa_baseline.toml
 ```
+
+It runs 4 worker processes by default (`--workers`).
 
 A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
 
