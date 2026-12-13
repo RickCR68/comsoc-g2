@@ -1,4 +1,8 @@
-"""Sobol' sensitivity analysis of the weighted Tsang & Larson model (Saltelli et al. 2010), with SALib.
+"""Sobol' and PAWN sensitivity analysis of the weighted Tsang & Larson model, with SALib.
+
+Methods:
+    - Sobol': first-order, total and second-order indices of each output's mean over the replicates (Saltelli et al. 2010);
+    - PAWN: per factor, the KS distance between an output's distribution within a slice of the factor and overall (Pianosi & Wagener 2015).
 
 Trials:
     - SALib's sample points: per base point, A, A with each factor from B, B with each factor from A, then B;
@@ -22,6 +26,7 @@ from typing import Any, Literal, assert_never, get_args
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from SALib.analyze import pawn as pawn_analysis
 from SALib.analyze import sobol as sobol_analysis
 from SALib.sample import sobol as sobol_sample
 
@@ -101,6 +106,7 @@ class Result:
 
     indices: pd.DataFrame
     interactions: pd.DataFrame  # second-order indices, one row per output and pair of factors
+    pawn: pd.DataFrame  # PAWN indices, one row per output and factor
     runs: pd.DataFrame
     seconds: float
 
@@ -108,10 +114,11 @@ class Result:
 def run(
     study: Study, workers: int = 1, checkpoint: str | Path | None = None, progress: bool = False
 ) -> Result:
-    """Sample, run every point and compute first-order, total and second-order indices with 95% intervals.
+    """Sample, run every point and compute the Sobol' indices (first-order, total, second-order) with 95% intervals, and PAWN's.
 
     - `checkpoint`, `progress`: as in `batch.run_cells`, so an interrupted study resumes;
-    - the intervals are SALib's: the index plus or minus 1.96 bootstrap standard deviations.
+    - the intervals are SALib's: the index plus or minus 1.96 bootstrap standard deviations;
+    - PAWN uses every trial at the A and B points, which are independent; the other points repeat their values.
     """
     # a `Generator`, not an int: SALib treats a seed of 0 as none
     points = sobol_sample.sample(
@@ -149,7 +156,25 @@ def run(
                 {"output": out, "factor_a": names[a], "factor_b": names[b], "S2": value}
                 | {"S2_low": value - conf, "S2_high": value + conf}
             )
-    return Result(pd.DataFrame(indices), pd.DataFrame(interactions), runs, seconds)
+    block = 2 * len(names) + 2  # A is the first point of each block, B the last
+    independent = runs[(runs.point % block).isin([0, block - 1])]
+    pawn = []
+    for out in study.outputs:
+        known = independent[out].notna()
+        result = pawn_analysis.analyze(
+            study.problem,
+            independent.loc[known, names].to_numpy(dtype=float),
+            independent.loc[known, out].to_numpy(dtype=float),
+            S=10,
+        )
+        pawn += [
+            {"output": out, "factor": name}
+            | {stat: result[stat][k] for stat in ("minimum", "median", "maximum")}
+            for k, name in enumerate(names)
+        ]
+    return Result(
+        pd.DataFrame(indices), pd.DataFrame(interactions), pd.DataFrame(pawn), runs, seconds
+    )
 
 
 def variance_split(runs: pd.DataFrame, outputs: list[str]) -> pd.DataFrame:
@@ -183,6 +208,7 @@ def main(argv: list[str] | None = None) -> None:
     ran = trials_file.read_text(encoding="utf-8").count("\n") - before  # the rest were read back
     study_result.indices.to_csv(results_dir / f"{study.name}_indices.csv", index=False)
     study_result.interactions.to_csv(results_dir / f"{study.name}_interactions.csv", index=False)
+    study_result.pawn.to_csv(results_dir / f"{study.name}_pawn.csv", index=False)
     variance_split(study_result.runs, study.outputs).to_csv(
         results_dir / f"{study.name}_variance_split.csv"
     )

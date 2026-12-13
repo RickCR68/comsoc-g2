@@ -96,7 +96,7 @@ uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
 It runs 4 worker processes by default (`--workers`); the notebooks read theirs from `WNV_WORKERS`, also 4 by default.
 Up to the number of physical cores is fastest: on a 4-core laptop with 8 threads, 8 workers ran slower than 4.
 
-A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
+A study is a TOML file in `configs/`. It computes Sobol' indices (first-order, total and second-order) and PAWN indices with SALib. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
 
 ## Limits
 

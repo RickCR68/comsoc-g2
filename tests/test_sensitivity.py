@@ -7,17 +7,24 @@ import pytest
 from wnv.study import sensitivity
 
 FACTORS = {"mean_degree": (4.0, 8.0), "mean_weight": (0.2, 0.8), "dummy": (0.0, 1.0)}
-# Ishigami's function (a = 7, b = 0.1) on [-pi, pi]^3, with its known indices (Saltelli et al. 2008)
+# Ishigami's function (a = 7, b = 0.1) on [-pi, pi]^3 plus a dummy, with its known indices (Saltelli et al. 2008)
 ISHIGAMI_FACTORS = {
-    f: (-np.pi, np.pi) for f in ["mean_degree", "mean_weight", "log10_concentration"]
+    **{f: (-np.pi, np.pi) for f in ["mean_degree", "mean_weight", "log10_concentration"]},
+    "dummy": (0.0, 1.0),
 }
-ISHIGAMI_S1, ISHIGAMI_ST = [0.3139, 0.4424, 0.0], [0.5576, 0.4424, 0.2437]
+ISHIGAMI_S1, ISHIGAMI_ST = [0.3139, 0.4424, 0.0, 0.0], [0.5576, 0.4424, 0.2437, 0.0]
 ISHIGAMI_S13 = 0.2437  # the only interaction
 
 
 def tiny(**kw):
     settings = {"n": 20, "topology": "tl_er", "weighting": "beta"}
     return sensitivity.Study(name="tiny", factors=FACTORS, settings=settings, **kw)
+
+
+def record_pawn_calls(calls, problem, x, y, **kwargs):
+    """A stand-in for SALib's PAWN that records the points it gets."""
+    calls.append(x)
+    return {stat: np.zeros(problem["num_vars"]) for stat in ("minimum", "median", "maximum")}
 
 
 def ishigami_trials(cells, replicates, workers, **kwargs):
@@ -126,6 +133,20 @@ class TestRun:
             rows = res.interactions[res.interactions.output == out]
             assert list(zip(rows.factor_a, rows.factor_b, strict=True)) == pairs
 
+    def test_gives_each_factors_pawn_index_over_its_slices(self, study_and_result):
+        _, res = study_and_result
+        assert res.pawn.columns.tolist() == ["output", "factor", "minimum", "median", "maximum"]
+        assert len(res.pawn) == 2 * len(FACTORS)  # two outputs
+
+    def test_computes_pawn_from_the_trials_at_the_a_and_b_points_only(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(sensitivity.pawn_analysis, "analyze", partial(record_pawn_calls, calls))
+        res = sensitivity.run(tiny(n_base=4, replicates=2, outputs=["frac_strategic"]))
+        block = 2 * len(FACTORS) + 2
+        independent = res.runs[(res.runs.point % block).isin([0, block - 1])]
+        assert len(calls[0]) == 2 * 4 * 2  # A and B, two replicates each
+        assert np.array_equal(calls[0], independent[list(FACTORS)].to_numpy())
+
     def test_records_its_running_time_in_seconds(self, study_and_result):
         _, res = study_and_result
         assert 0 < res.seconds < 600
@@ -172,6 +193,16 @@ class TestIshigami:
     def test_recovers_its_first_order_and_total_indices(self, result):
         assert result.indices.S1.to_numpy() == pytest.approx(ISHIGAMI_S1, abs=0.05)
         assert result.indices.ST.to_numpy() == pytest.approx(ISHIGAMI_ST, abs=0.05)
+
+    def test_ranks_its_factors_by_pawn_with_the_dummy_last(self, result):
+        median = result.pawn.set_index("factor")["median"]
+        assert median.sort_values(ascending=False).index.tolist() == [
+            "mean_weight",
+            "mean_degree",
+            "log10_concentration",
+            "dummy",
+        ]
+        assert median["dummy"] < 0.05
 
     def test_recovers_its_one_interaction_between_the_first_and_third_factor(self, result):
         s2 = result.interactions.set_index(["factor_a", "factor_b"]).S2
@@ -229,6 +260,7 @@ class TestMain:
             "results/raw/sa/tiny_runs.csv",
             "results/sa/tiny_indices.csv",
             "results/sa/tiny_interactions.csv",
+            "results/sa/tiny_pawn.csv",
             "results/sa/tiny_timing.csv",
             "results/sa/tiny_variance_split.csv",
         ]
