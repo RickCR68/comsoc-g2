@@ -54,6 +54,9 @@ class TestStudy:
         trial_settings = sensitivity.set_factor(point, "log10_concentration", 2.0)
         assert trial_settings.weighting_params == {"mean": 0.3, "concentration": 100.0}
 
+    def test_sets_the_utility_exponent(self, point):
+        assert sensitivity.set_factor(point, "utility_exponent", 3.0).utility_exponent == 3.0
+
     def test_describes_its_factors_as_salib_does(self):
         assert tiny().problem == {
             "num_vars": 3,

@@ -34,7 +34,7 @@ from .. import trial
 from . import batch
 
 # the factors a study can vary; `dummy` changes nothing (a pipeline check)
-Factor = Literal["mean_degree", "mean_weight", "log10_concentration", "dummy"]
+Factor = Literal["mean_degree", "mean_weight", "log10_concentration", "utility_exponent", "dummy"]
 
 
 def set_factor(trial_settings: trial.Settings, factor: Factor, value: float) -> trial.Settings:
@@ -51,6 +51,8 @@ def set_factor(trial_settings: trial.Settings, factor: Factor, value: float) -> 
                 trial_settings,
                 weighting_params={**trial_settings.weighting_params, "concentration": 10.0**value},
             )
+        case "utility_exponent":
+            return replace(trial_settings, utility_exponent=value)
         case "dummy":
             return trial_settings
         case _:
