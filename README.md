@@ -98,6 +98,15 @@ Up to the number of physical cores is fastest: on a 4-core laptop with 8 threads
 
 A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
 
+## Limits
+
+How large an election the code handles, measured on a 4-core laptop (Dec 2026, one trial of 20 rounds):
+
+- **Voters (n)** are not the limit: the cost per round grows roughly linearly, for example 13 ms at n = 1000 and 31 ms at n = 2000 for our sampled voter under plurality.
+- **Alternatives (m)** stop at 7 under every rule: the ballot classes store the fewest swaps between all m! rankings, which needs (m!)² × m(m−1)/2 entries, 42 GB at m = 8. Going higher means computing the swaps only for the voters' actual rankings.
+- **The `tl` voter** is practical up to m = 4: from m = 5 its tie probabilities take a slow dynamic program (over 5 minutes per trial at n = 169).
+- **Borda and Copeland** have m! ballot classes, so our voter slows quickly with m: 18 ms per round at m = 4, 79 ms at m = 5 and 440 ms at m = 6 (Borda, n = 100). The `exact` voter handles at most 6 unseen voters with 24 classes.
+
 ## Modelling choices
 
 `docs/MODEL.md` lists every modelling choice: its setting, the options, the default and where it comes from, and the open decisions.
