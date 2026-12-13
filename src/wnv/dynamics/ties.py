@@ -54,35 +54,46 @@ def poll_ties(
     return tie_matrices(n_others, smoothed_counts / smoothed_counts.sum(), weighs_near_ties)
 
 
-def _p_all_at_most(n_votes: int, cap: int, shares: np.ndarray) -> float:
-    """P(each count of a multinomial(n_votes, shares) is <= cap), shares summing to 1 (small DP).
+def _p_all_at_most(n_votes: np.ndarray, caps: np.ndarray, shares: np.ndarray) -> np.ndarray:
+    """P(each count of a multinomial(n_votes[r], shares) is <= caps[r]), for every row r at once (a DP).
 
-    - the caller ensures `0 <= n_votes <= len(shares) * cap`.
+    - `shares` sum to 1; the caller ensures `0 <= n_votes <= len(shares) * caps`;
+    - each step gives one candidate up to its row's cap of the votes left, for every row and number of votes left at once;
+    - each row adds its terms in the order a DP of that row alone would;
+    - `gammaln` of the counts comes from a table of the same function.
     """
-    p_left = np.zeros(n_votes + 1)  # the chance of each number of votes still to give out
-    p_left[n_votes] = 1.0
+    rows = np.arange(len(n_votes))
+    # the chance of each number of votes still to give out, per row
+    p_left = np.zeros((len(n_votes), n_votes.max() + 1))
+    p_left[rows, n_votes] = 1.0
+    log_factorials = gammaln(np.arange(n_votes.max() + 2))  # gammaln(x + 1) = log_factorials[x + 1]
     share_left = float(np.sum(shares))
     for candidate in range(len(shares) - 1):
         p_candidate = shares[candidate] / share_left if share_left > 0 else 0.0
-        p_left_next = np.zeros(n_votes + 1)
-        for left in np.nonzero(p_left)[0]:
-            given = np.arange(0, min(cap, int(left)) + 1)
-            with np.errstate(divide="ignore"):
-                log_p = (
-                    gammaln(left + 1)
-                    - gammaln(given + 1)
-                    - gammaln(left - given + 1)
-                    + given * np.log(p_candidate if p_candidate > 0 else 1e-300)
-                    + (left - given) * np.log(1 - p_candidate if p_candidate < 1 else 1e-300)
-                )
-            if p_candidate == 0:
-                log_p = np.where(given == 0, 0.0, -np.inf)
-            if p_candidate == 1:
-                log_p = np.where(given == left, 0.0, -np.inf)
-            p_left_next[left - given] += p_left[left] * np.exp(log_p)
+        # every (row, left, given): rows ascending, then the votes left, then the votes given
+        row_of, lefts = np.nonzero(p_left)
+        n_given = np.minimum(caps[row_of], lefts) + 1
+        row, left = np.repeat(row_of, n_given), np.repeat(lefts, n_given)
+        given = np.arange(len(left)) - np.repeat(np.cumsum(n_given) - n_given, n_given)
+        with np.errstate(divide="ignore"):
+            log_p = (
+                log_factorials[left + 1]
+                - log_factorials[given + 1]
+                - log_factorials[left - given + 1]
+                + given * np.log(p_candidate if p_candidate > 0 else 1e-300)
+                + (left - given) * np.log(1 - p_candidate if p_candidate < 1 else 1e-300)
+            )
+        if p_candidate == 0:
+            log_p = np.where(given == 0, 0.0, -np.inf)
+        if p_candidate == 1:
+            log_p = np.where(given == left, 0.0, -np.inf)
+        p_left_next = np.zeros_like(p_left)
+        # `add.at` adds in this order, so each count gets its terms in the order a loop over left would add them
+        np.add.at(p_left_next, (row, left - given), p_left[row, left] * np.exp(log_p))
         p_left = p_left_next
         share_left -= shares[candidate]
-    return float(p_left[: cap + 1].sum())
+    # the last candidate takes the rest, at most the cap; each row sums the slice it would alone (`sum` groups by length)
+    return np.array([float(p_left[r, : min(caps[r], n_votes[r]) + 1].sum()) for r in rows])
 
 
 def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) -> float:
@@ -91,24 +102,28 @@ def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) 
     n_rest = len(others)
     rest_share = float(vote_shares[others].sum())
     rest_shares = vote_shares[others] / rest_share if rest_share > 0 else vote_shares[others]
+    leads = np.arange(1, n_others + 1)
+    i_votes, rest_votes = leads - gap, n_others - 2 * leads + gap
+    possible = (rest_votes >= 0) & (i_votes >= 0) & (rest_votes <= n_rest * (leads - 1))
+    leads, i_votes, rest_votes = leads[possible], i_votes[possible], rest_votes[possible]
+    log_factorials = gammaln(np.arange(n_others + 2))  # gammaln(x + 1) = log_factorials[x + 1]
+    log_p = (
+        gammaln(n_others + 1)
+        - log_factorials[i_votes + 1]
+        - log_factorials[leads + 1]
+        - log_factorials[rest_votes + 1]
+        + xlogy(i_votes, vote_shares[i])
+        + xlogy(leads, vote_shares[j])
+        + xlogy(rest_votes, rest_share)
+    )
+    finite = np.isfinite(log_p)  # a share of zero rules some counts out
+    if not finite.any():
+        return 0.0
+    p_below = _p_all_at_most(rest_votes[finite], leads[finite] - 1, rest_shares)
     total = 0.0
-    for k in range(1, n_others + 1):
-        i_votes, rest_votes = k - gap, n_others - 2 * k + gap
-        if rest_votes < 0 or i_votes < 0:
-            break
-        if rest_votes > n_rest * (k - 1):
-            continue
-        log_p = (
-            gammaln(n_others + 1)
-            - gammaln(i_votes + 1)
-            - gammaln(k + 1)
-            - gammaln(rest_votes + 1)
-            + xlogy(i_votes, vote_shares[i])
-            + xlogy(k, vote_shares[j])
-            + xlogy(rest_votes, rest_share)
-        )
-        if np.isfinite(log_p):
-            total += np.exp(log_p) * _p_all_at_most(rest_votes, k - 1, rest_shares)
+    # one by one, in the leader's count's order, as a loop over it adds them
+    for term in np.exp(log_p[finite]) * p_below:
+        total += term
     return total
 
 

@@ -104,7 +104,7 @@ How large an election the code handles, measured on a 4-core laptop (Dec 2026, o
 
 - **Voters (n)** are not the limit: the cost per round grows roughly linearly, for example 13 ms at n = 1000 and 31 ms at n = 2000 for our sampled voter under plurality.
 - **Alternatives (m)** stop at 7 under every rule: the ballot classes store the fewest swaps between all m! rankings, which needs (m!)² × m(m−1)/2 entries, 42 GB at m = 8. Going higher means computing the swaps only for the voters' actual rankings.
-- **The `tl` voter** is practical up to m = 4: from m = 5 its tie probabilities take a slow dynamic program (over 5 minutes per trial at n = 169).
+- **The `tl` voter** is fast up to m = 4, where its tie probabilities have a closed form; from m = 5 they take a dynamic program: per trial, 7 s at n = 100 and 1 minute at n = 169 for m = 5, and 3 minutes at n = 169 for m = 6.
 - **Borda and Copeland** have m! ballot classes, so our voter slows quickly with m: 18 ms per round at m = 4, 79 ms at m = 5 and 440 ms at m = 6 (Borda, n = 100). The `exact` voter handles at most 6 unseen voters with 24 classes.
 
 ## Modelling choices
