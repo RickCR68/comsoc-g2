@@ -83,6 +83,7 @@ uv run jupyter lab
 
 - `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
 - `notebooks/experiments/`: the runs behind the report, numbered by topic (the checks are the 0x range):
+  - 00, the template: a small working experiment showing the layout (design, setup, cells, smoke run, runs, summary, paired difference, figure, analytical, conclusion), to copy for a new one;
   - 1x, the paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800);
   - 2x, weights: 20 constant weights on the paper's graphs, 21 the weight schemes at one mean, 22 asymmetric observation and influencers;
   - 3x, voter and dynamics: 30 simultaneous against sequential updates, 31 the sampled voter's scenario count, 32 full information;
