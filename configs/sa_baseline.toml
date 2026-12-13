@@ -10,7 +10,7 @@ outputs = ["frac_strategic", "poh", "pos", "rounds", "final_regret", "final_is_c
 [settings]         # fixed trial.Settings fields (n = 169, m = 4 by default, as in the paper)
 topology = "tl_er"
 weighting = "beta"
-quiet_rounds = 50  # too few at low mean weights: raise before the final run (MODEL.md, open decisions)
+quiet_rounds = 50  # too few at low concentration: decide the stop before the final run (MODEL.md, open decisions)
 max_rounds = 1000
 
 [factors]          # name = [low, high], sampled uniformly

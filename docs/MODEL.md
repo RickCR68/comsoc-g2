@@ -57,7 +57,7 @@ This file describes the current code; it changes in the same pull request as the
 
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
-| `quiet_rounds` | positive integer | 1 | fixed | T&L, draft | The paper stops after one quiet round; the draft after "a specified number" (`baseline()`: 50). Below weight 1 a quiet round can mean nobody has looked yet: with constant weights under plurality, 50 quiet rounds leaves at most 8% of elections changing after the stop down to w = 0.05 (100 leaves none); with low-mean `beta` weights no window up to 100 is enough (study in #28). The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
+| `quiet_rounds` | positive integer | 1 | fixed | T&L, draft | The paper stops after one quiet round; the draft after "a specified number" (`baseline()`: 50). Below weight 1 a quiet round can mean nobody has looked yet: with constant weights under plurality, 50 quiet rounds leaves at most 8% of elections changing after the stop down to w = 0.05 (100 leaves none); under `beta` the concentration decides it: at concentration 0.3 the weights are U-shaped, most arcs sit at the floor `MIN_WEIGHT` = 0.001 and are seen about once in 1000 rounds, so a change can follow up to ~2000 quiet rounds (last changes past round 10,000) and no window is safe; at concentration 100, 100 quiet rounds suffice from w = 0.1 (13 Dec study: 120 trials at the SA's low corners against a 2000-round stop). The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
 | `max_rounds` | positive integer | 25 | fixed | T&L | The cap on rounds; a run that hits it is not `converged`. `baseline()`: 1000. |
 | rounds | (fixed) | include the final quiet rounds | fixed | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
 | strategic changes | (fixed) | changes to a ballot other than her truthful one | fixed | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |
@@ -89,5 +89,5 @@ This file describes the current code; it changes in the same pull request as the
 - Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22).
 - Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).
-- `quiet_rounds` and `max_rounds` for the sensitivity analysis (Sobol, PAWN): 50 quiet rounds is too few at low mean `beta` weights, so raise it or find another stop (#28).
+- `quiet_rounds` and `max_rounds` for the sensitivity analysis (Sobol, PAWN): no quiet window is safe at low `beta` concentration (see `quiet_rounds`), so narrow the concentration range or find another stop (#10).
 - Visibility (for asymmetric weights) and the parameters of the draft's five shapes (#23).
