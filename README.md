@@ -82,9 +82,16 @@ uv run jupyter lab
 ```
 
 - `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
-- `notebooks/experiments/`: the runs behind the report. The paper reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800), the sensitivity analysis, and the trial details: trials picked from an experiment's checkpoint (`WNV_TRIALS`), such as those that hit `max_rounds`, rerun from their label and rep and drawn round by round.
-  Then the studies: the final profile per rule (03), constant weights on the paper's graphs (05, Zora's), full information (06) and simultaneous against sequential updates (07, Olga's), the weight schemes at one mean (11), the sampled voter's scenario count (12), and n, m and the utility exponent (13).
-  Notebooks 08–10 (switch success, asymmetric observation and influencers, winner announcement; Olga's) hold only their design and earlier results until the model has what they need.
+- `notebooks/experiments/`: the runs behind the report, numbered by topic (the checks are the 0x range):
+  - 1x, the paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800);
+  - 2x, weights: 20 constant weights on the paper's graphs, 21 the weight schemes at one mean, 22 asymmetric observation and influencers;
+  - 3x, voter and dynamics: 30 simultaneous against sequential updates, 31 the sampled voter's scenario count, 32 full information;
+  - 4x, rules and outcomes: 40 the final profile per rule, 41 how often a switch helps, 42 announcing the winner;
+  - 5x, robustness: 50 n, m and the utility exponent;
+  - 6x, sensitivity: 60 the Sobol' and PAWN study, 61 whether a smaller sample gives the same indices;
+  - 90, trial details: trials picked from an experiment's checkpoint (`WNV_TRIALS`), such as those that hit `max_rounds`, rerun from their label and rep and drawn round by round.
+
+  Notebooks 22, 41 and 42 hold only their design and earlier results until the model has what they need.
 
 Check notebooks are committed with their outputs, so they can be read on GitHub; experiment notebooks without, since their results belong in `results/`.
 In a check notebook, cells tagged `long` are the runs that take minutes; the smoke cell above each one runs the same code on a few trials, so a change can be checked in seconds without them.
