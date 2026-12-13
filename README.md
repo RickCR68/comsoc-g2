@@ -53,7 +53,7 @@ paper_network = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS
 observation_weights = weights.make_weights("beta", paper_network, rng=1, mean=0.3)
 
 # One trial of the paper's model on such a weighted network
-trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, quiet_rounds=50, max_rounds=1000)
+trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, max_rounds=1000)
 r = trial.run_trial(trial_settings, np.random.default_rng(0))
 print(r.frac_strategic, r.final_regret)
 ```
@@ -128,7 +128,7 @@ The levels of the model, from the smallest:
 
 - **turn**: one voter observes her neighbours and may change her ballot;
 - **round**: every voter takes one turn;
-- **campaign**: rounds until `quiet_rounds` rounds in a row without a change, or `max_rounds`;
+- **campaign**: rounds until a settled round (no change, and every voter has seen each neighbour's current ballot), or `max_rounds`;
 - **election**: the count of the ballots under the rule, on the truthful ballots and on the final ones;
 - **trial**: one electorate, network, set of weights and campaign, with its measures (a replicate);
 - **cell**: one `Settings`, run for several trials;

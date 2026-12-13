@@ -63,9 +63,7 @@ class Settings:
     # the `tl` voter also weighs near ties, by the thesis's formula for `tie_break`; `False`
     # weighs ties only, as the D code does by default
     weighs_near_ties: bool = True
-    # 1 in the paper; below weight 1 a quiet round can mean nobody looked yet, so weighted runs
-    # need more
-    quiet_rounds: int = 1
+    # the campaign ends after a settled round (`campaign.run_campaign`), or after this many rounds
     max_rounds: int = 25
     outcome_utility: OutcomeUtility = "paper"
     # replay every strategic change with that voter sincere at that turn (one more election per
@@ -79,9 +77,8 @@ class Settings:
                 raise ValueError(f"unknown {name} {value!r}; choose from {sorted(allowed)}")
         if self.utility_exponent is not None and self.utility_exponent <= 0:
             raise ValueError("utility_exponent must be positive")
-        for name in ("quiet_rounds", "max_rounds"):
-            if getattr(self, name) < 1:
-                raise ValueError(f"{name} must be at least 1")
+        if self.max_rounds < 1:
+            raise ValueError("max_rounds must be at least 1")
         if self.voter_type == "tl" and self.rule != "plurality":
             raise ValueError(f"the T&L voter needs rule 'plurality', not {self.rule!r}")
 
@@ -99,7 +96,7 @@ def baseline(**changes: Any) -> Settings:
 
     - 100 voters on a small-world graph with 600 links, every weight 0.5;
     - our sampled best response, reusing its scenarios while her view stays the same, and a random turn order;
-    - 50 quiet rounds, at most 1000 rounds (the draft stops after "a specified number" of quiet rounds).
+    - at most 1000 rounds.
     """
     setup: dict[str, Any] = {
         "n": 100,
@@ -109,7 +106,6 @@ def baseline(**changes: Any) -> Settings:
         "voter_type": "sampled",
         "resample": "per_information",
         "turn_order": "random",
-        "quiet_rounds": 50,
         "max_rounds": 1000,
     }
     return Settings(**(setup | changes))

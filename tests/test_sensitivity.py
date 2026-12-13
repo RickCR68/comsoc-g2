@@ -18,7 +18,7 @@ def record_points(calls, x):
 
 
 def tiny(**kw):
-    settings = {"n": 20, "topology": "tl_er", "weighting": "beta", "quiet_rounds": 5}
+    settings = {"n": 20, "topology": "tl_er", "weighting": "beta"}
     return sensitivity.Study(name="tiny", factors=FACTORS, settings=settings, **kw)
 
 
@@ -192,7 +192,6 @@ outputs = ["frac_strategic"]
 [settings]
 n = 20
 weighting = "beta"
-quiet_rounds = 5
 
 [factors]
 mean_degree = [4, 8]

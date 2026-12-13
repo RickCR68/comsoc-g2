@@ -4,6 +4,10 @@ Each round:
     - voter i observes neighbour j's current ballot with probability `observation_weights[i, j]` and remembers the last ballot of j she saw;
     - then she may change her own ballot (an integer).
 
+It ends after a settled round: nobody changed, and every voter's last view of each neighbour is that neighbour's current ballot.
+    - for a voter whose vote depends only on her view and own ballot, nothing can change after it;
+    - with every weight 1 it is the first quiet round, Tsang & Larson's stop.
+
 The campaign knows nothing about preferences: the caller's vote functions, one per voter, do.
 """
 
@@ -80,9 +84,8 @@ def run_campaign(
     update: Update = "sequential",
     turn_order: Ballots | None = None,
     max_rounds: int,
-    quiet_rounds: int,
 ) -> Campaign:
-    """Run rounds until `quiet_rounds` rounds in a row without a ballot change, or `max_rounds`.
+    """Run rounds until a settled round (`converged`), or `max_rounds`.
 
     - `votes[i]` is voter i's vote function;
     - turns follow `turn_order` (default: index order); under `sequential`, later voters may see earlier changes in the same round.
@@ -95,7 +98,7 @@ def run_campaign(
     seen_ballots = np.full((n, n), -1)  # seen_ballots[i, j]: the last ballot of j that i observed
     history = [ballots.copy()]
     weights_in_turn_order = observation_weights[turn_order]
-    quiet = 0
+    observer, observed_voter = np.nonzero(observation_weights)  # every arc i -> j
     for _ in range(max_rounds):
         shown_ballots = history[-1] if update == "simultaneous" else ballots
         # the whole round's draws at once: row k holds the numbers the k-th turn would draw
@@ -103,8 +106,8 @@ def run_campaign(
         for i, observes in zip(turn_order, observed, strict=True):
             np.copyto(seen_ballots[i], shown_ballots, where=observes)
             ballots[i] = votes[i](seen_ballots[i, out_neighbours[i]], int(ballots[i]))
-        quiet = 0 if (ballots != history[-1]).any() else quiet + 1
+        quiet = (ballots == history[-1]).all()
         history.append(ballots.copy())
-        if quiet == quiet_rounds:
+        if quiet and (seen_ballots[observer, observed_voter] == ballots[observed_voter]).all():
             return Campaign(np.array(history), converged=True)
     return Campaign(np.array(history), converged=False)

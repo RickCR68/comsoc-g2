@@ -10,11 +10,12 @@ from wnv.dynamics import campaign
 OBSERVATION_WEIGHTS = np.array([[0, 1, 0], [0, 0, 0.5], [1, 1, 0]], dtype=float)
 
 
-NEVER = 1000  # more quiet rounds than any test runs
-
-
 def keep_own(seen_ballots, own_ballot):
     return own_ballot
+
+
+def change_every_turn(seen_ballots, own_ballot):
+    return own_ballot + 1
 
 
 def copy_first_neighbour(seen_ballots, own_ballot):
@@ -54,7 +55,6 @@ class TestRunCampaign:
                 [partial(record_seen, i, log=seen_by) for i in range(3)],
                 np.random.default_rng(0),
                 max_rounds=20,
-                quiet_rounds=NEVER,
             )
             return seen_by
 
@@ -76,43 +76,52 @@ class TestRunCampaign:
             np.random.default_rng(1),
             update=update,
             max_rounds=30,
-            quiet_rounds=1,
         )
         assert run.converged and run.rounds == len(run.history) - 1
         changes = (np.diff(run.history, axis=0) != 0).sum()
         assert run.updates == changes and run.history[-1].tolist() == run.ballots.tolist()
 
-    def test_stops_after_the_set_number_of_rounds_in_a_row_without_change(self):
-        # changes in rounds 1 and 3: the quiet round 2 doesn't count towards the stop
+    def test_stops_after_the_first_quiet_round_when_every_voter_sees_every_neighbour(self):
         run = campaign.run_campaign(
-            OBSERVATION_WEIGHTS,
-            np.zeros(3, int),
-            [partial(moves_at, turns_taken=[], at={1, 3}), keep_own, keep_own],  # voter 0 moves
-            np.random.default_rng(0),
-            max_rounds=30,
-            quiet_rounds=2,
-        )
-        assert run.converged and run.rounds == 5
-
-    def test_stops_after_the_set_number_of_quiet_rounds_when_nobody_ever_changes(self):
-        run = campaign.run_campaign(
-            OBSERVATION_WEIGHTS,
+            np.ones((3, 3)) - np.eye(3),
             np.zeros(3, int),
             each(keep_own),
             np.random.default_rng(0),
             max_rounds=30,
-            quiet_rounds=2,
         )
-        assert run.converged and run.rounds == 2
+        assert run.converged and run.rounds == 1
+
+    def test_goes_on_until_every_voter_has_seen_each_neighbours_current_ballot(self):
+        seen_by = {}
+        run = campaign.run_campaign(
+            OBSERVATION_WEIGHTS,
+            np.zeros(3, int),
+            [partial(record_seen, i, log=seen_by) for i in range(3)],
+            np.random.default_rng(0),
+            max_rounds=30,
+        )
+        # voter 1 sees voter 2 with probability 0.5: the campaign ends in the round she first does
+        views = [v.tolist() for v in seen_by[1]]
+        assert run.converged and views[-1] == [0] and views[:-1] == [[-1]] * (run.rounds - 1)
+
+    def test_goes_on_after_a_round_with_a_change_even_when_every_view_is_current(self):
+        # voter 0 moves at her first turn and everyone sees it in that round; round 2 settles
+        run = campaign.run_campaign(
+            np.ones((3, 3)) - np.eye(3),
+            np.zeros(3, int),
+            [partial(moves_at, turns_taken=[], at={1}), keep_own, keep_own],
+            np.random.default_rng(0),
+            max_rounds=30,
+        )
+        assert run.converged and run.rounds == 2 and run.last_change == 1
 
     def test_reports_a_run_that_hits_the_round_cap_as_not_converged(self):
         run = campaign.run_campaign(
             OBSERVATION_WEIGHTS,
             np.array([0, 1, 2]),
-            each(keep_own),
+            each(change_every_turn),
             np.random.default_rng(0),
             max_rounds=3,
-            quiet_rounds=NEVER,
         )
         assert run.rounds == 3 and run.converged is False  # a bool: batch rows average it
 
@@ -125,7 +134,6 @@ class TestRunCampaign:
                 np.random.default_rng(1),
                 update="simultaneous",
                 max_rounds=1,
-                quiet_rounds=NEVER,
             )
             assert run.ballots[0] == 1 and run.ballots[2] == 0  # 2 copied 0's old ballot
 
@@ -138,10 +146,9 @@ class TestRunCampaign:
                 [partial(record_turn, i, turns_taken=turns_taken) for i in range(3)],
                 np.random.default_rng(0),
                 turn_order=np.array([2, 0, 1]),
-                max_rounds=2,
-                quiet_rounds=NEVER,
+                max_rounds=1,
             )
-            assert turns_taken == [2, 0, 1, 2, 0, 1]
+            assert turns_taken == [2, 0, 1]
 
 
 class TestCampaign:

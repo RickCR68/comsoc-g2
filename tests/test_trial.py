@@ -129,9 +129,10 @@ class TestRunTrial:
         assert np.array_equal(setup.truthful, setup.utilities.argmax(axis=1))
 
     class TestStopping:
-        def test_passes_quiet_rounds_to_the_campaign(self):
-            r = run(trial.Settings(n=40, quiet_rounds=3, topology_params={"pr": 0.2}))
-            assert r.converged and r.updates > 0 and r.last_change == r.rounds - 3
+        def test_passes_max_rounds_to_the_campaign(self):
+            low_weights = {"weighting": "beta", "weighting_params": {"mean": 0.1}}
+            r = run(trial.Settings(n=40, max_rounds=3, **low_weights))
+            assert r.rounds == 3 and not r.converged
 
     class TestMeasures:
         @pytest.fixture(scope="class", params=["plurality", "veto"])

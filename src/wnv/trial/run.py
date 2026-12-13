@@ -156,7 +156,6 @@ def play(
         update=trial_settings.update,
         turn_order=turn_order(trial_settings, turn_order_rng),
         max_rounds=trial_settings.max_rounds,
-        quiet_rounds=trial_settings.quiet_rounds,
     )
     start, final = classes.count(truthful), classes.count(run.ballots)
     return run, metrics.campaign_measures(

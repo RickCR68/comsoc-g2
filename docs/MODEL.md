@@ -3,7 +3,7 @@
 Every choice with more than one reasonable answer is a setting of a run (`trial.Settings`); the others are listed as `(fixed)`.
 Defaults follow Tsang & Larson (AAMAS 2016) and Tsang's D code; with every default, a trial is the paper's (`tests/test_trial.py` checks this against the team's verified port).
 "Draft" is our draft paper; "ours" is a choice or finding of this project.
-`trial.Settings()` is the T&L paper's setup; `trial.baseline()` ours (100 voters, small-world graph with 600 links, weights 0.5, our sampled voter reusing its scenarios per view, random order, 50 quiet rounds within 1000), and both take changes to any field.
+`trial.Settings()` is the T&L paper's setup; `trial.baseline()` ours (100 voters, small-world graph with 600 links, weights 0.5, our sampled voter reusing its scenarios per view, random order, at most 1000 rounds), and both take changes to any field.
 A **factor** is varied across our experiments or the paper's replication; **fixed** has one value per study.
 
 This file describes the current code; it changes in the same pull request as the settings it lists.
@@ -57,9 +57,9 @@ This file describes the current code; it changes in the same pull request as the
 
 | Setting | Options | Default | Factor or fixed | Source | Notes |
 |---|---|---|---|---|---|
-| `quiet_rounds` | positive integer | 1 | fixed | T&L, draft | The paper stops after one quiet round; the draft after "a specified number" (`baseline()`: 50). Below weight 1 a quiet round can mean nobody has looked yet: with constant weights under plurality, 50 quiet rounds leaves at most 8% of elections changing after the stop down to w = 0.05 (100 leaves none); under `beta` the concentration decides it: at concentration 0.3 the weights are U-shaped, most arcs sit at the floor `MIN_WEIGHT` = 0.001 and are seen about once in 1000 rounds, so a change can follow up to ~2000 quiet rounds (last changes past round 10,000) and no window is safe; at concentration 100, 100 quiet rounds suffice from w = 0.1 (13 Dec study: 120 trials at the SA's low corners against a 2000-round stop). The draft's second condition, that no voter has unprocessed new information, always holds here: a voter learns ballots only at her own turn and votes on them at once. |
+| stop | (fixed) | after a settled round | fixed | T&L (w = 1), ours | A settled round has no change, and every voter's last view of each neighbour is that neighbour's current ballot. For a voter whose vote depends only on her view (`tl`, `exact`, `sampled` with `per_information`) nothing can change after it; for `per_turn` it is a guess, as any stop is. With every weight 1 it is the first quiet round, the paper's stop. It replaces a count of quiet rounds (`baseline()`: 50), which no value makes safe under `beta` weights at low concentration: the weights are U-shaped, most arcs sit at the floor `MIN_WEIGHT` = 0.001 and are seen about once in 1000 rounds, so a change can follow ~2000 quiet rounds (13 Dec study: 120 trials at the SA's low corners). |
 | `max_rounds` | positive integer | 25 | fixed | T&L | The cap on rounds; a run that hits it is not `converged`. `baseline()`: 1000. |
-| rounds | (fixed) | include the final quiet rounds | fixed | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
+| rounds | (fixed) | include the settled round | fixed | T&L D code | As the D code counts them (`app.d:458`). Unlike the D code, which records rounds only for runs that stop early, we report runs that hit the cap (`converged`), so cycles show up. |
 | strategic changes | (fixed) | changes to a ballot other than her truthful one | fixed | ours | The draft's "switches from truthful ballots". Changes back to the truthful ballot are `updates − strategic_changes`. |
 | last change | (fixed) | the last round with a ballot change, 0 if none | fixed | draft | The draft's "ballot stabilisation". |
 | margins | (fixed) | winner's score minus the runner-up's, truthful and final | fixed | draft | In score units: votes under plurality and veto, points under Borda and Copeland, so the draft's "at most two votes" carries over directly only to plurality and veto. |
@@ -89,5 +89,5 @@ This file describes the current code; it changes in the same pull request as the
 - Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22).
 - Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).
-- `quiet_rounds` and `max_rounds` for the sensitivity analysis (Sobol, PAWN): no quiet window is safe at low `beta` concentration (see `quiet_rounds`), so narrow the concentration range or find another stop (#10).
+- `max_rounds` and the `beta` concentration range for the sensitivity analysis (Sobol, PAWN): at concentration 0.3 most arcs sit at `MIN_WEIGHT`, so settling takes thousands of rounds (last changes past round 10,000) and the results partly measure the floor (#10).
 - Visibility (for asymmetric weights) and the parameters of the draft's five shapes (#23).

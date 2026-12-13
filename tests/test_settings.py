@@ -52,10 +52,9 @@ class TestSettings:
         with pytest.raises(ValueError, match="utility_exponent"):
             settings.Settings(utility_exponent=utility_exponent)
 
-    @pytest.mark.parametrize("name", ["quiet_rounds", "max_rounds"])
-    def test_rejects_a_round_count_below_one(self, name):
-        with pytest.raises(ValueError, match=name):
-            settings.Settings(**{name: 0})
+    def test_rejects_a_round_cap_below_one(self):
+        with pytest.raises(ValueError, match="max_rounds"):
+            settings.Settings(max_rounds=0)
 
     def test_accepts_a_utility_exponent_below_one(self):
         assert settings.Settings(utility_exponent=0.5).utility_exponent == 0.5
@@ -84,9 +83,8 @@ class TestBaseline:
             "random",
         )
 
-    def test_stops_after_50_quiet_rounds_or_1000_rounds(self):
-        trial_settings = settings.baseline()
-        assert (trial_settings.quiet_rounds, trial_settings.max_rounds) == (50, 1000)
+    def test_stops_after_at_most_1000_rounds(self):
+        assert settings.baseline().max_rounds == 1000
 
     def test_takes_changes_to_any_field(self):
         assert settings.baseline(rule="borda", n=40).rule == "borda"
@@ -99,5 +97,5 @@ class TestBaseline:
         # the voter, the turn order and random tie-breaking each draw from a fixed child stream
         trial_settings = settings.baseline(n=40, scenario_count=20, tie_break="random")
         r, course = trial.run_trial_with_course(trial_settings, np.random.default_rng(2026))
-        assert (r.rounds, r.updates, r.strategic_changes, r.last_change) == (53, 13, 12, 3)
-        assert course.history.sum() == 3863
+        assert (r.rounds, r.updates, r.strategic_changes, r.last_change) == (10, 13, 12, 3)
+        assert course.history.sum() == 767
