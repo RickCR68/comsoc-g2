@@ -1,2 +1,2 @@
-trials,seconds,workers
-1536,166.2101584889997,8
+trials,ran,seconds,workers
+81920,65536,23697.574258321998,4
