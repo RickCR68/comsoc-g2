@@ -33,8 +33,11 @@ from SALib.sample import sobol as sobol_sample
 from .. import trial
 from . import batch
 
-# the factors a study can vary; `dummy` changes nothing (a pipeline check)
-Factor = Literal["mean_degree", "mean_weight", "log10_concentration", "utility_exponent", "dummy"]
+# the factors a study can vary; `log10_n` is rounded to a whole electorate; `dummy` changes
+# nothing (a pipeline check)
+Factor = Literal[
+    "mean_degree", "mean_weight", "log10_concentration", "utility_exponent", "log10_n", "dummy"
+]
 
 
 def set_factor(trial_settings: trial.Settings, factor: Factor, value: float) -> trial.Settings:
@@ -53,6 +56,8 @@ def set_factor(trial_settings: trial.Settings, factor: Factor, value: float) -> 
             )
         case "utility_exponent":
             return replace(trial_settings, utility_exponent=value)
+        case "log10_n":
+            return replace(trial_settings, n=round(10.0**value))
         case "dummy":
             return trial_settings
         case _:

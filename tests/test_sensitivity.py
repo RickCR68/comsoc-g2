@@ -57,6 +57,9 @@ class TestStudy:
     def test_sets_the_utility_exponent(self, point):
         assert sensitivity.set_factor(point, "utility_exponent", 3.0).utility_exponent == 3.0
 
+    def test_sets_the_electorate_size_from_its_log_rounded(self, point):
+        assert sensitivity.set_factor(point, "log10_n", 2.2279).n == 169
+
     def test_describes_its_factors_as_salib_does(self):
         assert tiny().problem == {
             "num_vars": 3,
