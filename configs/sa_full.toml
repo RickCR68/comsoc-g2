@@ -6,7 +6,7 @@
 # n stays at 169: in sa_pilot its index was the electorate redrawn with n (seeds are paired, n changes every draw),
 # while n itself moved the strategic share by at most 0.013 from 48 to 768 voters.
 name = "sa_full"
-n_base = 1024      # notebook 61: 1024 gives the same S1, ST and PAWN conclusions as 2048
+n_base = 1024      # notebook 61: 1024 gives the same S1, ST and PAWN conclusions as 2048, and S2 for all but last_change (needs 2048)
 replicates = 16    # sa_baseline's 4 left winner_changed constant within each electorate
 seed = 2026
 outputs = ["frac_strategic", "rounds", "last_change", "winner_changed"]
