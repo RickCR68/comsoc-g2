@@ -88,7 +88,7 @@ uv run jupyter lab
   - 2x, weights: 20 constant weights on the paper's graphs, 21 the weight schemes at one mean, 22 asymmetric observation and influencers;
   - 3x, voter and dynamics: 30 simultaneous against sequential updates, 31 the sampled voter's scenario count, 32 full information;
   - 4x, rules and outcomes: 40 the final profile per rule, 41 how often a switch helps, 42 announcing the winner;
-  - 5x, robustness: 50 n, m and the utility exponent;
+  - 5x, robustness: 50 one setting at a time around the SA's centre (n, m, γ, poll smoothing, switch threshold);
   - 6x, sensitivity: 60 the Sobol' and PAWN study, 61 whether a smaller sample gives the same indices, 62 whether the SA's factors change who wins (corners and centre, paired electorates);
   - 90, trial details: trials picked from an experiment's checkpoint (`WNV_TRIALS`), such as those that hit `max_rounds`, rerun from their label and rep and drawn round by round.
 
