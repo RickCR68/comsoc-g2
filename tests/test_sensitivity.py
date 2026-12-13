@@ -315,3 +315,46 @@ class TestMain:
         sensitivity.main(args)
         assert pd.read_csv(sa / "tiny_timing.csv").ran[0] == 0  # every trial read back
         pd.testing.assert_frame_equal(pd.read_csv(sa / "tiny_indices.csv"), first)
+
+
+class TestShards:
+    def test_split_the_points_between_them_without_overlap(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            sensitivity.batch, "run_cells", lambda cells, *args, **kwargs: calls.append(cells) or []
+        )
+        study = tiny(n_base=4, replicates=1)
+        for shard in (0, 1, 2):
+            sensitivity.run_shard(study, {shard}, 3)
+        runs = [[settings for _, settings in cells] for cells in calls]
+        assert sum(len(cells) for cells in runs) == len(study.points())
+        everything = [study.settings_at(x) for x in study.points()]
+        ran = [settings for cells in runs for settings in cells]
+        assert sorted(map(repr, ran)) == sorted(map(repr, everything))
+
+    def test_complete_the_full_run_from_their_checkpoints(self, tmp_path):
+        study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
+        checkpoint = tmp_path / "trials.jsonl"
+        sensitivity.run_shard(study, {0}, 2, checkpoint=checkpoint)
+        sensitivity.run_shard(study, {1}, 2, checkpoint=checkpoint)
+        lines = checkpoint.read_text().count("\n")
+        sharded = sensitivity.run(study, checkpoint=checkpoint)
+        assert checkpoint.read_text().count("\n") == lines  # every trial read back
+        pd.testing.assert_frame_equal(sharded.indices, sensitivity.run(study).indices)
+
+    def test_run_from_the_command_line_as_pieces_of_k(self, tmp_path):
+        config = tmp_path / "tiny.toml"
+        config.write_text(
+            'name = "tiny"\nn_base = 4\nreplicates = 1\noutputs = ["frac_strategic"]\n'
+            '[settings]\nn = 20\ntopology = "tl_er"\nweighting = "beta"\n'
+            "[factors]\nmean_degree = [4, 8]\nmean_weight = [0.2, 0.8]\ndummy = [0, 1]\n"
+        )
+        sensitivity.main(
+            [str(config), "--shard", "1,3/4", "--workers", "1", "--out", str(tmp_path)]
+        )
+        trials = tmp_path / "raw" / "sa" / "tiny_trials.jsonl"
+        study = sensitivity.Study.from_toml(config)
+        direct = tmp_path / "direct.jsonl"
+        sensitivity.run_shard(study, {0, 2}, 4, checkpoint=direct)
+        assert trials.read_text().count("\n") == direct.read_text().count("\n") > 0
+        assert not (tmp_path / "sa" / "tiny_indices.csv").exists()

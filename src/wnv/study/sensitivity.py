@@ -10,7 +10,10 @@ Trials:
     - replicate r has the same seed at every point, so all points see the same electorates.
 
 Command line:
-    - `uv run python -m wnv.study.sensitivity configs/sa_baseline.toml` (`--workers`: 4 by default).
+    - `uv run python -m wnv.study.sensitivity configs/sa_baseline.toml` (`--workers`: 4 by default);
+    - `--shard 1,4/10`: run only pieces 1 and 4 of 10, on one of several machines, and compute no indices;
+        - piece i holds the points whose number is i - 1 modulo 10, so every piece mixes all corners;
+        - join the machines' `results/raw/sa/<name>_trials.jsonl` into one and rerun without `--shard`: it reads every trial back.
 """
 
 from __future__ import annotations
@@ -97,6 +100,14 @@ class Study:
             trial_settings = set_factor(trial_settings, name, float(value))
         return trial_settings
 
+    def points(self) -> npt.NDArray[np.float64]:
+        """SALib's sample points, one row per point, with one value per factor."""
+        # a `Generator`, not an int: SALib treats a seed of 0 as none
+        return np.asarray(
+            sobol_sample.sample(self.problem, self.n_base, seed=np.random.default_rng(self.seed)),
+            dtype=float,
+        )
+
     @property
     def problem(self) -> dict[str, Any]:
         """The factors as SALib describes them."""
@@ -127,10 +138,7 @@ def run(
     - the intervals are SALib's: the index plus or minus 1.96 bootstrap standard deviations;
     - PAWN uses every trial at the A and B points, which are independent; the other points repeat their values.
     """
-    # a `Generator`, not an int: SALib treats a seed of 0 as none
-    points = sobol_sample.sample(
-        study.problem, study.n_base, seed=np.random.default_rng(study.seed)
-    )
+    points = study.points()
     start = time.perf_counter()
     cells = [(study.name, study.settings_at(x)) for x in points]
     runs = pd.DataFrame(
@@ -198,12 +206,34 @@ def variance_split(runs: pd.DataFrame, outputs: list[str]) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("output")
 
 
+def run_shard(
+    study: Study,
+    shards: set[int],
+    of: int,
+    workers: int = 1,
+    checkpoint: str | Path | None = None,
+    progress: bool = False,
+) -> int:
+    """Run only the points whose number modulo `of` is in `shards`, for one of several machines; the number of trials.
+
+    - `checkpoint`, `progress`: as in `batch.run_cells`; the machines' checkpoints together complete `run`'s.
+    """
+    cells = [
+        (study.name, study.settings_at(x))
+        for point, x in enumerate(study.points())
+        if point % of in shards
+    ]
+    batch.run_cells(cells, study.replicates, workers, checkpoint=checkpoint, progress=progress)
+    return len(cells) * study.replicates
+
+
 def main(argv: list[str] | None = None) -> None:
     """Command line: run a study and save its results."""
     parser = argparse.ArgumentParser(description="Run a Sobol' sensitivity study.")
     parser.add_argument("config")
     parser.add_argument("--workers", type=int, default=4)  # processes; up to the physical cores
     parser.add_argument("--out", default="results")
+    parser.add_argument("--shard", help="pieces i,j,.../k of the points to run, from 1")
     args = parser.parse_args(argv)
     study = Study.from_toml(args.config)
     results_dir, raw_dir = Path(args.out) / "sa", Path(args.out) / "raw" / "sa"
@@ -211,6 +241,12 @@ def main(argv: list[str] | None = None) -> None:
     raw_dir.mkdir(parents=True, exist_ok=True)
     trials_file = raw_dir / f"{study.name}_trials.jsonl"  # every finished trial, so a rerun resumes
     before = trials_file.read_text(encoding="utf-8").count("\n") if trials_file.exists() else 0
+    if args.shard:
+        pieces, of = args.shard.split("/")
+        shards = {int(piece) - 1 for piece in pieces.split(",")}
+        trials = run_shard(study, shards, int(of), args.workers, trials_file, progress=True)
+        print(f"shard {args.shard}: {trials} trials in {trials_file}")
+        return
     study_result = run(study, args.workers, checkpoint=trials_file, progress=True)
     ran = trials_file.read_text(encoding="utf-8").count("\n") - before  # the rest were read back
     study_result.indices.to_csv(results_dir / f"{study.name}_indices.csv", index=False)
