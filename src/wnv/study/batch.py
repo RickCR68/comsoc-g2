@@ -30,6 +30,15 @@ def job_key(label: str, settings: dict[str, Any], rep: int) -> str:
     return hashlib.sha256(cell.encode()).hexdigest()[:16]
 
 
+def trial_rng(label: str, rep: int) -> np.random.Generator:
+    """The random stream of repetition `rep` of the cells labelled `label`.
+
+    - a batch trial reruns as `trial.run_trial(settings, trial_rng(label, rep))`, with the label, rep and settings of its row.
+    """
+    h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
+    return np.random.default_rng(np.random.SeedSequence([h, rep]))
+
+
 class Checkpoint:
     """Finished trials of one experiment, kept in a JSON Lines file."""
 
@@ -112,12 +121,7 @@ def _plain(x: Any) -> Any:
     raise TypeError(f"cannot store {type(x).__name__} in a checkpoint")
 
 
-def _seed(label: str, rep: int) -> np.random.Generator:
-    h = int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], "little")
-    return np.random.default_rng(np.random.SeedSequence([h, rep]))
-
-
 def _work(job: tuple[str, trial.Settings, int]) -> dict[str, Any]:
     label, trial_settings, rep = job
-    measures = trial.run_trial(trial_settings, _seed(label, rep))
+    measures = trial.run_trial(trial_settings, trial_rng(label, rep))
     return {"label": label, "rep": rep, **asdict(trial_settings), **asdict(measures)}
