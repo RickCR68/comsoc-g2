@@ -82,7 +82,7 @@ uv run jupyter lab
 ```
 
 - `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
-- `notebooks/experiments/`: the runs behind the report. The paper reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800) and the sensitivity analysis.
+- `notebooks/experiments/`: the runs behind the report. The paper reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800), the sensitivity analysis, and the trial details: trials picked from an experiment's checkpoint (`WNV_TRIALS`), such as those that hit `max_rounds`, rerun from their label and rep and drawn round by round.
 
 Check notebooks are committed with their outputs, so they can be read on GitHub; experiment notebooks without, since their results belong in `results/`.
 In a check notebook, cells tagged `long` are the runs that take minutes; the smoke cell above each one runs the same code on a few trials, so a change can be checked in seconds without them.
