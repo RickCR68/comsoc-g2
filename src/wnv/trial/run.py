@@ -195,7 +195,8 @@ def electorate(
 def vote_functions(setup: Setup, rng: np.random.Generator) -> list[campaign.Vote]:
     """Each voter's vote function, of the voter type of `setup.trial_settings`.
 
-    - `rng`: the voter's own stream (the sampled voter draws from it).
+    - `rng`: the voter's own stream (the sampled voter draws from it);
+    - a voter who draws nothing for a repeated view reuses her last vote (`voter.LastViewMemo`).
     """
     trial_settings, utilities, classes = setup.trial_settings, setup.utilities, setup.classes
     voter_settings = voter.VoterSettings(
@@ -210,12 +211,14 @@ def vote_functions(setup: Setup, rng: np.random.Generator) -> list[campaign.Vote
     match trial_settings.voter_type:
         case "tl":
             return [
-                partial(
-                    voter.tl_vote,
-                    own_utilities=utilities[i],
-                    voter_settings=voter_settings,
-                    truthful=int(setup.truthful[i]),
-                    weighs_near_ties=trial_settings.weighs_near_ties,
+                voter.LastViewMemo(
+                    partial(
+                        voter.tl_vote,
+                        own_utilities=utilities[i],
+                        voter_settings=voter_settings,
+                        truthful=int(setup.truthful[i]),
+                        weighs_near_ties=trial_settings.weighs_near_ties,
+                    )
                 )
                 for i in range(trial_settings.n)
             ]
@@ -230,7 +233,7 @@ def vote_functions(setup: Setup, rng: np.random.Generator) -> list[campaign.Vote
         case _:
             assert_never(trial_settings.voter_type)
     swaps = classes.swaps(setup.rankings)  # her cost of each ballot
-    return [
+    votes: list[campaign.Vote] = [
         partial(
             voter.best_response,
             own_utilities=utilities[i],
@@ -242,6 +245,8 @@ def vote_functions(setup: Setup, rng: np.random.Generator) -> list[campaign.Vote
         )
         for i in range(trial_settings.n)
     ]
+    # without a memo she draws new scenarios at every vote, so a repeated view can change it
+    return votes if memo is None else [voter.LastViewMemo(v) for v in votes]
 
 
 def turn_order(trial_settings: Settings, rng: np.random.Generator) -> np.ndarray:

@@ -8,6 +8,7 @@ the paper's Table 1, so equality here carries the replication over to wnv.
 import dataclasses
 import itertools
 import json
+from functools import partial
 from pathlib import Path
 from typing import get_args
 
@@ -45,6 +46,12 @@ def run_with_course(trial_settings, seed=0):
 
 def course_of(trial_settings, seed=0):
     return run_with_course(trial_settings, seed)[1]
+
+
+def record_call(made, seen_ballots, own_ballot, **kwargs):
+    """A stand-in for a voter that records each call and keeps her ballot."""
+    made.append(own_ballot)
+    return own_ballot
 
 
 CULTURE_PARAMS = {"mallows": {"norm_phi": 0.5}}
@@ -478,6 +485,28 @@ class TestVoteFunctions:
                 memo={},
                 cost=swaps[i],
             )
+
+    @pytest.mark.parametrize(
+        "voter_settings, vote, calls",
+        [
+            ({}, "tl_vote", 1),
+            ({"voter_type": "exact"}, "best_response", 1),
+            ({"voter_type": "sampled", "resample": "per_information"}, "best_response", 1),
+            ({"voter_type": "sampled", "resample": "per_turn"}, "best_response", 2),
+        ],
+        ids=["tl", "exact", "sampled per_information", "sampled per_turn"],
+    )
+    def test_compute_a_repeated_view_once_unless_resampling_per_turn(
+        self, monkeypatch, voter_settings, vote, calls
+    ):
+        setup = self.setup_of(scenario_count=20, **voter_settings)
+        made = []
+        monkeypatch.setattr(voter, vote, partial(record_call, made))
+        votes = trial.run.vote_functions(setup, np.random.default_rng(1))
+        seen_ballots = np.full(setup.trial_settings.n, -1)
+        votes[0](seen_ballots, 0)
+        votes[0](seen_ballots, 0)
+        assert len(made) == calls
 
     @pytest.mark.parametrize(
         "resample, draws_again", [("per_turn", True), ("per_information", False)]

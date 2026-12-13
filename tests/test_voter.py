@@ -42,6 +42,12 @@ def vote(
     )
 
 
+def record_vote(calls, seen_ballots, own_ballot):
+    """A vote that records each call and returns how many calls there have been."""
+    calls.append((seen_ballots.copy(), own_ballot))
+    return len(calls)
+
+
 def sampled(scenario_count, seed=0):
     return partial(voter.sampled, scenario_count=scenario_count, rng=np.random.default_rng(seed))
 
@@ -253,3 +259,29 @@ class TestScenarios:
     def test_exact_refuses_too_many_splits(self):
         with pytest.raises(ValueError, match="sampled voter"):
             voter.exact(100, np.full(24, 1 / 24))
+
+
+class TestLastViewMemo:
+    @pytest.fixture
+    def calls_and_memo(self):
+        calls = []
+        return calls, voter.LastViewMemo(partial(record_vote, calls))
+
+    def test_reuses_her_last_vote_when_her_view_repeats(self, calls_and_memo):
+        calls, memo = calls_and_memo
+        first = memo(np.array([1, -1, 2]), 0)
+        assert memo(np.array([1, -1, 2]), 0) == first and len(calls) == 1
+
+    @pytest.mark.parametrize(
+        "seen_ballots, own_ballot", [([1, 2, 2], 0), ([1, -1, 2], 1)], ids=["seen", "own"]
+    )
+    def test_votes_afresh_when_her_view_changes(self, calls_and_memo, seen_ballots, own_ballot):
+        calls, memo = calls_and_memo
+        memo(np.array([1, -1, 2]), 0)
+        assert memo(np.array(seen_ballots), own_ballot) == 2 and len(calls) == 2
+
+    def test_remembers_only_her_last_view(self, calls_and_memo):
+        calls, memo = calls_and_memo
+        for seen_ballots in ([1, -1, 2], [1, 2, 2], [1, -1, 2]):
+            memo(np.array(seen_ballots), 0)
+        assert len(calls) == 3
