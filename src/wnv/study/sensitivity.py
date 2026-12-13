@@ -1,6 +1,7 @@
-"""Sobol' sensitivity analysis of the weighted Tsang & Larson model (Saltelli et al. 2010).
+"""Sobol' sensitivity analysis of the weighted Tsang & Larson model (Saltelli et al. 2010), with SALib.
 
 Trials:
+    - SALib's sample points: per base point, A, A with each factor from B, B with each factor from A, then B;
     - every sample point runs `replicates` trials;
     - replicate r has the same seed at every point, so all points see the same electorates.
 
@@ -11,6 +12,7 @@ Command line:
 from __future__ import annotations
 
 import argparse
+import itertools
 import time
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -20,8 +22,8 @@ from typing import Any, Literal, assert_never, get_args
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-from scipy import stats
-from scipy.stats import qmc
+from SALib.analyze import sobol as sobol_analysis
+from SALib.sample import sobol as sobol_sample
 
 from .. import trial
 from . import batch
@@ -83,21 +85,14 @@ class Study:
             trial_settings = set_factor(trial_settings, name, float(value))
         return trial_settings
 
-    def sample_points(self) -> np.ndarray:
-        """(factors, n_base * (factors + 2)): Saltelli's matrices A, B and AB side by side.
-
-        - A and B: `n_base` points each, from one Sobol' sequence with twice the factors, as SciPy's `sobol_indices` draws them;
-        - AB: for each factor in turn, A with that factor's row taken from B, interleaved point by point as SciPy evaluates it.
-        """
-        k = len(self.factors)
-        rng = np.random.default_rng(self.seed)
-        a_b = qmc.Sobol(d=2 * k, rng=rng, bits=64).random(self.n_base).T.reshape(2, k, -1)
-        for row, (lo, hi) in enumerate(self.factors.values()):
-            a_b[:, row] = stats.uniform(lo, hi - lo).ppf(a_b[:, row])
-        a, b = a_b
-        ab = np.tile(a, (k, 1, 1))  # page i: A with row i from B
-        ab[np.arange(k), np.arange(k)] = b
-        return np.hstack([a, b, np.moveaxis(ab, 0, -1).reshape(k, -1)])
+    @property
+    def problem(self) -> dict[str, Any]:
+        """The factors as SALib describes them."""
+        return {
+            "num_vars": len(self.factors),
+            "names": list(self.factors),
+            "bounds": [list(bounds) for bounds in self.factors.values()],
+        }
 
 
 @dataclass
@@ -105,6 +100,7 @@ class Result:
     """Indices, raw trials and timing of one study."""
 
     indices: pd.DataFrame
+    interactions: pd.DataFrame  # second-order indices, one row per output and pair of factors
     runs: pd.DataFrame
     seconds: float
 
@@ -112,56 +108,48 @@ class Result:
 def run(
     study: Study, workers: int = 1, checkpoint: str | Path | None = None, progress: bool = False
 ) -> Result:
-    """Sample, run every point and compute first-order and total indices with 95% intervals.
+    """Sample, run every point and compute first-order, total and second-order indices with 95% intervals.
 
-    - `checkpoint`, `progress`: as in `batch.run_cells`, so an interrupted study resumes.
+    - `checkpoint`, `progress`: as in `batch.run_cells`, so an interrupted study resumes;
+    - the intervals are SALib's: the index plus or minus 1.96 bootstrap standard deviations.
     """
-    n_factors, n, n_outputs = len(study.factors), study.n_base, len(study.outputs)
-    points = study.sample_points()
+    # a `Generator`, not an int: SALib treats a seed of 0 as none
+    points = sobol_sample.sample(
+        study.problem, study.n_base, seed=np.random.default_rng(study.seed)
+    )
     start = time.perf_counter()
-    cells = [(study.name, study.settings_at(x)) for x in points.T]
+    cells = [(study.name, study.settings_at(x)) for x in points]
     runs = pd.DataFrame(
         batch.run_cells(cells, study.replicates, workers, checkpoint=checkpoint, progress=progress)
     )
     runs["point"] = runs.index // study.replicates
-    runs[list(study.factors)] = np.repeat(points.T, study.replicates, axis=0)
-    # (outputs, points): the mean of each output over a point's replicates
-    means = runs.groupby("point")[study.outputs].mean().to_numpy(dtype=float).T
-    evaluations = {
-        "f_A": means[:, :n],
-        "f_B": means[:, n : 2 * n],
-        "f_AB": np.moveaxis(
-            means[:, 2 * n :].reshape(n_outputs, n, n_factors), -1, 0
-        ),  # (factors, outputs, n)
-    }
-    sobol_result = stats.sobol_indices(func=evaluations, n=n)
+    runs[list(study.factors)] = np.repeat(points, study.replicates, axis=0)
+    means = runs.groupby("point")[
+        study.outputs
+    ].mean()  # each output's mean over a point's replicates
     seconds = time.perf_counter() - start
-    # SciPy's bootstrap takes no rng and draws from NumPy's global state: seed it, then restore it
-    state = np.random.get_state()
-    np.random.seed(study.seed)
-    try:
-        ci = sobol_result.bootstrap(confidence_level=0.95, n_resamples=999)
-    finally:
-        np.random.set_state(state)
-    first, total = ci.first_order.confidence_interval, ci.total_order.confidence_interval
-    # (outputs, factors); SciPy drops the first axis when there is one output
-    indices = {
-        name: np.atleast_2d(values)
-        for name, values in {
-            "S1": sobol_result.first_order,
-            "S1_low": first.low,
-            "S1_high": first.high,
-            "ST": sobol_result.total_order,
-            "ST_low": total.low,
-            "ST_high": total.high,
-        }.items()
-    }
-    rows = [
-        {"output": out, "factor": name, **{key: a[o, k] for key, a in indices.items()}}
-        for o, out in enumerate(study.outputs)
-        for k, name in enumerate(study.factors)
-    ]
-    return Result(pd.DataFrame(rows), runs, seconds)
+    names = list(study.factors)
+    indices, interactions = [], []
+    for out in study.outputs:
+        result = sobol_analysis.analyze(
+            study.problem,
+            means[out].to_numpy(dtype=float),
+            num_resamples=999,
+            seed=np.random.default_rng(study.seed),
+        )
+        for k, name in enumerate(names):
+            row: dict[str, Any] = {"output": out, "factor": name}
+            for index in ("S1", "ST"):
+                value, conf = result[index][k], result[f"{index}_conf"][k]
+                row |= {index: value, f"{index}_low": value - conf, f"{index}_high": value + conf}
+            indices.append(row)
+        for a, b in itertools.combinations(range(len(names)), 2):
+            value, conf = result["S2"][a, b], result["S2_conf"][a, b]
+            interactions.append(
+                {"output": out, "factor_a": names[a], "factor_b": names[b], "S2": value}
+                | {"S2_low": value - conf, "S2_high": value + conf}
+            )
+    return Result(pd.DataFrame(indices), pd.DataFrame(interactions), runs, seconds)
 
 
 def variance_split(runs: pd.DataFrame, outputs: list[str]) -> pd.DataFrame:
@@ -194,6 +182,7 @@ def main(argv: list[str] | None = None) -> None:
     study_result = run(study, args.workers, checkpoint=trials_file, progress=True)
     ran = trials_file.read_text(encoding="utf-8").count("\n") - before  # the rest were read back
     study_result.indices.to_csv(results_dir / f"{study.name}_indices.csv", index=False)
+    study_result.interactions.to_csv(results_dir / f"{study.name}_interactions.csv", index=False)
     variance_split(study_result.runs, study.outputs).to_csv(
         results_dir / f"{study.name}_variance_split.csv"
     )

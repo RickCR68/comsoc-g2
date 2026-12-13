@@ -1,6 +1,6 @@
 # Baseline Sobol' study of the weighted Tsang & Larson model on the paper's directed ER graph.
 #   uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
-# Trials: n_base * (factors + 2) points x replicates = 64 * 6 * 4 = 1536.
+# Trials: n_base * (2 * factors + 2) points x replicates = 64 * 10 * 4 = 2560 (SALib, with second order).
 name = "sa_baseline"
 n_base = 64        # power of two
 replicates = 4     # trials per point, same seeds at every point

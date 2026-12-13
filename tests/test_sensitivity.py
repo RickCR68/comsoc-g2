@@ -1,20 +1,18 @@
 from functools import partial
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import stats
 
 from wnv.study import sensitivity
 
 FACTORS = {"mean_degree": (4.0, 8.0), "mean_weight": (0.2, 0.8), "dummy": (0.0, 1.0)}
-
-
-def record_points(calls, x):
-    """A model for `stats.sobol_indices` that records the points it is asked to evaluate."""
-    calls.append(x.copy())  # SciPy changes its arrays in place after the call
-    return x[:1]
+# Ishigami's function (a = 7, b = 0.1) on [-pi, pi]^3, with its known indices (Saltelli et al. 2008)
+ISHIGAMI_FACTORS = {
+    f: (-np.pi, np.pi) for f in ["mean_degree", "mean_weight", "log10_concentration"]
+}
+ISHIGAMI_S1, ISHIGAMI_ST = [0.3139, 0.4424, 0.0], [0.5576, 0.4424, 0.2437]
+ISHIGAMI_S13 = 0.2437  # the only interaction
 
 
 def tiny(**kw):
@@ -22,13 +20,16 @@ def tiny(**kw):
     return sensitivity.Study(name="tiny", factors=FACTORS, settings=settings, **kw)
 
 
-def fail(**kwargs):
-    raise RuntimeError("bootstrap failed")
-
-
-def failing_sobol_indices(**kwargs):
-    """A `stats.sobol_indices` whose result fails to bootstrap."""
-    return SimpleNamespace(bootstrap=fail)
+def ishigami_trials(cells, replicates, workers, **kwargs):
+    """A stand-in for `batch.run_cells`: Ishigami's function at each cell's point, read back from its settings."""
+    rows = []
+    for _, trial_settings in cells:
+        x1 = trial_settings.mean_out_degree
+        x2 = trial_settings.weighting_params["mean"]
+        x3 = np.log10(trial_settings.weighting_params["concentration"])
+        y = np.sin(x1) + 7 * np.sin(x2) ** 2 + 0.1 * x3**4 * np.sin(x1)
+        rows += [{"y": y}] * replicates
+    return rows
 
 
 class TestStudy:
@@ -46,30 +47,12 @@ class TestStudy:
         trial_settings = sensitivity.set_factor(point, "log10_concentration", 2.0)
         assert trial_settings.weighting_params == {"mean": 0.3, "concentration": 100.0}
 
-    def test_samples_a_b_and_each_factors_mix_of_them_within_the_ranges(self):
-        study = tiny(n_base=8)
-        points = study.sample_points()
-        k, n = len(FACTORS), 8
-        assert points.shape == (k, n * (k + 2))
-        for row, (lo, hi) in enumerate(FACTORS.values()):
-            assert ((lo <= points[row]) & (points[row] <= hi)).all()
-        a, b = points[:, :n], points[:, n : 2 * n]
-        ab = points[:, 2 * n :].reshape(k, n, k)  # [factor, point, block]
-        for block in range(k):  # A, with this block's factor taken from B
-            expected = a.copy()
-            expected[block] = b[block]
-            assert np.array_equal(ab[:, :, block], expected)
-
-    def test_samples_the_points_scipy_evaluates(self):
-        study = tiny(n_base=8)
-        calls = []
-        stats.sobol_indices(
-            func=partial(record_points, calls),
-            n=8,
-            dists=[stats.uniform(lo, hi - lo) for lo, hi in FACTORS.values()],
-            rng=np.random.default_rng(study.seed),
-        )
-        assert np.array_equal(np.hstack(calls), study.sample_points())  # A, B, then AB
+    def test_describes_its_factors_as_salib_does(self):
+        assert tiny().problem == {
+            "num_vars": 3,
+            "names": ["mean_degree", "mean_weight", "dummy"],
+            "bounds": [[4.0, 8.0], [0.2, 0.8], [0.0, 1.0]],
+        }
 
     def test_rejects_a_point_without_one_value_per_factor(self):
         with pytest.raises(ValueError):
@@ -93,9 +76,9 @@ class TestRun:
         study = tiny(n_base=8, replicates=2, outputs=["frac_strategic", "rounds"])
         return study, sensitivity.run(study)
 
-    def test_runs_n_base_times_k_plus_two_points(self, study_and_result):
+    def test_runs_n_base_times_two_k_plus_two_points(self, study_and_result):
         _, res = study_and_result
-        assert len(res.runs) == 8 * (3 + 2) * 2
+        assert len(res.runs) == 8 * (2 * 3 + 2) * 2
 
     def test_repeats_each_point_once_per_replicate(self, study_and_result):
         _, res = study_and_result
@@ -104,13 +87,14 @@ class TestRun:
     def test_numbers_the_points_and_the_runs_from_zero(self, study_and_result):
         _, res = study_and_result
         assert res.runs["point"].dtype.kind == "i"
-        assert res.runs["point"].unique().tolist() == list(range(8 * (3 + 2)))
+        assert res.runs["point"].unique().tolist() == list(range(8 * (2 * 3 + 2)))
         assert res.runs.index.tolist() == list(range(len(res.runs)))
 
-    def test_records_each_runs_factor_values(self, study_and_result):
+    def test_records_each_runs_factor_values_within_their_ranges(self, study_and_result):
         _, res = study_and_result
         assert (res.runs["mean_degree"] == res.runs["mean_out_degree"]).all()
-        assert res.runs["dummy"].between(0, 1).all() and res.runs["dummy"].nunique() > 1
+        for factor, (lo, hi) in FACTORS.items():
+            assert res.runs[factor].between(lo, hi).all() and res.runs[factor].nunique() > 1
 
     def test_gives_each_index_with_its_95_percent_interval(self, study_and_result):
         _, res = study_and_result
@@ -127,6 +111,21 @@ class TestRun:
         real = res.indices[res.indices.factor != "dummy"]
         assert (real.S1_low <= real.S1_high).all() and (real.ST_low <= real.ST_high).all()
 
+    def test_gives_each_pairs_interaction_with_its_95_percent_interval(self, study_and_result):
+        _, res = study_and_result
+        assert res.interactions.columns.tolist() == [
+            "output",
+            "factor_a",
+            "factor_b",
+            "S2",
+            "S2_low",
+            "S2_high",
+        ]
+        pairs = [("mean_degree", "mean_weight"), ("mean_degree", "dummy"), ("mean_weight", "dummy")]
+        for out in ["frac_strategic", "rounds"]:
+            rows = res.interactions[res.interactions.output == out]
+            assert list(zip(rows.factor_a, rows.factor_b, strict=True)) == pairs
+
     def test_records_its_running_time_in_seconds(self, study_and_result):
         _, res = study_and_result
         assert 0 < res.seconds < 600
@@ -141,24 +140,44 @@ class TestRun:
         assert np.allclose(sensitivity.variance_split(res.runs, study.outputs).sum(axis=1), 1)
 
     def test_seeds_its_bootstrap_whatever_numpys_global_state(self):
-        study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
+        study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])  # seed 0
         np.random.seed(1)
         one = sensitivity.run(study).indices
         np.random.seed(2)
         two = sensitivity.run(study).indices
         pd.testing.assert_frame_equal(one, two)
 
-    def test_restores_numpys_global_state_when_the_bootstrap_fails(self, monkeypatch):
-        monkeypatch.setattr(sensitivity.stats, "sobol_indices", failing_sobol_indices)
+    def test_leaves_numpys_global_state_alone(self):
         np.random.seed(5)
-        with pytest.raises(RuntimeError, match="bootstrap failed"):
-            sensitivity.run(tiny(n_base=4, replicates=1))
-        assert np.random.random() == np.random.RandomState(5).random()  # as if never seeded
+        sensitivity.run(tiny(n_base=4, replicates=1, outputs=["frac_strategic"]))
+        assert np.random.random() == np.random.RandomState(5).random()
 
     def test_runs_a_study_with_a_single_output_quietly_by_default(self, capsys):
         study = tiny(n_base=4, replicates=1, outputs=["frac_strategic"])
         assert len(sensitivity.run(study).indices) == len(FACTORS)
         assert capsys.readouterr().err == ""
+
+
+class TestIshigami:
+    @pytest.fixture(scope="class")
+    @classmethod
+    def result(cls):
+        study = sensitivity.Study(
+            name="ishigami", factors=ISHIGAMI_FACTORS, outputs=["y"], n_base=4096, replicates=1
+        )
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setattr(sensitivity.batch, "run_cells", ishigami_trials)
+            return sensitivity.run(study)
+
+    def test_recovers_its_first_order_and_total_indices(self, result):
+        assert result.indices.S1.to_numpy() == pytest.approx(ISHIGAMI_S1, abs=0.05)
+        assert result.indices.ST.to_numpy() == pytest.approx(ISHIGAMI_ST, abs=0.05)
+
+    def test_recovers_its_one_interaction_between_the_first_and_third_factor(self, result):
+        s2 = result.interactions.set_index(["factor_a", "factor_b"]).S2
+        assert s2["mean_degree", "log10_concentration"] == pytest.approx(ISHIGAMI_S13, abs=0.05)
+        assert s2["mean_degree", "mean_weight"] == pytest.approx(0, abs=0.05)
+        assert s2["mean_weight", "log10_concentration"] == pytest.approx(0, abs=0.05)
 
 
 class TestVarianceSplit:
@@ -209,11 +228,14 @@ class TestMain:
         assert written == [
             "results/raw/sa/tiny_runs.csv",
             "results/sa/tiny_indices.csv",
+            "results/sa/tiny_interactions.csv",
             "results/sa/tiny_timing.csv",
             "results/sa/tiny_variance_split.csv",
         ]
         printed = capsys.readouterr()
-        assert "16 trials, 16 run" in printed.out  # 4 * (2 + 2) points, 1 replicate
+        # 4 * (2 * 2 + 2) points, 1 replicate; with two factors, A with the first from B is B with
+        # the second from A, and a repeated trial runs once
+        assert "24 trials, 16 run" in printed.out
         assert "S1_low" in printed.out  # the indices table
         assert printed.err.count("\r16/16 trials") == 1  # one progress line for the whole study
 
@@ -243,7 +265,7 @@ class TestMain:
         monkeypatch.setattr(sensitivity, "run", partial(run_in_this_process, asked=asked))
         sensitivity.main(["tiny.toml"])
         timing = pd.read_csv(tmp_path / "results" / "sa" / "tiny_timing.csv")
-        assert asked == [4] and (timing.trials[0], timing.ran[0], timing.workers[0]) == (16, 16, 4)
+        assert asked == [4] and (timing.trials[0], timing.ran[0], timing.workers[0]) == (24, 16, 4)
 
     def test_resumes_from_its_checkpoint_with_the_same_indices(self, tmp_path):
         config = tmp_path / "tiny.toml"
