@@ -15,7 +15,7 @@ This file describes the current code; it changes in the same pull request as the
 |---|---|---|---|---|---|
 | `n`, `m` | voters, alternatives | 169, 4 | fixed (n), factor (m) | T&L | Draft: 100 voters. |
 | `culture` | `tl_spatial`, `ic`, `mallows` | `tl_spatial` | factor | T&L | Voters and candidates at integer positions 0–99, utility −d² (the D code; the thesis says 0–100). Ordinal cultures give normalised Borda utilities (`utility_exponent` 1). |
-| `culture_params` | e.g. `norm_phi` | | factor | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55 would be 0.88 / 0.60 if read as raw φ. Open. |
+| `culture_params` | e.g. `norm_phi` | | factor | | Mallows dispersion is normalised (Boehmer et al.); the draft's φ = 0.85 / 0.55, read as raw φ, are normalised 0.88 / 0.60. Our experiments use the normalised value (14 Dec): 0.6 in `notebooks/experiments/40_final_profile`. |
 | `utility_exponent` | > 0, or none | none | factor | T&L, draft | Utility shape: −d^γ for `tl_spatial` (d in position units) and 1 − (position / (m − 1))^γ for ordinal cultures. None is the culture's own: 2 for `tl_spatial` (T&L's −d², welfare included) and 1 for ordinal cultures (normalised Borda, our assumption). It sets how much a voter values alternatives below her favourite, and so how readily she compromises. Across γ, compare welfare with a fixed yardstick: `outcome_utility = borda` on ordinal cultures; on `tl_spatial`, γ ≠ 2 changes T&L's welfare scale. |
 
 ## Network and weights
@@ -66,7 +66,7 @@ This file describes the current code; it changes in the same pull request as the
 | effective candidates | (fixed) | `1 / Σ share²` of the scores, truthful and final | fixed | ours (Laakso & Taagepera 1979) | How many candidates the ballots still support, for every rule (Justus's question on the final profile, #20). Chosen over positive scores (always m under veto and Borda) and plurality's candidates with a vote (undefined under veto); the comparison is in `notebooks/checks/05_outcomes.ipynb`, "Final profile". In a first look (`baseline()`, 20 seeds) it fell under plurality (2.99 → 2.68) and rose under veto (3.54 → 3.96) and Borda (3.66 → 3.81). |
 | `replay` | `True`, `False` | `False` | fixed | draft | Replay every strategic change with that voter sincere at that turn and the same random draws; it helped (hurt) if she prefers the actual (replay's) final winner by her own utilities. One more election per change: about a minute per trial for veto at n = 60, where runs cycle. |
 | averages | (fixed) | mean of per-trial ratios | fixed | ours | The paper does not say whether PoH and PoS average per-trial ratios or take the ratio of mean welfare; `notebooks/experiments/10_paper_reproduction` averages per-trial ratios. |
-| `outcome_utility` | `paper`, `borda` | `paper` | fixed | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the voters' own (shaped by `utility_exponent`), so different voters are measured on one scale. |
+| `outcome_utility` | `paper`, `borda` | `paper` | fixed | T&L | Utilities of every welfare measure (PoH, PoS, regret, Condorcet). `paper`: the voters' own (shaped by `utility_exponent`), so different voters are measured on one scale. The report uses `paper` (14 Dec): it applies to every voter, since only the welfare measures use it. |
 
 ## Randomness
 
@@ -87,9 +87,7 @@ This file describes the current code; it changes in the same pull request as the
     - the exact voter settles the 20 trials it ran of those 97, but in a median of 3300 rounds against 42: near-indifferent voters, not only a sampling artefact;
     - none of them stops the churn under veto (`notebooks/checks/07_outcome_classes`).
 - `utility_exponent` for the experiments: the default follows each culture (2 spatial, 1 ordinal), and our experiments keep it (14 Dec: a default comes from the paper or is measured to be better for us); earlier draft-setup runs used 1 − d on the spatial culture (#20).
-- `outcome_utility` for the report; the draft measures normalised Borda welfare (#20).
 - Our voter's utility: without `utility_exponent`, spatial voters act on −d² (the draft's γ = 2), no longer 1 − d (γ = 1, the old default, so runs of the old `draft()` setup changed); findings in #20.
-- Raw or normalised φ for the draft's Mallows values (#21).
 - A `switch_threshold` value, or none (#22): our experiments keep 0 (any gain, as T&L), reported as a modelling choice (`notebooks/experiments/64_corner_threshold`); a threshold may come back with the stop for runs that never settle (#10).
 - Symmetric or independently drawn directions for `beta`, as a separate study on WS or BA (#10).
 - Cycle detection (#10): today a run that never settles only ends at `max_rounds` as not `converged`. Not needed for the `tl` plurality SA, where `converged` and `cw_exists` already show whether non-settling runs are the Condorcet-paradox profiles; needed for the rule comparisons and an SA with our voter (at the 30,000-round cap a veto trial with our voter takes 1–2 min, a Borda trial over 15 min). Ideas so far (14 Dec):
