@@ -375,7 +375,7 @@ class TestPlay:
             assert np.array_equal(self.replay(setup, stayed, t + 1).history, actual.history)
 
         def test_of_a_turn_she_was_truthful_anyway_leaves_her_free_later(self, setup, actual):
-            # voter 8 first changes in round 2: sincere at turn 1, she still changes then
+            # voter 8 first changes in round 2: truthful at turn 1, she still changes then
             assert not actual.strategic[0, 8] and actual.strategic[1, 8]
             assert np.array_equal(self.replay(setup, 8, 1).history, actual.history)
 

@@ -33,7 +33,7 @@ class Settings:
 
     n: int = 169
     m: int = 4
-    # `tl_spatial` (the paper's voters and candidates on 0..99) or a `profiles.make_profile`
+    # `tl_spatial` (the paper's voters and alternatives on 0..99) or a `profiles.make_profile`
     # culture, whose voters get Borda utilities
     culture: profiles.Culture = "tl_spatial"
     culture_params: dict[str, Any] = field(default_factory=dict)
@@ -66,7 +66,7 @@ class Settings:
     # the campaign ends after a settled round (`campaign.run_campaign`), or after this many rounds
     max_rounds: int = 25
     outcome_utility: OutcomeUtility = "paper"
-    # replay every strategic change with that voter sincere at that turn (one more election per
+    # replay every strategic change with that voter truthful at that turn (one more election per
     # change)
     replay: bool = False
 

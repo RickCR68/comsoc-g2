@@ -5,7 +5,7 @@ A profile holds the voters' true rankings:
     - row i is voter i's ranking.
 
 Three cultures:
-    - `tl_spatial`: Tsang & Larson's voters and candidates at integer positions;
+    - `tl_spatial`: Tsang & Larson's voters and alternatives (their candidates) at integer positions;
     - `ic`: impartial culture, every ranking equally likely;
     - `mallows`: rankings around a centre, with dispersion `phi` or `norm_phi`.
 
@@ -63,7 +63,7 @@ def impartial_culture(n: int, m: int, rng: RNGLike = None) -> Profile:
 def tl_spatial(n: int, m: int, rng: RNGLike = None) -> Spatial:
     """Tsang & Larson's electorate, drawn as in the D code.
 
-    - candidates first, then voters;
+    - alternatives first, then voters;
     - each at an integer position drawn uniformly from `0..SPAN-1`.
     """
     rng = np.random.default_rng(rng)

@@ -35,7 +35,7 @@ class Trial(metrics.WinnerMeasures, metrics.CampaignMeasures):
     rounds: int
     last_change: int  # the last round with a ballot change (0: nobody changed)
     converged: bool
-    # strategic changes whose voter prefers the final winner to her sincere replay's (`None`
+    # strategic changes whose voter prefers the final winner to her truthful replay's (`None`
     # without `Settings.replay`)
     replays_helped: int | None
     replays_hurt: int | None  # strategic changes whose voter prefers her replay's winner
@@ -282,7 +282,7 @@ def _replays(
 ) -> tuple[int, int]:
     """`(helped, hurt)`: how many strategic changes of `run` helped or hurt their voter.
 
-    - each is replayed from the same random state `start`, with that voter sincere at that turn;
+    - each is replayed from the same random state `start`, with that voter truthful at that turn;
     - she compares her utility of the two winners.
     """
     helped = hurt = 0

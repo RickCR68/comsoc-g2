@@ -133,7 +133,7 @@ class TestBestResponse:
 
     class TestSmoothing:
         def test_is_the_papers_one_per_candidate_under_plurality_for_any_m(self):
-            # m = 3: the poll adds 1 per candidate (kappa = 3, not 4), and that decides her vote
+            # m = 3: the poll adds 1 per alternative (prior_votes = 3, not 4), and that decides her vote
             own_utilities, plurality = (
                 np.array([1.0, 0.5, 0.0]),
                 rules.ballot_classes("plurality", 3),

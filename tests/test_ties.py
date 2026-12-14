@@ -39,8 +39,8 @@ def matches_brute_force(n_others, shares):
 
 # (other voters, vote shares), one per path through `tie_matrices`
 PATHS = {
-    "m = 2: no other candidate": (3, [0.6, 0.4]),
-    "m = 3: one other candidate": (5, [0.5, 0.3, 0.2]),
+    "m = 2: no other alternative": (3, [0.6, 0.4]),
+    "m = 3: one other alternative": (5, [0.5, 0.3, 0.2]),
     "m = 4: two others, closed form": (5, [0.4, 0.3, 0.2, 0.1]),
     "m = 5: three others, one-step DP": (5, [0.3, 0.25, 0.2, 0.15, 0.1]),
     "m = 6: four others, three-step DP": (5, [0.25, 0.2, 0.2, 0.15, 0.1, 0.1]),
