@@ -196,7 +196,7 @@ Measures:
 
 | Code | Report | Meaning |
 |---|---|---|
-| `converged` | | the campaign settles: it ends on a settled round before `max_rounds` |
+| `converged` | settles (the slides: converges) | the campaign settles: it ends on a settled round before `max_rounds` |
 | `frac_strategic` | | the share strategic: voters whose final ballot is not their truthful one |
 | `strategic_changes` | | switches: changes to a ballot other than her truthful one |
 | `rounds`, `last_change` | | rounds run (the settled one included), and the round of the last ballot change |
@@ -217,7 +217,7 @@ Sensitivity analysis:
 | | $S_1$, $S_T$ | the first-order and total Sobol' indices |
 
 One letter, one meaning: $k$ is never a count of samples ($K$) or the concentration ($\kappa$); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is regret; $p_b$ is the poll.
-One word, one meaning: alternatives (not candidates), truthful (not sincere), settles (not converges), share strategic, switch, last change.
+One word, one meaning: alternatives (not candidates), truthful (not sincere), settles (not converges; the slides say converges or cycles, for the sound), share strategic, switch, last change.
 
 `docs/MODEL.md` describes every setting of `trial.Settings`.
 
