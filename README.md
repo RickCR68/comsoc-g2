@@ -189,7 +189,7 @@ Voter:
 | `switch_threshold` | $\tau$ (tau) | she switches only for a gain above $\tau$ of her utility range |
 | `tie_probs`, `near_tie_probs` | | the chance that two alternatives tie for first, or that one is a vote behind the leader (the thesis's $T(y, x)$) |
 | `win_probs` | | the chance each alternative wins, for each ballot she may cast |
-| `win_probs @ own_utilities` | $\mathit{EU}_i(b)$ | her expected utility of casting ballot class b |
+| `win_probs @ own_utilities` | $\mathit{EU}_i(x)$ | her expected utility of casting x, the representative of a ballot class (the ranking in it with the fewest swaps from her truthful one) |
 
 Ballots: $b_i^t$ is voter i's ballot in round t and $\mathbf b^t$ the profile of them, where the course writes $R_i$ and $R$; so the report gives $R$ no other meaning.
 
@@ -217,7 +217,7 @@ Sensitivity analysis:
 | `replicates` | | electorates per setting, with the same seeds at every setting |
 | | $S_1$, $S_T$ | the first-order and total Sobol' indices |
 
-One letter, one meaning, also against the course's letters: $k$ is never a count of samples ($K$) or the concentration ($\kappa$), and the report uses it for nothing else (the course's $k$ is a committee size); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is the course's profile, never regret; $p_b$ is the poll; $x, y$ are alternatives in the course, so ballots are $b$; round caps are written in prose, not as $T$ (a set of alternatives in the course).
+One letter, one meaning, also against the course's letters: $k$ is never a count of samples ($K$) or the concentration ($\kappa$), and the report uses it for nothing else (the course's $k$ is a committee size); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is the course's profile, never regret; $p_b$ is the poll; $x$ is a ballot (a class's representative), although the course uses $x, y$ for alternatives; round caps are written in prose, not as $T$ (a set of alternatives in the course).
 One word, one meaning: alternatives (not candidates), truthful (not sincere), converges (the paper's word; not settles), antiplurality (veto in the code), share strategic, switch, last change.
 Sources: the paper is Tsang & Larson (2016), the report ours, the course the lecture slides, the presentation our slides, the draft our 2-page draft.
 
