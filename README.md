@@ -169,7 +169,7 @@ Network and weights:
 | `network` | $G = (N, E)$ | the directed graph; the edge i → j (arc, where the direction needs saying) means "i observes j"; an observation link when the report means the channel |
 | `adjacency` | | its arcs as a 0/1 matrix |
 | `mean_out_degree` (SA: `mean_degree`) | $\bar k$ (k bar) | how many voters each voter observes, on average |
-| `observation_weights` | $w_{ij}$ | the chance that voter i sees voter j's ballot in a round |
+| `observation_weights` | $w_{i,j}$ | the chance that voter i sees voter j's ballot in a round |
 | `mean` (SA: `mean_weight`) | $\mu$ (mu) | the mean weight |
 | `concentration` (SA: `log10_concentration`) | $\kappa$ (kappa) | how close the Beta weights stay to $\mu$: low is very unequal |
 | `symmetric` | | both directions of an edge share one weight |
