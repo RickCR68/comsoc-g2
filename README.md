@@ -153,8 +153,8 @@ Electorate:
 | Code | Report | Meaning |
 |---|---|---|
 | `n`, `m` | $n$, $m$ | the number of voters and of alternatives; the voters are $N = \{1, \ldots, n\}$, the alternatives $A$ |
-| `rule` | $F$ | the voting rule: plurality, antiplurality (veto), Borda, Copeland |
-| `rankings` (a `Profile`) | $\succ_i$ | the voters' true rankings, best first |
+| `rule` | $F$ | the voting rule, resolute (ties broken by `tie_break`): plurality, antiplurality (report) or veto (code), Borda, Copeland |
+| `rankings` (a `Profile`) | $r_i$, $r_i(a)$ | the voters' true rankings, best first; $r_i(a)$ is the position of a, 1 for her favourite |
 | `culture` | | how the rankings are drawn: spatial (Tsang & Larson's), impartial culture (IC) or Mallows |
 | `norm_phi` | $\phi$ (phi) | Mallows dispersion, always the normalised one: 0 gives every voter the central ranking, 1 is IC |
 | `utilities` | $u_i(a)$ | voter i's utility for alternative a |
@@ -166,13 +166,13 @@ Network and weights:
 
 | Code | Report | Meaning |
 |---|---|---|
-| `network` | $G = (N, E)$ | the directed graph; the arc i → j means "i observes j" |
+| `network` | $G = (N, E)$ | the directed graph; the edge i → j (arc, where the direction needs saying) means "i observes j"; an observation link when the report means the channel |
 | `adjacency` | | its arcs as a 0/1 matrix |
 | `mean_out_degree` (SA: `mean_degree`) | $\bar k$ (k bar) | how many voters each voter observes, on average |
 | `observation_weights` | $w_{ij}$ | the chance that voter i sees voter j's ballot in a round |
 | `mean` (SA: `mean_weight`) | $\mu$ (mu) | the mean weight |
 | `concentration` (SA: `log10_concentration`) | $\kappa$ (kappa) | how close the Beta weights stay to $\mu$: low is very unequal |
-| `symmetric` | | both directions of a link share one weight |
+| `symmetric` | | both directions of an edge share one weight |
 
 Voter:
 
@@ -180,7 +180,7 @@ Voter:
 |---|---|---|
 | `voter_type = "tl"` | | Tsang & Larson's voter: prospective ratings, plurality only |
 | `"sampled"`, `"exact"` | | our voter: the ballot with the highest expected utility of the winner, from sampled or from all splits of the voters she has not seen |
-| `seen_ballots` | $\tilde b_{ij}^t$ | her view: the last ballot she saw of each neighbour (the poll is built from it) |
+| `seen_ballots` | $\tilde b_{ij}^t$, $O_i^t$ | her view: the last ballot she saw of each neighbour (the poll is built from it), and the neighbours she has seen at least once |
 | `poll` | $c_b$, $p_b$ | the ballots in class b she counts (her own included, `counts_own_ballot`), and their smoothed share |
 | `poll_smoothing` | $\alpha$ (alpha) | the smoothing: $\alpha m$ votes spread over the B classes |
 | `n_classes` | $B$ | the number of ballot classes: ballots the rule counts the same |
@@ -189,14 +189,15 @@ Voter:
 | `switch_threshold` | $\tau$ (tau) | she switches only for a gain above $\tau$ of her utility range |
 | `tie_probs`, `near_tie_probs` | | the chance that two alternatives tie for first, or that one is a vote behind the leader (the thesis's $T(y, x)$) |
 | `win_probs` | | the chance each alternative wins, for each ballot she may cast |
+| `win_probs @ own_utilities` | $\mathit{EU}_i(b)$ | her expected utility of casting ballot class b |
 
-Ballots: $b_i^t$ is voter i's ballot in round t and $\mathbf b^t$ the profile of them, where the course writes $R_i$ and $R$ ($R$ is regret here).
+Ballots: $b_i^t$ is voter i's ballot in round t and $\mathbf b^t$ the profile of them, where the course writes $R_i$ and $R$; so the report gives $R$ no other meaning.
 
 Measures:
 
 | Code | Report | Meaning |
 |---|---|---|
-| `converged` | settles (the slides: converges) | the campaign settles: it ends on a settled round before `max_rounds` |
+| `converged` | converges (as the paper) | the campaign ends on a settled round before `max_rounds` |
 | `frac_strategic` | | the share strategic: voters whose final ballot is not their truthful one |
 | `strategic_changes` | | switches: changes to a ballot other than her truthful one |
 | `rounds`, `last_change` | | rounds run (the settled one included), and the round of the last ballot change |
@@ -204,8 +205,8 @@ Measures:
 | `winner_changed` | | $a_T \ne a_0$ |
 | `welfare` | $SW(a)$ | the social welfare of each alternative, on the voters' own utilities |
 | `poh`, `pos` | PoH, PoS | the price of honesty (final against truthful winner) and of stability (final against optimal) |
-| `final_regret` | $R$ | the average utility lost against the welfare-optimal alternative |
-| `effective_final` | | the effective number of candidates (Laakso & Taagepera's name), $1 / \sum \text{share}^2$ |
+| `final_regret` | regret (no letter) | the average utility lost against the welfare-optimal alternative |
+| `effective_final` | | the effective number of alternatives (Laakso & Taagepera's effective number of parties), $1 / \sum \text{share}^2$ |
 
 Sensitivity analysis:
 
@@ -216,8 +217,9 @@ Sensitivity analysis:
 | `replicates` | | electorates per setting, with the same seeds at every setting |
 | | $S_1$, $S_T$ | the first-order and total Sobol' indices |
 
-One letter, one meaning: $k$ is never a count of samples ($K$) or the concentration ($\kappa$); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is regret; $p_b$ is the poll.
-One word, one meaning: alternatives (not candidates), truthful (not sincere), settles (not converges; the slides say converges or cycles, for the sound), share strategic, switch, last change.
+One letter, one meaning, also against the course's letters: $k$ is never a count of samples ($K$) or the concentration ($\kappa$), and the report uses it for nothing else (the course's $k$ is a committee size); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is the course's profile, never regret; $p_b$ is the poll; $x, y$ are alternatives in the course, so ballots are $b$; round caps are written in prose, not as $T$ (a set of alternatives in the course).
+One word, one meaning: alternatives (not candidates), truthful (not sincere), converges (the paper's word; not settles), antiplurality (veto in the code), share strategic, switch, last change.
+Sources: the paper is Tsang & Larson (2016), the report ours, the course the lecture slides, the presentation our slides, the draft our 2-page draft.
 
 `docs/MODEL.md` describes every setting of `trial.Settings`.
 
