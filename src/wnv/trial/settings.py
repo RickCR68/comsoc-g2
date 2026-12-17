@@ -94,7 +94,7 @@ OPTIONS: dict[str, tuple[str, ...]] = {
 def baseline(**changes: Any) -> Settings:
     """Our model's main setup, with `changes` to any field.
 
-    - 100 voters on a small-world graph with 600 links, every weight 0.5;
+    - 100 voters on a small-world graph with 600 edges, every weight 0.5;
     - our sampled best response, reusing its scenarios while her view stays the same, and a random turn order;
     - at most 1000 rounds.
     """

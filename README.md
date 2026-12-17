@@ -84,7 +84,7 @@ uv run jupyter lab
 - `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
 - `notebooks/experiments/`: the runs behind the report, numbered by topic (the checks are the 0x range):
   - 00, the template: a small working experiment showing the layout (design, setup, cells, smoke run, runs, summary, paired difference, figure, analytical, conclusion), to copy for a new one;
-  - 1x, the paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1-5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800), 11 hER's link probability, doubled as the draft read the paper or calibrated to ER's degree;
+  - 1x, the paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1-5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800), 11 hER's edge probability, doubled as the draft read the paper or calibrated to ER's degree;
   - 2x, weights: 20 constant weights on the paper's graphs, 21 the weight schemes at one mean, 22 asymmetric observation and influencers;
   - 3x, voter and dynamics: 30 simultaneous against sequential updates, 31 the sampled voter's scenario count, 32 full information;
   - 4x, rules and outcomes: 40 the final profile per rule, 41 how often a switch helps, 42 announcing the winner;
@@ -166,13 +166,13 @@ Network and weights:
 
 | Code | Report | Meaning |
 |---|---|---|
-| `network` | $G = (N, E)$ | the directed graph; the arc i → j means "i observes j" |
-| `adjacency` | | its arcs as a 0/1 matrix |
+| `network` | $G = (N, E)$ | the directed graph; the edge i → j means "i observes j" |
+| `adjacency` | | its edges as a 0/1 matrix |
 | `mean_out_degree` (SA: `mean_degree`) | $\bar k$ (k bar) | how many voters each voter observes, on average |
 | `observation_weights` | $w_{ij}$ | the chance that voter i sees voter j's ballot in a round |
 | `mean` (SA: `mean_weight`) | $\mu$ (mu) | the mean weight |
 | `concentration` (SA: `log10_concentration`) | $\kappa$ (kappa) | how close the Beta weights stay to $\mu$: low is very unequal |
-| `symmetric` | | both directions of a link share one weight |
+| `symmetric` | | both directions of an edge share one weight |
 
 Voter:
 

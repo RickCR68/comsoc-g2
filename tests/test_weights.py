@@ -9,7 +9,7 @@ from wnv.scenario import graphs, profiles, weights
 
 @pytest.fixture
 def network():
-    return graphs.make_graph("tl_er", 300, 8, rng=0)  # directed: one-way and reciprocal arcs
+    return graphs.make_graph("tl_er", 300, 8, rng=0)  # directed: one-way and reciprocal edges
 
 
 @pytest.fixture
@@ -191,7 +191,7 @@ class TestCalibrateMean:
         assert np.array_equal(weights.calibrate_mean(observation_weights, 0.8) > 0, adjacency)
 
     def test_keeps_the_order_of_the_weights(self, observation_weights):
-        # one factor for every arc never swaps two of them (ties at 1 aside)
+        # one factor for every edge never swaps two of them (ties at 1 aside)
         before, after = (
             observation_weights[observation_weights > 0],
             weights.calibrate_mean(observation_weights, 0.2)[observation_weights > 0],

@@ -1,8 +1,8 @@
 """Network topologies, built by name with `make_graph`.
 
 Every graph is directed:
-    - an arc i -> j means "i observes j";
-    - an undirected link becomes the two arcs i -> j and j -> i.
+    - an edge i -> j means "i observes j";
+    - an undirected edge becomes the two directed edges i -> j and j -> i.
 
 Two families:
     - the general shapes: networkx generators at a given mean degree, redrawn until connected;
@@ -53,7 +53,7 @@ def make_graph(
     spatial: Spatial | None = None,
     **params: Any,
 ) -> nx.DiGraph:
-    """Build a topology by name, as a directed graph (arc i -> j: i observes j).
+    """Build a topology by name, as a directed graph (edge i -> j: i observes j).
 
     - `params`: the topology's own parameters;
         - see `tl_er`, `tl_ba`, `ws`, `sbm`, `regular`;
@@ -94,7 +94,7 @@ def ws(
     """Watts-Strogatz ring.
 
     - each voter's degree is `mean_out_degree` rounded to an even number, at least 2;
-    - each link is rewired with probability `rewire`.
+    - each edge is rewired with probability `rewire`.
     """
     return nx.watts_strogatz_graph(n, max(2, 2 * round(mean_out_degree / 2)), rewire, seed=rng)
 
@@ -110,7 +110,7 @@ def sbm(
     """Stochastic block model with `blocks` communities of equal size (differing by at most one).
 
     - each node's community is in its "block" attribute;
-    - an expected share `mixing` of the links runs between communities;
+    - an expected share `mixing` of the edges runs between communities;
     - `blocks` must be between 2 and n - 1.
     """
     if not 2 <= blocks < n:
@@ -134,7 +134,7 @@ def tl_er(
     pr: float | None = None,
     positions: npt.ArrayLike | None = None,
 ) -> nx.DiGraph:
-    """Directed ER, as in the D code: each arc i -> j drawn independently.
+    """Directed ER, as in the D code: each edge i -> j drawn independently.
 
     - without `positions` (ER): probability `pr`, by default `mean_out_degree / (n - 1)`;
     - with `positions` (hER): probability `pr * h_ij`;
@@ -161,9 +161,9 @@ def tl_ba(
     attach: int | None = None,
     positions: npt.ArrayLike | None = None,
 ) -> nx.Graph:
-    """Undirected BA starting from the single link 0 - 1, as in the D code.
+    """Undirected BA starting from the single edge 0 - 1, as in the D code.
 
-    - each new voter links to `attach` earlier voters;
+    - each new voter attaches to `attach` earlier voters;
         - `attach` defaults to `mean_out_degree / 2`, rounded, at least 1;
     - each earlier voter is chosen with probability proportional to a weight:
         - without `positions` (BA): its degree;
