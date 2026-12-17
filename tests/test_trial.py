@@ -73,7 +73,7 @@ class TestReplication:
 
     @pytest.mark.parametrize("graph, param", [("ER", 0.1), ("BA", 3)])
     def test_uses_the_paper_graph_as_the_default_weights(self, graph, param):
-        # the default weighting puts 1 on every arc, so the trials above are weighted runs
+        # the default weighting puts 1 on every edge, so the trials above are weighted runs
         course = course_of(settings(graph, param, n=60))
         assert np.array_equal(course.setup.observation_weights, nx.to_numpy_array(course.graph))
 

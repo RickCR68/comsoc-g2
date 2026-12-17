@@ -111,7 +111,7 @@ class TestPaperGraphs:
     def test_have_the_papers_mean_out_degree(self, topology):
         n, deg = 169, 12
         network = build(topology, n, deg, rng=0, **graphs.PAPER_PARAMS[topology][deg])
-        # The paper doubles the arc probability for hER to compensate for homophily, but the mean
+        # The paper doubles the edge probability for hER to compensate for homophily, but the mean
         # homophily factor is 2/3 for uniform positions, so hER ends up with 4/3 of the degree.
         expected = deg * 4 / 3 if topology == "tl_her" else deg
         assert mean_out_degree(network) == pytest.approx(expected, rel=0.15)
@@ -119,9 +119,9 @@ class TestPaperGraphs:
     def test_link_similar_voters_more_often_under_homophily(self):
         positions = np.random.default_rng(2).integers(0, 100, 300)
         network = build("tl_her", 300, rng=0, pr=0.2, spatial=at(positions))
-        linked = [abs(positions[i] - positions[j]) for i, j in network.edges]
+        adjacent = [abs(positions[i] - positions[j]) for i, j in network.edges]
         all_pairs = np.abs(positions[:, None] - positions[None, :])[~np.eye(300, dtype=bool)]
-        assert np.mean(linked) < np.mean(all_pairs)
+        assert np.mean(adjacent) < np.mean(all_pairs)
 
     def test_need_positions_when_homophilous(self):
         with pytest.raises(ValueError, match="positions"):

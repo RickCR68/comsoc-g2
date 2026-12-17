@@ -16,6 +16,6 @@ max_rounds = 30000 # a cap for cycles only: the low corners settle by ~12,000 ro
 
 [factors]          # name = [low, high], sampled uniformly
 mean_degree = [8, 28]               # the paper's range
-mean_weight = [0.05, 0.95]          # mean observation probability of an arc
+mean_weight = [0.05, 0.95]          # mean observation probability of an edge
 log10_concentration = [-0.5, 2.0]   # Beta concentration 0.3 (very unequal) to 100 (nearly equal)
 dummy = [0, 1]                      # ignored by the model: its indices must be 0

@@ -1,11 +1,11 @@
 """Edge weights, built by name with `make_weights`.
 
 `observation_weights[i, j]` is the chance that voter i sees voter j's ballot in a round:
-    - weights live on the arcs of a `network` from `graphs.make_graph`;
-    - `observation_weights[i, j] > 0` exactly when `network` has the arc i -> j.
+    - weights live on the edges of a `network` from `graphs.make_graph`;
+    - `observation_weights[i, j] > 0` exactly when `network` has the edge i -> j.
 
 Four schemes:
-    - `constant`: the same probability `p` on every arc;
+    - `constant`: the same probability `p` on every edge;
         - `p = 1` is Tsang & Larson's unweighted model;
     - `beta`: weights drawn from a Beta distribution; the sensitivity study uses it;
     - `attention`: each voter splits a fixed attention budget evenly over the voters she observes;
@@ -32,7 +32,7 @@ from ..types import Profile, RNGLike, WeightMatrix
 from .profiles import swap_distances
 
 Scheme = Literal["constant", "beta", "attention", "homophily"]
-MIN_WEIGHT = 1e-3  # floor on a drawn weight, so a draw that underflows never deletes its arc
+MIN_WEIGHT = 1e-3  # floor on a drawn weight, so a draw that underflows never deletes its edge
 
 
 def make_weights(
@@ -66,7 +66,7 @@ def make_weights(
 
 
 def constant(network: nx.Graph, p: float = 1.0) -> WeightMatrix:
-    """Same probability `p` on every arc; `p = 1` is the unweighted model."""
+    """Same probability `p` on every edge; `p = 1` is the unweighted model."""
     if not 0 < p <= 1:
         raise ValueError("p must be in (0, 1]")
     adjacency: WeightMatrix = nx.to_numpy_array(
@@ -85,10 +85,10 @@ def beta(
     """Beta weights with mean `mean`.
 
     - higher `concentration` means weights closer to the mean;
-    - one draw per arc;
-        - with `symmetric`, reciprocal arcs share one draw;
-        - it is the draw of the arc from the lower-numbered voter;
-    - a draw below `MIN_WEIGHT` is raised to it, so every arc of `network` keeps a positive weight.
+    - one draw per edge;
+        - with `symmetric`, reciprocal edges share one draw;
+        - it is the draw of the edge from the lower-numbered voter;
+    - a draw below `MIN_WEIGHT` is raised to it, so every edge of `network` keeps a positive weight.
     """
     if not network.is_directed():
         raise ValueError("beta needs a directed graph, as graphs.make_graph returns")
@@ -112,7 +112,7 @@ def beta(
 
 
 def attention(network: nx.Graph, mean: float = 0.5) -> WeightMatrix:
-    """Each voter's weight `1 / out-degree` on every arc she observes, rescaled to mean `mean`.
+    """Each voter's weight `1 / out-degree` on every edge she observes, rescaled to mean `mean`.
 
     - a fixed attention budget per voter, spread evenly: who observes more sees each one less often;
     - like the weighted cascade of Kempe et al. (2003), seen from the observer;
@@ -129,11 +129,11 @@ def attention(network: nx.Graph, mean: float = 0.5) -> WeightMatrix:
 def homophily(
     network: nx.Graph, rankings: Profile, mean: float = 0.5, strength: float = 1.0
 ) -> WeightMatrix:
-    """`similarity ** strength` on every arc, rescaled to mean `mean`.
+    """`similarity ** strength` on every edge, rescaled to mean `mean`.
 
     - similarity of voters i and j: `1 - swaps / (m (m - 1) / 2)` between their true rankings (Kendall tau);
-    - higher `strength` favours similar voters more; 0 gives every arc the same weight;
-    - two opposite rankings get `MIN_WEIGHT` before rescaling, so their arc stays;
+    - higher `strength` favours similar voters more; 0 gives every edge the same weight;
+    - two opposite rankings get `MIN_WEIGHT` before rescaling, so their edge stays;
     - `calibrate_mean` sets the level.
     """
     if strength < 0:
@@ -145,22 +145,22 @@ def homophily(
 
 
 def calibrate_mean(observation_weights: WeightMatrix, target: float) -> WeightMatrix:
-    """`observation_weights` rescaled so that its arcs have mean weight `target`, keeping which arcs are strong.
+    """`observation_weights` rescaled so that its edges have mean weight `target`, keeping which edges are strong.
 
-    - every arc gets the same factor, then is clipped to `[MIN_WEIGHT, 1]`;
+    - every edge gets the same factor, then is clipped to `[MIN_WEIGHT, 1]`;
     - the factor is the root of "mean after clipping = target", found by `scipy.optimize.brentq`;
-    - arcs stay arcs: zeros stay zero.
+    - edges stay edges: zeros stay zero.
     """
     if not MIN_WEIGHT < target <= 1:
         raise ValueError(f"target mean weight must be in ({MIN_WEIGHT}, 1]")
-    arc = observation_weights > 0
-    w = observation_weights[arc]
+    is_edge = observation_weights > 0
+    w = observation_weights[is_edge]
     factor = brentq(_mean_gap, 0.0, 1.0 / w.min(), args=(w, target))
     out = np.zeros_like(observation_weights)
-    out[arc] = np.clip(factor * w, MIN_WEIGHT, 1.0)
+    out[is_edge] = np.clip(factor * w, MIN_WEIGHT, 1.0)
     return out
 
 
 def _mean_gap(factor: float, w: np.ndarray, target: float) -> float:
-    """How far the mean of the arc weights `w`, scaled by `factor` and clipped, is above `target`."""
+    """How far the mean of the edge weights `w`, scaled by `factor` and clipped, is above `target`."""
     return float(np.clip(factor * w, MIN_WEIGHT, 1.0).mean() - target)

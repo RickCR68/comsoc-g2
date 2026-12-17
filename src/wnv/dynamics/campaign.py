@@ -98,7 +98,7 @@ def run_campaign(
     seen_ballots = np.full((n, n), -1)  # seen_ballots[i, j]: the last ballot of j that i observed
     history = [ballots.copy()]
     weights_in_turn_order = observation_weights[turn_order]
-    observer, observed_voter = np.nonzero(observation_weights)  # every arc i -> j
+    observer, observed_voter = np.nonzero(observation_weights)  # every edge i -> j
     for _ in range(max_rounds):
         shown_ballots = history[-1] if update == "simultaneous" else ballots
         # the whole round's draws at once: row k holds the numbers the k-th turn would draw
