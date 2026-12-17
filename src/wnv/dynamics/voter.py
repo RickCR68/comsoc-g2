@@ -9,7 +9,8 @@ Two voters, which differ only in how they score:
     - `tl_vote`: Tsang & Larson's voter, scoring candidates by prospective ratings (plurality only);
     - `best_response`: ours, scoring ballot classes by the expected utility of the winner;
         - `sampled` or `exact` gives the splits of the voters she has not seen;
-    - both take the settings they share as one `VoterSettings`.
+    - both take the settings they share as one `VoterSettings`;
+    - `LastViewMemo` lets a voter who draws nothing for a repeated view reuse her last vote.
 
 Terms:
     - `seen_ballots`: the last ballot she observed of each out-neighbour, -1 if never;
@@ -225,6 +226,26 @@ def tl_vote(
         tie_probs, near_tie_probs, own_utilities, voter_settings.tie_break, weighs_near_ties
     )
     return choose(rating, truthful, voter_settings.switch_threshold * np.ptp(own_utilities))
+
+
+@dataclass
+class LastViewMemo:
+    """A voter's `vote` that reuses her last vote when her view repeats it.
+
+    - the same seen ballots and own ballot give the same vote, so it is not computed again;
+        - at low weights and in the quiet rounds most turns repeat her last view;
+    - only for a vote that draws nothing for a view it has seen: `tl_vote`, and `best_response` with a `memo`.
+    """
+
+    vote: Callable[[npt.NDArray[np.int_], int], int]
+    last_view: tuple[bytes, int] | None = None
+    last_vote: int = -1
+
+    def __call__(self, seen_ballots: npt.NDArray[np.int_], own_ballot: int) -> int:
+        view = (seen_ballots.tobytes(), own_ballot)
+        if view != self.last_view:
+            self.last_view, self.last_vote = view, self.vote(seen_ballots, own_ballot)
+        return self.last_vote
 
 
 def _ratings(

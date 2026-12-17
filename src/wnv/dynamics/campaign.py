@@ -94,13 +94,14 @@ def run_campaign(
     ballots = start.copy()
     seen_ballots = np.full((n, n), -1)  # seen_ballots[i, j]: the last ballot of j that i observed
     history = [ballots.copy()]
+    weights_in_turn_order = observation_weights[turn_order]
     quiet = 0
     for _ in range(max_rounds):
         shown_ballots = history[-1] if update == "simultaneous" else ballots
-        for i in turn_order:
-            seen_ballots[i] = np.where(
-                rng.random(n) < observation_weights[i], shown_ballots, seen_ballots[i]
-            )
+        # the whole round's draws at once: row k holds the numbers the k-th turn would draw
+        observed = rng.random((n, n)) < weights_in_turn_order
+        for i, observes in zip(turn_order, observed, strict=True):
+            np.copyto(seen_ballots[i], shown_ballots, where=observes)
             ballots[i] = votes[i](seen_ballots[i, out_neighbours[i]], int(ballots[i]))
         quiet = 0 if (ballots != history[-1]).any() else quiet + 1
         history.append(ballots.copy())

@@ -55,11 +55,12 @@ def win_shares(scores: np.ndarray, tie_break: TieBreak) -> np.ndarray:
     - `"lex"`: the lowest index wins a tie;
     - `"random"`: each tied alternative wins with equal chance.
     """
-    best = scores == scores.max(axis=-1, keepdims=True)
     match tie_break:
-        case "lex":
-            return np.asarray(best & (best.cumsum(axis=-1) == 1), dtype=float)
+        case "lex":  # `argmax` gives the first of the tied
+            winners = scores.argmax(axis=-1)[..., None]
+            return np.asarray(winners == np.arange(scores.shape[-1]), dtype=float)
         case "random":
+            best = scores == scores.max(axis=-1, keepdims=True)
             return np.asarray(best / best.sum(axis=-1, keepdims=True), dtype=float)
         case _:
             assert_never(tie_break)

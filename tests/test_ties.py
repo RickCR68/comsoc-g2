@@ -89,6 +89,10 @@ class TestTieMatrices:
     def test_with_shares_of_zero_match_brute_force(self, n_others, shares):
         assert matches_brute_force(n_others, shares)
 
+    def test_of_a_single_candidate_are_zero(self):
+        tie_probs, near_tie_probs = ties.tie_matrices(5, [1.0])
+        assert tie_probs.tolist() == near_tie_probs.tolist() == [[0.0]]
+
 
 class TestPollTies:
     def test_are_cached(self):
