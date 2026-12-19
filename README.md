@@ -53,7 +53,7 @@ paper_network = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS
 observation_weights = weights.make_weights("beta", paper_network, rng=1, mean=0.3)
 
 # One trial of the T&L paper's model on such a weighted network
-trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, quiet_rounds=50, max_rounds=1000)
+trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, max_rounds=1000)
 r = trial.run_trial(trial_settings, np.random.default_rng(0))
 print(r.frac_strategic, r.final_regret)
 ```
@@ -82,7 +82,17 @@ uv run jupyter lab
 ```
 
 - `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the Tsang and Larson paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
-- `notebooks/experiments/`: the runs behind the report. The Tsang and Larson paper reproduction (Table 1, Experiment 2, Figures 5.1–5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the Tsang and Larson paper used 500 and 800) and the sensitivity analysis.
+- `notebooks/experiments/`: the runs behind the report, numbered by topic (the checks are the 0x range):
+  - 00, the template: a small working experiment showing the layout (design, setup, cells, smoke run, runs, summary, paired difference, figure, analytical, conclusion), to copy for a new one;
+  - 1x, the Tsang and Larson paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1-5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the Tsang and Larson paper used 500 and 800), 11 hER's link probability, doubled as the draft read the paper or calibrated to ER's degree;
+  - 2x, weights: 20 constant weights on the paper's graphs, 21 the weight schemes at one mean, 22 asymmetric observation and influencers;
+  - 3x, voter and dynamics: 30 simultaneous against sequential updates, 31 the sampled voter's scenario count, 32 full information;
+  - 4x, rules and outcomes: 40 the final profile per rule, 41 how often a switch helps, 42 announcing the winner;
+  - 5x, robustness: 50 one setting at a time around the SA's centre (n, m, γ, poll smoothing, switch threshold);
+  - 6x, sensitivity: 60 the Sobol' and PAWN study, 61 whether a smaller sample gives the same indices, 62 whether the SA's factors change who wins (corners and centre, paired electorates), 63 whether γ and poll smoothing interact with them, 64 whether the switch threshold does (sampled voter), 65 whether the electorate size does;
+  - 90, trial details: trials picked from an experiment's checkpoint (`WNV_TRIALS`), such as those that hit `max_rounds`, rerun from their label and rep and drawn round by round.
+
+  Notebooks 22, 41 and 42 hold only their design and earlier results until the model has what they need.
 
 Check notebooks are committed with their outputs, so they can be read on GitHub; experiment notebooks without, since their results belong in `results/`.
 In a check notebook, cells tagged `long` are the runs that take minutes; the smoke cell above each one runs the same code on a few trials, so a change can be checked in seconds without them.
@@ -96,7 +106,7 @@ uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
 It runs 4 worker processes by default (`--workers`); the notebooks read theirs from `WNV_WORKERS`, also 4 by default.
 Up to the number of physical cores is fastest: on a 4-core laptop with 8 threads, 8 workers ran slower than 4.
 
-A study is a TOML file in `configs/`. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
+A study is a TOML file in `configs/`. It computes Sobol' indices (first-order, total and second-order) and PAWN indices with SALib. Indices and timing go to `results/sa/`, every trial to `results/raw/sa/` (not committed).
 
 ## Limits
 
@@ -128,30 +138,88 @@ The levels of the model, from the smallest:
 
 - **turn**: one voter observes her neighbours and may change her ballot;
 - **round**: every voter takes one turn;
-- **campaign**: rounds until `quiet_rounds` rounds in a row without a change, or `max_rounds`;
+- **campaign**: rounds until a settled round (no change, and every voter has seen each neighbour's current ballot), or `max_rounds`;
 - **election**: the count of the ballots under the rule, on the truthful ballots and on the final ones;
 - **trial**: one electorate, network, set of weights and campaign, with its measures (a replicate);
 - **cell**: one `Settings`, run for several trials;
 - **study**: many cells, such as a sensitivity analysis.
 
-Names in the code, with the report's symbol where it has one; `probs` is short for probabilities:
+The **electorate** is the voters' true rankings and utilities, drawn once per trial.
+
+Names in the code, with the report's symbol where it has one (Greek letters with their name); `probs` is short for probabilities.
+
+Electorate:
 
 | Code | Report | Meaning |
 |---|---|---|
-| `n`, `m` | $n$, $m$ | the number of voters and of candidates |
-| `network` | | the directed graph; the arc i → j means "i observes j" |
-| `adjacency` | | its arcs as a 0/1 matrix |
-| `observation_weights` | $w_{ij}$ | the chance that voter i sees voter j's ballot in a round |
-| `mean_out_degree` | $\bar k$ | how many voters each voter observes, on average |
-| `rankings` (a `Profile`) | $\succ_i$ | the voters' true rankings, best first |
-| `utilities` | $u_i(a)$ | voter i's utility for candidate a |
-| `utility_exponent` | | the shape of the utilities: the power of the distance, or of the rank (γ in `docs/MODEL.md`) |
+| `n`, `m` | $n$, $m$ | the number of voters and of alternatives; the voters are $N = \{1, \ldots, n\}$, the alternatives $A$ |
+| `rule` | $F$ | the voting rule, resolute (ties broken by `tie_break`): plurality, antiplurality (report) or veto (code), Borda, Copeland |
+| `rankings` (a `Profile`) | $r_i$, $r_i(a)$ | the voters' true rankings, best first; $r_i(a)$ is the position of a, 1 for her favourite |
+| `culture` | | how the rankings are drawn: spatial (Tsang & Larson's), impartial culture (IC) or Mallows |
+| `norm_phi` | $\phi$ (phi) | Mallows dispersion, always the normalised one: 0 gives every voter the central ranking, 1 is IC |
+| `utilities` | $u_i(a)$ | voter i's utility for alternative a |
+| `utility_exponent` | $\gamma$ (gamma) | the shape of the utilities, $u = 1 - \delta^\gamma$ |
+| | $\delta_i(a)$ (delta) | the normalised distance (spatial) or rank (ordinal) of a for voter i |
 | `own_utilities` | | one voter's row of `utilities` |
-| `welfare` | $SW(a)$ | the social welfare of each candidate |
-| `winner_truthful`, `winner_final`, `winner_optimal` | $w_0$, $w_T$, $w^\ast$ | the winners on the truthful and on the final ballots, and the welfare-optimal candidate |
-| `tie_probs`, `near_tie_probs` | | the chance that two candidates tie for first, or that one is a vote behind the leader (the thesis's $T(y, x)$) |
-| `win_probs` | | the chance each candidate wins, for each ballot she may cast |
-| `n_classes` | | the number of ballot classes: ballots the rule counts the same |
+
+Network and weights:
+
+| Code | Report | Meaning |
+|---|---|---|
+| `network` | $G = (N, E)$ | the directed graph; the edge i → j (arc, where the direction needs saying) means "i observes j"; an observation link when the report means the channel |
+| `adjacency` | | its arcs as a 0/1 matrix |
+| `mean_out_degree` (SA: `mean_degree`) | $\bar k$ (k bar) | how many voters each voter observes, on average |
+| `observation_weights` | $w_{i,j}$ | the chance that voter i sees voter j's ballot in a round |
+| `mean` (SA: `mean_weight`) | $\mu$ (mu) | the mean weight |
+| `concentration` (SA: `log10_concentration`) | $\kappa$ (kappa) | how close the Beta weights stay to $\mu$: low is very unequal |
+| `symmetric` | | both directions of an edge share one weight |
+
+Voter:
+
+| Code | Report | Meaning |
+|---|---|---|
+| `voter_type = "tl"` | | Tsang & Larson's voter: prospective ratings, plurality only |
+| `"sampled"`, `"exact"` | | our voter: the ballot with the highest expected utility of the winner, from sampled or from all splits of the voters she has not seen |
+| `seen_ballots` | $\tilde b_{ij}^t$, $O_i^t$ | her view: the last ballot she saw of each neighbour (the poll is built from it), and the neighbours she has seen at least once |
+| `poll` | $c_b$, $p_b$ | the ballots in class b she counts (her own included, `counts_own_ballot`), and their smoothed share |
+| `poll_smoothing` | $\alpha$ (alpha) | the smoothing: $\alpha m$ votes spread over the B classes |
+| `n_classes` | $B$ | the number of ballot classes: ballots the rule counts the same |
+| `scenario_count` | $K$ | the scenarios (splits of the unseen voters) she draws per vote |
+| `resample` | | new scenarios every vote (`per_turn`) or once per view (`per_information`) |
+| `switch_threshold` | $\tau$ (tau) | she switches only for a gain above $\tau$ of her utility range |
+| `tie_probs`, `near_tie_probs` | | the chance that two alternatives tie for first, or that one is a vote behind the leader (the thesis's $T(y, x)$) |
+| `win_probs` | | the chance each alternative wins, for each ballot she may cast |
+| `win_probs @ own_utilities` | $\mathit{EU}_i(x)$ | her expected utility of casting x, the representative of a ballot class (the ranking in it with the fewest swaps from her truthful one) |
+
+Ballots: $b_i^t$ is voter i's ballot in round t and $\mathbf b^t$ the profile of them, where the course writes $R_i$ and $R$; so the report gives $R$ no other meaning.
+
+Measures:
+
+| Code | Report | Meaning |
+|---|---|---|
+| `converged` | converges (as the paper) | the campaign ends on a settled round before `max_rounds` |
+| `frac_strategic` | | the share strategic: voters whose final ballot is not their truthful one |
+| `strategic_changes` | | switches: changes to a ballot other than her truthful one |
+| `rounds`, `last_change` | | rounds run (the settled one included), and the round of the last ballot change |
+| `winner_truthful`, `winner_final`, `winner_optimal` | $a_0$, $a_T$, $a^\ast$ | the winners on the truthful and on the final ballots, and the welfare-optimal alternative |
+| `winner_changed` | | $a_T \ne a_0$ |
+| `welfare` | $SW(a)$ | the social welfare of each alternative, on the voters' own utilities |
+| `poh`, `pos` | PoH, PoS | the price of honesty (final against truthful winner) and of stability (final against optimal) |
+| `final_regret` | regret (no letter) | the average utility lost against the welfare-optimal alternative |
+| `effective_final` | | the effective number of alternatives (Laakso & Taagepera's effective number of parties), $1 / \sum \text{share}^2$ |
+
+Sensitivity analysis:
+
+| Code | Report | Meaning |
+|---|---|---|
+| `factors` | | the settings the analysis varies |
+| `n_base` | $N_{\text{base}}$ | base points; the analysis runs $N_{\text{base}}(2 \cdot \text{factors} + 2)$ settings |
+| `replicates` | | electorates per setting, with the same seeds at every setting |
+| | $S_1$, $S_T$ | the first-order and total Sobol' indices |
+
+One letter, one meaning, also against the course's letters: $k$ is never a count of samples ($K$) or the concentration ($\kappa$), and the report uses it for nothing else (the course's $k$ is a committee size); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is the course's profile, never regret; $p_b$ is the poll; $x$ is a ballot (a class's representative), although the course uses $x, y$ for alternatives; round caps are written in prose, not as $T$ (a set of alternatives in the course).
+One word, one meaning: alternatives (not candidates), truthful (not sincere), converges (the paper's word; not settles), antiplurality (veto in the code), share strategic, switch, last change.
+Sources: the paper is Tsang & Larson (2016), the report ours, the course the lecture slides, the presentation our slides, the draft our 2-page draft.
 
 `docs/MODEL.md` describes every setting of `trial.Settings`.
 

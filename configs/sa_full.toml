@@ -1,0 +1,26 @@
+# Full Sobol' and PAWN study of the weighted Tsang & Larson model on the paper's directed ER graph, with γ.
+#   uv run python -m wnv.study.sensitivity configs/sa_full.toml --workers 4
+#   on three machines: add --shard 1/3, 2/3 or 3/3; then join their results/raw/sa/sa_full_trials.jsonl
+#   into one with cat and run the line above once more: it reads every trial back and saves the indices.
+#   to split by speed, time the same ~330 trials on each machine first (written outside results/):
+#   time uv run python -m wnv.study.sensitivity configs/sa_full.toml --workers 4 --shard 1/600 --out /tmp/bench
+# Trials: n_base * (2 * factors + 2) points x replicates = 1024 * 12 * 16 = 196608 (SALib, with second order).
+# n stays at 169: in sa_pilot its index was the electorate redrawn with n (seeds are paired, n changes every draw),
+# while n itself moved the strategic share by at most 0.013 from 48 to 768 voters.
+name = "sa_full"
+n_base = 1024      # notebook 61: 1024 gives the same S1, ST and PAWN conclusions as 2048, and S2 for all but last_change (needs 2048)
+replicates = 16    # sa_baseline's 4 left winner_changed constant within each electorate
+seed = 2026
+outputs = ["frac_strategic", "rounds", "last_change", "winner_changed"]
+
+[settings]         # fixed trial.Settings fields (n = 169, m = 4 by default, as in the paper)
+topology = "tl_er"
+weighting = "beta"
+max_rounds = 30000 # a cap for cycles only: the low corners settle by ~12,000 rounds (MODEL.md, stop)
+
+[factors]          # name = [low, high], sampled uniformly
+mean_degree = [8, 28]               # the paper's range
+mean_weight = [0.05, 0.95]          # mean observation probability of an arc
+log10_concentration = [-0.5, 2.0]   # Beta concentration 0.3 (very unequal) to 100 (nearly equal)
+utility_exponent = [0.5, 3.0]       # γ: total index 0.25 on the strategic share in sa_pilot
+dummy = [0, 1]                      # ignored by the model: its indices must be 0

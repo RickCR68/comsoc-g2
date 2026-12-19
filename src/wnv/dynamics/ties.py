@@ -30,7 +30,7 @@ def tie_matrices(
         cases += [(i, j, 1) for i in range(m) for j in range(m) if i != j]
     if not cases:
         return tie_probs, near_tie_probs
-    if m > 4:  # more than two other candidates: a DP for each case
+    if m > 4:  # more than two other alternatives: a DP for each case
         sums = [_pair_sum(n_others, vote_shares, i, j, gap) for i, j, gap in cases]
     else:
         sums = list(_closed_form_sums(n_others, vote_shares, cases))
@@ -58,7 +58,7 @@ def _p_all_at_most(n_votes: np.ndarray, caps: np.ndarray, shares: np.ndarray) ->
     """P(each count of a multinomial(n_votes[r], shares) is <= caps[r]), for every row r at once (a DP).
 
     - `shares` sum to 1; the caller ensures `0 <= n_votes <= len(shares) * caps`;
-    - each step gives one candidate up to its row's cap of the votes left, for every row and number of votes left at once;
+    - each step gives one alternative up to its row's cap of the votes left, for every row and number of votes left at once;
     - each row adds its terms in the order a DP of that row alone would;
     - `gammaln` of the counts comes from a table of the same function.
     """
@@ -92,7 +92,7 @@ def _p_all_at_most(n_votes: np.ndarray, caps: np.ndarray, shares: np.ndarray) ->
         np.add.at(p_left_next, (row, left - given), p_left[row, left] * np.exp(log_p))
         p_left = p_left_next
         share_left -= shares[candidate]
-    # the last candidate takes the rest, at most the cap; each row sums the slice it would alone (`sum` groups by length)
+    # the last alternative takes the rest, at most the cap; each row sums the slice it would alone (`sum` groups by length)
     return np.array([float(p_left[r, : min(caps[r], n_votes[r]) + 1].sum()) for r in rows])
 
 
@@ -130,7 +130,7 @@ def _pair_sum(n_others: int, vote_shares: np.ndarray, i: int, j: int, gap: int) 
 def _closed_form_sums(
     n_others: int, vote_shares: np.ndarray, cases: list[tuple[int, int, int]]
 ) -> np.ndarray:
-    """`_pair_sum` of every `(i, j, gap)` case, for at most two other candidates: closed form.
+    """`_pair_sum` of every `(i, j, gap)` case, for at most two other alternatives: closed form.
 
     - vectorised over the cases' possible counts of the leader, case by case, so each sum adds its terms in the order one case alone would;
     - `gammaln` of the counts comes from a table of the same function.

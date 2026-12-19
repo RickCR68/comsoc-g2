@@ -184,6 +184,12 @@ class TestCampaignMeasures:
             measures.winner_optimal,
         ) == (0, 1, 1)
 
+    def test_tells_whether_the_campaign_changed_the_winner(self, measures):
+        unchanged = metrics.campaign_measures(
+            UTILITIES, [0, 0, 1], [0, 0, 1], [2, 1, 0], [2, 1, 0], winner_truthful=0, winner_final=0
+        )
+        assert measures.winner_changed is True and unchanged.winner_changed is False
+
     def test_gives_the_share_of_voters_strategic(self, measures):
         assert measures.frac_strategic == pytest.approx(1 / 3)
 

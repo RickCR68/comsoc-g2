@@ -136,7 +136,7 @@ def ballot_classes(rule: Rule, m: int) -> BallotClasses:
     """Group all m! rankings by their contribution under `rule`.
 
     - classes are numbered in the order their first ranking appears in lexicographic order;
-        - so under plurality class a is "a on top", and a ballot class is simply a candidate;
+        - so under plurality class a is "a on top", and a ballot class is simply an alternative;
     - also the fewest swaps from every ranking to each class, built once here.
     """
     if rule not in get_args(Rule):

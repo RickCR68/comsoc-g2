@@ -1,17 +1,18 @@
-# Baseline Sobol' study of the weighted Tsang & Larson model on the paper's directed ER graph.
+# Baseline Sobol' and PAWN study of the weighted Tsang & Larson model on the paper's directed ER graph.
 #   uv run python -m wnv.study.sensitivity configs/sa_baseline.toml
-# Trials: n_base * (factors + 2) points x replicates = 64 * 6 * 4 = 1536.
+# Trials: n_base * (2 * factors + 2) points x replicates = 2048 * 10 * 4 = 81920 (SALib, with second order).
+# Every trial keeps all its measures in the checkpoint: add an output and rerun to get its indices
+# without running any trial again.
 name = "sa_baseline"
-n_base = 64        # power of two
+n_base = 2048      # power of two; PAWN's noise floor (the dummy's index) is ~0.03 at 2048, ~0.06 at 512
 replicates = 4     # trials per point, same seeds at every point
 seed = 2026
-outputs = ["frac_strategic", "poh", "pos", "rounds", "final_regret", "final_is_cw", "converged"]
+outputs = ["frac_strategic", "rounds", "last_change", "winner_changed"]
 
 [settings]         # fixed trial.Settings fields (n = 169, m = 4 by default, as in the paper)
 topology = "tl_er"
 weighting = "beta"
-quiet_rounds = 50  # too few at low mean weights: raise before the final run (MODEL.md, open decisions)
-max_rounds = 1000
+max_rounds = 30000 # a cap for cycles only: the low corners settle by ~12,000 rounds (MODEL.md, stop)
 
 [factors]          # name = [low, high], sampled uniformly
 mean_degree = [8, 28]               # the paper's range

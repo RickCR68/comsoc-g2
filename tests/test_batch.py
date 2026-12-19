@@ -88,6 +88,20 @@ class TestRunCellsWithACheckpoint:
         assert one == two
 
 
+class TestTrialRng:
+    def test_reruns_a_batch_trial_from_its_label_and_rep(self):
+        trial_settings = trial.Settings(n=40, weighting_params={"p": 0.5}, max_rounds=200)
+        row = batch.run_cells([("cell", trial_settings)], 3)[2]
+        rerun = trial.run_trial(trial_settings, batch.trial_rng("cell", 2))
+        assert {k: row[k] for k in dataclasses.asdict(rerun)} == dataclasses.asdict(rerun)
+
+    def test_gives_each_repetition_and_label_its_own_stream(self):
+        draws = [
+            batch.trial_rng(label, rep).random() for label, rep in [("a", 0), ("a", 1), ("b", 0)]
+        ]
+        assert len(set(draws)) == 3 and batch.trial_rng("a", 0).random() == draws[0]
+
+
 class TestCheckpoint:
     def test_stores_numpy_numbers_as_plain_numbers(self, tmp_path):
         stored = batch.Checkpoint(tmp_path / "exp.jsonl").add("k", {"n": np.int64(40)})

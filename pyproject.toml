@@ -16,6 +16,7 @@ dependencies = [
     "pandas>=2.2",
     "mypy>=1.13",
     "pytest-randomly>=5.1.0",
+    "salib>=1.6.0",
 ]
 
 [build-system]
@@ -32,7 +33,7 @@ line-length = 100
 [tool.mypy]
 files = ["src"]
 strict = true
-ignore_missing_imports = true  # networkx and scipy ship incomplete type information
+ignore_missing_imports = true  # networkx, scipy and SALib ship incomplete type information
 
 [tool.ruff.lint]
 extend-select = ["SLF001"]  # private names (a leading _) are used only in their own module

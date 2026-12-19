@@ -6,7 +6,7 @@ Every voter takes the same three steps:
     - `choose`: pick the best, keeping a fallback ballot when it is among the best.
 
 Two voters, which differ only in how they score:
-    - `tl_vote`: Tsang & Larson's voter, scoring candidates by prospective ratings (plurality only);
+    - `tl_vote`: Tsang & Larson's voter, scoring alternatives by prospective ratings (plurality only);
     - `best_response`: ours, scoring ballot classes by the expected utility of the winner;
         - `sampled` or `exact` gives the splits of the voters she has not seen;
     - both take the settings they share as one `VoterSettings`;
@@ -49,7 +49,7 @@ class VoterSettings:
 
     n: int  # voters in the election, herself included
     counts_own_ballot: bool  # count her own current ballot in her poll
-    # +`poll_smoothing` per candidate for the `tl` voter; ours spreads `poll_smoothing * m`
+    # +`poll_smoothing` per alternative for the `tl` voter; ours spreads `poll_smoothing * m`
     # over the ballot classes
     poll_smoothing: float
     # she switches only for a gain above this share of her utility range (0: any gain)
@@ -150,8 +150,8 @@ def best_response(
     """Our voter: the ballot class with the highest expected utility of the winner.
 
     - the voters she has not seen vote independently by her smoothed poll `c`;
-        - class b with probability `(c_b + kappa / n_classes) / (|c| + kappa)`, `kappa = voter_settings.poll_smoothing * m`;
-        - under plurality this is the paper's +`poll_smoothing` per candidate;
+        - class b with probability `(c_b + prior_votes / n_classes) / (|c| + prior_votes)`, `prior_votes = voter_settings.poll_smoothing * m` (the smoothing α times m);
+        - under plurality this is the paper's +`poll_smoothing` per alternative;
     - `outcome_matrix` gives the chance of each winner for each ballot class she could cast;
         - `memo`, if given, keeps it per view, so the same view gives the same vote;
     - she keeps her current ballot unless another beats it;
@@ -163,8 +163,8 @@ def best_response(
     # ballots she has seen are certain in the count, which never holds her own: she is choosing it
     poll_counts = poll(seen_ballots, own_ballot, n_classes, voter_settings.counts_own_ballot)
     seen_counts = poll(seen_ballots, own_ballot, n_classes, counts_own_ballot=False)
-    kappa = voter_settings.poll_smoothing * len(own_utilities)
-    p = (poll_counts + kappa / n_classes) / (poll_counts.sum() + kappa)
+    prior_votes = voter_settings.poll_smoothing * len(own_utilities)
+    p = (poll_counts + prior_votes / n_classes) / (poll_counts.sum() + prior_votes)
     unseen = voter_settings.n - 1 - int(seen_counts.sum())
     if memo is None:
         win_probs = outcome_matrix(
@@ -209,10 +209,10 @@ def tl_vote(
     voter_settings: VoterSettings,
     weighs_near_ties: bool,
 ) -> int:
-    """Tsang & Larson's plurality voter: the candidate with the highest prospective rating.
+    """Tsang & Larson's plurality voter: the alternative with the highest prospective rating.
 
     - her poll, smoothed, gives the vote probabilities of the other n - 1 voters;
-    - she keeps her truthful vote unless another candidate beats it;
+    - she keeps her truthful vote unless another alternative beats it;
         - by more than `voter_settings.switch_threshold` times her utility range.
     """
     counts = poll(seen_ballots, own_ballot, len(own_utilities), voter_settings.counts_own_ballot)
@@ -255,7 +255,7 @@ def _ratings(
     tie_break: TieBreak,
     weighs_near_ties: bool,
 ) -> np.ndarray:
-    """Prospective rating of every candidate (Myerson & Weber 1993).
+    """Prospective rating of every alternative (Myerson & Weber 1993).
 
     - `tie_probs` and `near_tie_probs`: tie and near-tie probabilities, from `ties.poll_ties`;
     - with `weighs_near_ties`, the thesis's formula for the election's `tie_break` (thesis §5.1.2);

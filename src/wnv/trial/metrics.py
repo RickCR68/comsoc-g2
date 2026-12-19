@@ -167,6 +167,7 @@ class CampaignMeasures:
     sf_ratio: float
     winner_truthful: int
     winner_final: int
+    winner_changed: bool  # the campaign elected another winner than the truthful ballots
     winner_optimal: int
     # winner's score minus the runner-up's, on the truthful ballots (plurality: votes)
     margin_truthful: float
@@ -196,6 +197,7 @@ def campaign_measures(
         sf_ratio=sf_ratio(scores_final),
         winner_truthful=winner_truthful,
         winner_final=winner_final,
+        winner_changed=winner_final != winner_truthful,
         winner_optimal=int(np.argmax(social_welfare(utilities))),
         margin_truthful=margin(scores_truthful),
         margin_final=margin(scores_final),

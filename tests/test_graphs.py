@@ -15,7 +15,7 @@ def mean_out_degree(network):
 
 
 def at(positions):
-    """A spatial electorate with these voter positions on 0..99 (the graphs ignore candidates)."""
+    """A spatial electorate with these voter positions on 0..99 (the graphs ignore the alternatives)."""
     return profiles.Spatial(np.asarray(positions), np.array([], dtype=int))
 
 

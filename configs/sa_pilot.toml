@@ -1,0 +1,21 @@
+# Pilot Sobol' study for the next SA: does the electorate size n earn a place, and what does the full run cost?
+#   uv run python -m wnv.study.sensitivity configs/sa_pilot.toml
+# Trials: n_base * (2 * factors + 2) points x replicates = 128 * 14 * 4 = 7168 (SALib, with second order).
+name = "sa_pilot"
+n_base = 128       # small: the indices' intervals are wide; enough to tell a moderate index from 0
+replicates = 4     # trials per point, same seeds at every point
+seed = 2026
+outputs = ["frac_strategic", "rounds", "last_change", "winner_changed"]
+
+[settings]         # fixed trial.Settings fields (m = 4, as in the paper)
+topology = "tl_er"
+weighting = "beta"
+max_rounds = 30000 # as in sa_baseline
+
+[factors]          # name = [low, high], sampled uniformly
+mean_degree = [8, 28]               # the paper's range
+mean_weight = [0.05, 0.95]          # mean observation probability of an arc
+log10_concentration = [-0.5, 2.0]   # Beta concentration 0.3 (very unequal) to 100 (nearly equal)
+utility_exponent = [0.5, 3.0]       # γ: it interacts with degree (notebook 63)
+log10_n = [1.6812, 2.8854]          # n from 48 to 768, log-uniform (notebook 65)
+dummy = [0, 1]                      # ignored by the model: its indices must be 0
