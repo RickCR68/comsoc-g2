@@ -140,8 +140,8 @@ The levels of the model, from the smallest:
 
 - **turn**: one voter observes her neighbours and may change her ballot;
 - **round**: every voter takes one turn;
-- **campaign**: rounds until a settled round (no change, and every voter has seen each neighbour's current ballot), or `max_rounds`;
-- **election**: the count of the ballots under the rule, on the truthful ballots and on the final ones;
+- **campaign**: rounds until a settled round (no change, and every voter has seen each neighbour's current ballot), or `max_rounds`; the report calls the campaign with its count an **election** (an election converges, reaches the round cap);
+- **election** (in the code): the count of the ballots under the rule, on the truthful ballots and on the final ones;
 - **trial**: one electorate, network, set of weights and campaign, with its measures (a replicate);
 - **cell**: one `Settings`, run for several trials;
 - **study**: many cells, such as a sensitivity analysis.
@@ -160,8 +160,8 @@ Electorate:
 | `culture` | | how the rankings are drawn: spatial (Tsang & Larson's), impartial culture (IC) or Mallows |
 | `norm_phi` | $\phi$ (phi) | Mallows dispersion, always the normalised one: 0 gives every voter the central ranking, 1 is IC |
 | `utilities` | $u_i(a)$ | voter i's utility for alternative a |
-| `utility_exponent` | $\gamma$ (gamma) | the shape of the utilities, $u = 1 - \delta^\gamma$ |
-| | $\delta_i(a)$ (delta) | the normalised distance (spatial) or rank (ordinal) of a for voter i |
+| `utility_exponent` | $\gamma$ (gamma) | the utility curvature: $u_i(a) = 1 - \delta_i(a)^\gamma$ on rankings, $-d(i, a)^\gamma$ on spatial preferences (2 for Tsang & Larson's) |
+| | $\delta_i(a)$, $d(i, a)$ (delta, d) | the normalised rank of a for voter i, $(r_i(a) - 1)/(m - 1)$; the spatial distance between i and a |
 | `own_utilities` | | one voter's row of `utilities` |
 
 Network and weights:
@@ -170,7 +170,7 @@ Network and weights:
 |---|---|---|
 | `network` | $G = (N, E)$ | the directed graph; the edge i → j (arc, where the direction needs saying) means "i observes j"; an observation link when the report means the channel |
 | `adjacency` | | its arcs as a 0/1 matrix |
-| `mean_out_degree` (SA: `mean_degree`) | $\bar k$ (k bar) | how many voters each voter observes, on average |
+| `mean_out_degree` (SA: `mean_degree`) | mean out-degree | how many voters each voter observes, on average |
 | `observation_weights` | $w_{i,j}$ | the chance that voter i sees voter j's ballot in a round |
 | `mean` (SA: `mean_weight`) | $\mu$ (mu) | the mean weight |
 | `concentration` (SA: `log10_concentration`) | $\kappa$ (kappa) | how close the Beta weights stay to $\mu$: low is very unequal |
@@ -180,15 +180,15 @@ Voter:
 
 | Code | Report | Meaning |
 |---|---|---|
-| `voter_type = "tl"` | | Tsang & Larson's voter: prospective ratings, plurality only |
-| `"sampled"`, `"exact"` | | our voter: the ballot with the highest expected utility of the winner, from sampled or from all splits of the voters she has not seen |
-| `seen_ballots` | $\tilde b_{ij}^t$, $O_i^t$ | her view: the last ballot she saw of each neighbour (the poll is built from it), and the neighbours she has seen at least once |
-| `poll` | $c_b$, $p_b$ | the ballots in class b she counts (her own included, `counts_own_ballot`), and their smoothed share |
-| `poll_smoothing` | $\alpha$ (alpha) | the smoothing: $\alpha m$ votes spread over the B classes |
-| `n_classes` | $B$ | the number of ballot classes: ballots the rule counts the same |
+| `voter_type = "tl"` | their voter response | Tsang & Larson's voter: prospective ratings, plurality only |
+| `"sampled"`, `"exact"` | sampled best response, exact best response | our voter: the ballot with the highest expected utility of the winner, from sampled or from all splits of the voters she has not seen |
+| `seen_ballots` | $\tilde b_{ij}^t$, $O_i^t$ | the last ballot she observed of each neighbour j (the poll is built from it), and her view $O_i^t$: the voters she has observed at least once |
+| `poll` | $c_{\mathcal B}$, $p_{\mathcal B}$ | the ballots in class $\mathcal B$ she counts (her own included, `counts_own_ballot`), and their smoothed share |
+| `poll_smoothing` | $\alpha$ (alpha) | the smoothing, or prior: $\alpha m$ imaginary ballots spread over the B classes |
+| `n_classes` | $B$ | the number of ballot classes $\mathcal B$: ballots that change every score the same way |
 | `scenario_count` | $K$ | the scenarios (splits of the unseen voters) she draws per vote |
 | `resample` | | new scenarios every vote (`per_turn`) or once per view (`per_information`) |
-| `switch_threshold` | $\tau$ (tau) | she switches only for a gain above $\tau$ of her utility range |
+| `switch_threshold` | | she switches only for a gain above this share of her utility range |
 | `tie_probs`, `near_tie_probs` | | the chance that two alternatives tie for first, or that one is a vote behind the leader (the thesis's $T(y, x)$) |
 | `win_probs` | | the chance each alternative wins, for each ballot she may cast |
 | `win_probs @ own_utilities` | $\mathit{EU}_i(x)$ | her expected utility of casting x, the representative of a ballot class (the ranking in it with the fewest swaps from her truthful one) |
@@ -201,12 +201,13 @@ Measures:
 |---|---|---|
 | `converged` | converges (as the paper) | the campaign ends on a settled round before `max_rounds` |
 | `frac_strategic` | | the share strategic: voters whose final ballot is not their truthful one |
-| `strategic_changes` | | switches: changes to a ballot other than her truthful one |
+| `strategic_changes` | strategic switches | changes to a ballot outside the class of her truthful one |
+| `updates` | number of updates | ballot changes over the campaign (Tsang & Larson's Table 1) |
 | `rounds`, `last_change` | | rounds run (the settled one included), and the round of the last ballot change |
-| `winner_truthful`, `winner_final`, `winner_optimal` | $a_0$, $a_T$, $a^\ast$ | the winners on the truthful and on the final ballots, and the welfare-optimal alternative |
-| `winner_changed` | | $a_T \ne a_0$ |
-| `welfare` | $SW(a)$ | the social welfare of each alternative, on the voters' own utilities |
-| `poh`, `pos` | PoH, PoS | the price of honesty (final against truthful winner) and of stability (final against optimal) |
+| `winner_truthful`, `winner_final`, `winner_optimal` | truthful, final winner; best alternative | the winners on the truthful and on the final ballots, and the welfare-optimal alternative |
+| `winner_changed` | | the final winner differs from the truthful one |
+| `welfare` | social welfare | the sum of the voters' utilities for each alternative |
+| `poh`, `pos` | PoH, PoS | the price of honesty (the truthful winner's welfare over the final one's; above 1 when strategy helped) and of stability (the final winner's over the best alternative's; 1 when it is the best) |
 | `final_regret` | regret (no letter) | the average utility lost against the welfare-optimal alternative |
 | `effective_final` | | the effective number of alternatives (Laakso & Taagepera's effective number of parties), $1 / \sum \text{share}^2$ |
 
@@ -215,12 +216,12 @@ Sensitivity analysis:
 | Code | Report | Meaning |
 |---|---|---|
 | `factors` | | the settings the analysis varies |
-| `n_base` | $N_{\text{base}}$ | base points; the analysis runs $N_{\text{base}}(2 \cdot \text{factors} + 2)$ settings |
+| `n_base` | base points | the analysis runs `n_base` (2 · factors + 2) settings |
 | `replicates` | | electorates per setting, with the same seeds at every setting |
-| | $S_1$, $S_T$ | the first-order and total Sobol' indices |
+| | Sobol' indices | first-order and total |
 
-One letter, one meaning, also against the course's letters: $k$ is never a count of samples ($K$) or the concentration ($\kappa$), and the report uses it for nothing else (the course's $k$ is a committee size); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is the course's profile, never regret; $p_b$ is the poll; $x$ is a ballot (a class's representative), although the course uses $x, y$ for alternatives; round caps are written in prose, not as $T$ (a set of alternatives in the course).
-One word, one meaning: alternatives (not candidates), truthful (not sincere), converges (the paper's word; not settles), antiplurality (veto in the code), share strategic, switch, last change.
+One letter, one meaning, also against the course's letters: $k$ is only a Borda position ($m - k$ points for position $k$), never a count of samples ($K$) or the concentration ($\kappa$) (the course's $k$ is a committee size); $w$ is only a weight (winners are $a$); $N$ is the voters; $R$ is the course's profile, never regret; $p_{\mathcal B}$ is the poll; $x$ is a ballot (a class's representative), although the course uses $x, y$ for alternatives; round caps are written in prose, not as $T$ (a set of alternatives in the course).
+One word, one meaning: alternatives (not candidates), truthful (not sincere), converges (the paper's word; not settles), antiplurality (veto in the code), election (the campaign in the code), share strategic, strategic switch, last change.
 Sources: the paper is Tsang & Larson (2016), the report ours, the course the lecture slides, the presentation our slides, the draft our 2-page draft.
 
 `docs/MODEL.md` describes every setting of `trial.Settings`.
