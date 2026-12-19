@@ -52,7 +52,7 @@ print(f"mean weight: {observation_weights[observation_weights > 0].mean():.2f}")
 paper_network = graphs.make_graph("tl_er", 169, 12, rng=1, **graphs.PAPER_PARAMS["tl_er"][12])
 observation_weights = weights.make_weights("beta", paper_network, rng=1, mean=0.3)
 
-# One trial of the paper's model on such a weighted network
+# One trial of the T&L paper's model on such a weighted network
 trial_settings = trial.Settings(weighting="beta", weighting_params={"mean": 0.3}, max_rounds=1000)
 r = trial.run_trial(trial_settings, np.random.default_rng(0))
 print(r.frac_strategic, r.final_regret)
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     print(pd.DataFrame(rows).groupby("label")[["frac_strategic", "rounds", "poh"]].mean())
 ```
 
-`trial.baseline()` is our setup, `trial.Settings()` the paper's; both take changes to any setting in `docs/MODEL.md`.
+`trial.baseline()` is our setup, `trial.Settings()` the setup of the Tsang and Larson paper; both take changes to any setting in `docs/MODEL.md`.
 Each row is one trial; with a `checkpoint`, an interrupted run resumes where it stopped.
 
 ## Notebooks
@@ -81,10 +81,10 @@ Each row is one trial; with a `checkpoint`, an interrupted run resumes where it 
 uv run jupyter lab
 ```
 
-- `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
+- `notebooks/checks/`: quick checks by eye that the code does what it should; each runs in a few minutes from the code alone. The network shapes, the edge weights, the Tsang and Larson paper's setup, the preference profiles, and the outcome measures on one election. Run the one for the part you change.
 - `notebooks/experiments/`: the runs behind the report, numbered by topic (the checks are the 0x range):
   - 00, the template: a small working experiment showing the layout (design, setup, cells, smoke run, runs, summary, paired difference, figure, analytical, conclusion), to copy for a new one;
-  - 1x, the paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1-5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the paper used 500 and 800), 11 hER's link probability, doubled as the draft read the paper or calibrated to ER's degree;
+  - 1x, the Tsang and Larson paper: 10 reproduction (Table 1, Experiment 2, Figures 5.1-5.4, convergence; `WNV_REPS` sets the trials per cell: 20 by default, the Tsang and Larson paper used 500 and 800), 11 hER's link probability, doubled as the draft read the paper or calibrated to ER's degree;
   - 2x, weights: 20 constant weights on the paper's graphs, 21 the weight schemes at one mean, 22 asymmetric observation and influencers;
   - 3x, voter and dynamics: 30 simultaneous against sequential updates, 31 the sampled voter's scenario count, 32 full information;
   - 4x, rules and outcomes: 40 the final profile per rule, 41 how often a switch helps, 42 announcing the winner;
